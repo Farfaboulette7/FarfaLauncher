@@ -62,6 +62,22 @@ export const TARGET_LABELS: Record<Target, string> = {
   macOS_Intel: "macOS (Intel)",
 };
 
+/** Versions acceptables pour ce système, par ordre de préférence (`Target::candidates` côté Rust). */
+const TARGET_CANDIDATES: Record<Target, Target[]> = {
+  Windows: ["Windows"],
+  Linux: ["Linux"],
+  Linux_Arch: ["Linux_Arch", "Linux"],
+  SteamOS: ["SteamOS", "Linux"],
+  macOS_ARM: ["macOS_ARM"],
+  macOS_Intel: ["macOS_Intel"],
+};
+
+/** Version de `systems` que ce système utilise : CachyOS (`Linux_Arch`) prend `Linux` s'il n'y a pas mieux. */
+export function servedTarget(systems: readonly Target[], target: Target | null | undefined): Target | null {
+  if (!target) return null;
+  return TARGET_CANDIDATES[target].find((t) => systems.includes(t)) ?? null;
+}
+
 export interface RemoteFile {
   id: number;
   fileName: string;

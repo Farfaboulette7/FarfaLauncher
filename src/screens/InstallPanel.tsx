@@ -32,6 +32,7 @@ import {
   InstallWay,
   Target,
   TARGET_LABELS,
+  servedTarget,
   InstalledGame,
 } from "../api/backend";
 import { InstallsState } from "../hooks/useInstalls";
@@ -1399,12 +1400,12 @@ export function InstallFacts({ game: base, target, installs }: { game: Game; tar
           )}
           {!game.pc && (recompSystems ?? (withEmulator ? [] : game.archives)).length === 0 && emulatorSystems.length === 0 && <li className="n-hint">aucune</li>}
           {recompSystems?.map((s) => (
-            <li key={s} className={sel?.recomp?.available && s === target ? "is-mine" : undefined}>
+            <li key={s} className={sel?.recomp?.available && s === servedTarget(recompSystems, target) ? "is-mine" : undefined}>
               {TARGET_LABELS[s]}
             </li>
           ))}
           {emulatorSystems.map((s) => (
-            <li key={s} className={game.emulator?.available && s === target ? "is-mine" : undefined}>
+            <li key={s} className={game.emulator?.available && s === servedTarget(emulatorSystems, target) ? "is-mine" : undefined}>
               {TARGET_LABELS[s]}
             </li>
           ))}
