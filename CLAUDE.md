@@ -157,6 +157,9 @@ bêta, `commands/update.rs`).
   la recherche).
 - Jamais de `<select>` ni de `datalist` natifs : `components/Choice.tsx`. Une valeur qui doit
   exister dans RomM se choisit dans la liste, avec « Autre » pour un champ libre.
+- Mode sombre : `components/ThemeButton.tsx` (dernière icône en haut à droite), palette sous
+  `:root[data-theme="dark"]` dans `theme/nier.css`. Une nouvelle couleur passe toujours par une
+  variable de `nier.css`, avec sa valeur sombre.
 - Musique : `components/MusicMenu.tsx` (icône ♪, panneau animé). Le filet audio
   (`audioGuard.ts`) ne coupe le son que sous Linux.
 - Messages (`ReportsInbox.tsx`) : Nouvelles versions, Toutes les demandes (admin), Mes demandes,

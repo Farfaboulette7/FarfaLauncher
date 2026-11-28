@@ -42,6 +42,19 @@
   --nier-shadow: #bab5a1;
   --nier-text: #454138;
   --nier-vignette: rgba(78, 75, 66, 0.35);
+  --nier-vignette-edge: rgba(78, 75, 66, 0.15);
+
+  /* Mêmes teintes en composantes, pour les voiles translucides : rgba(var(--…-rgb), a). */
+  --nier-low-rgb: 87, 84, 74;
+  --nier-high-mid-rgb: 183, 177, 156;
+  --nier-bg-rgb: 209, 205, 183;
+  --nier-alert-rgb: 205, 102, 77;
+  /* Alerte posée sur un fond --nier-low (nom d'un jeu nouveau survolé). */
+  --nier-alert-on-low: #f0a58f;
+  /* Voile derrière les fenêtres de dialogue. */
+  --nier-scrim: rgba(60, 57, 50, 0.55);
+  /* Loupe du champ de recherche (trait couleur --nier-ink). */
+  --nier-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2348463d' stroke-width='1.6'%3E%3Ccircle cx='6.5' cy='6.5' r='4.8'/%3E%3Cpath d='M10.2 10.2 15 15'/%3E%3C/svg%3E");
 
   --nier-font: "nier-ui-sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --nier-weight: 300;
@@ -71,6 +84,55 @@
   --pict-rule: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 16'%3E%3Cpath d='M0 .75h64' stroke='%23000' stroke-width='1.5'/%3E%3Crect x='50' y='0' width='10' height='3.6'/%3E%3Ccircle cx='20' cy='6.6' r='2'/%3E%3Ccircle cx='28' cy='6.6' r='2'/%3E%3Ccircle cx='24' cy='13.4' r='2'/%3E%3C/svg%3E");
 
   color-scheme: light;
+}
+
+/*
+ * Mode sombre (icône en haut à droite, display.ts) : le même papier YoRHa, de nuit,
+ * comme le thème sombre de NieRClaude. Les rôles s'inversent : « high » (le papier)
+ * devient sombre et « low » (l'encre) devient claire, si bien que les boutons, les
+ * onglets et les sélections gardent leur balayage encre sur papier.
+ */
+:root[data-theme="dark"] {
+  --nier-high: #2a2923;
+  --nier-high-mid: #3a3830;
+  --nier-mid: #8f8b78;
+  --nier-low: #cdc7ae;
+  --nier-ink: #d6d0b6;
+  --nier-alert: #d9785f;
+  --nier-ok: #93a37a;
+
+  --nier-high-trans: rgba(42, 41, 35, 0.86);
+  --nier-low-trans: rgba(205, 199, 174, 0.82);
+
+  --nier-bg: #1c1b17;
+  --nier-grid-line: #22211c;
+  --nier-surface: #23221d;
+  --nier-shadow: #0d0c0a;
+  --nier-text: #d6d0b6;
+  --nier-vignette: rgba(0, 0, 0, 0.45);
+  --nier-vignette-edge: rgba(0, 0, 0, 0.2);
+
+  --nier-low-rgb: 205, 199, 174;
+  --nier-high-mid-rgb: 58, 56, 48;
+  --nier-bg-rgb: 28, 27, 23;
+  --nier-alert-rgb: 217, 120, 95;
+  --nier-alert-on-low: #a8452e;
+  --nier-scrim: rgba(0, 0, 0, 0.6);
+  --nier-search-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23d6d0b6' stroke-width='1.6'%3E%3Ccircle cx='6.5' cy='6.5' r='4.8'/%3E%3Cpath d='M10.2 10.2 15 15'/%3E%3C/svg%3E");
+
+  color-scheme: dark;
+}
+/* Posés sur un voile toujours sombre (agrandissement d'une image ou d'une boîte, notice
+   en plein écran) ou sur une jaquette : ils gardent les couleurs du mode clair. */
+:root[data-theme="dark"] :is(.lightbox, .gd-boxzoom, .pdf--full, .card-fav) {
+  --nier-high: #dad4bb;
+  --nier-high-mid: #b7b19c;
+  --nier-mid: #979381;
+  --nier-low: #57544a;
+  --nier-ink: #48463d;
+  --nier-shadow: #bab5a1;
+  --nier-surface: #dcd8c0;
+  --nier-low-rgb: 87, 84, 74;
 }
 
 * { box-sizing: border-box; }
@@ -103,7 +165,7 @@ body::after {
   pointer-events: none;
   z-index: 100;
   background:
-    linear-gradient(to right, rgba(78, 75, 66, 0.15), transparent 25%, transparent 85%, var(--nier-vignette)),
+    linear-gradient(to right, var(--nier-vignette-edge), transparent 25%, transparent 85%, var(--nier-vignette)),
     radial-gradient(transparent 60%, var(--nier-vignette));
 }
 
@@ -259,7 +321,7 @@ body::after {
 .n-input--soft {
   padding-left: 36px;
   background-color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2348463d' stroke-width='1.6'%3E%3Ccircle cx='6.5' cy='6.5' r='4.8'/%3E%3Cpath d='M10.2 10.2 15 15'/%3E%3C/svg%3E");
+  background-image: var(--nier-search-icon);
   background-repeat: no-repeat;
   background-position: 12px center;
   background-size: 15px;
@@ -308,13 +370,13 @@ body::after {
   padding: 10px 14px;
   font-size: var(--fs-sm);
   border-left: 4px solid var(--nier-alert);
-  background: rgba(205, 102, 77, 0.12);
+  background: rgba(var(--nier-alert-rgb), 0.12);
 }
 .n-notice {
   padding: 10px 14px;
   font-size: var(--fs-sm);
   border-left: 4px solid var(--nier-low);
-  background: rgba(87, 84, 74, 0.08);
+  background: rgba(var(--nier-low-rgb), 0.08);
 }
 
 /* ---------- Curseur YoRHa devant l'élément actif ---------- */

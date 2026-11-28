@@ -8,7 +8,7 @@
   font-family: var(--nier-font);
   letter-spacing: var(--nier-tracking);
   color: var(--nier-low);
-  background-color: rgba(209, 205, 183, 0.55);
+  background-color: rgba(var(--nier-bg-rgb), 0.55);
   backdrop-filter: blur(16px) sepia(0.25);
   animation: launch-in 300ms ease-out both;
 }
@@ -106,5 +106,5 @@
 .fx-lite .launch-overlay {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  background-color: rgba(209, 205, 183, 0.86);
+  background-color: rgba(var(--nier-bg-rgb), 0.86);
 }

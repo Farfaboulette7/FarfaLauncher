@@ -84,7 +84,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `api/backend.ts` | Toutes les commandes Rust, typées. |
 | `offline.ts`, `refresh.ts`, `music.ts`, `sounds.ts`, `audioGuard.ts` | Hors ligne, rafraîchissement, musique, bruitages, filet audio (Linux). |
 | `ingame/Overlay.tsx` | Menu en jeu (Select + Start maintenus). |
-| `theme/` | Thème NieR (CSS, police). |
+| `theme/` | Thème NieR (CSS, police). Toutes les couleurs sont des variables de `nier.css` ; le mode sombre les redéfinit sous `:root[data-theme="dark"]`, posé par `display.ts` (clé `farfa.theme`, bouton `components/ThemeButton.tsx` en haut à droite). |
 
 L'apparence est voulue par le propriétaire : voir la section « Interface » de `CLAUDE.md`.
 

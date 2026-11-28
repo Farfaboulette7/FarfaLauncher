@@ -35,6 +35,7 @@ import { beginAudio } from "../audioGuard";
 import "./Library.css";
 import "./Hack.css";
 import { FullscreenButton } from "../components/FullscreenButton";
+import { ThemeButton } from "../components/ThemeButton";
 import { ReportsInbox } from "../components/ReportsInbox";
 import { FichesButton } from "../components/Fiches";
 import { OfflineContext } from "../offline";
@@ -746,6 +747,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
           <rect x="6" y="15" width="4" height="4" fill="none" stroke="currentColor" strokeWidth="1.8" />
         </svg>
       </button>
+      <ThemeButton />
     </>
   );
   const statsDialog = statsFor !== undefined && (

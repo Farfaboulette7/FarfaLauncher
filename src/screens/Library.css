@@ -17,8 +17,8 @@
   padding: 6px clamp(12px, 1vw, 20px) 8px;
   font: inherit;
   font-size: clamp(18px, 1.15vw + 6px, 32px);
-  background-color: rgba(183, 177, 156, 0.82);
-  background-image: linear-gradient(to top, rgba(87, 84, 74, 0.16), transparent 85%);
+  background-color: rgba(var(--nier-high-mid-rgb), 0.82);
+  background-image: linear-gradient(to top, rgba(var(--nier-low-rgb), 0.16), transparent 85%);
   box-shadow: var(--nier-drop) var(--nier-drop) 0 var(--nier-shadow);
   font-weight: var(--nier-weight);
   letter-spacing: clamp(0.12rem, 0.25vw, 0.4rem);
@@ -42,11 +42,11 @@
   transition: transform var(--nier-normal) var(--nier-ease);
 }
 .lib-tab:hover,
-.lib-tab:focus-visible { color: var(--nier-low); outline: none; background-color: rgba(183, 177, 156, 0.95); }
+.lib-tab:focus-visible { color: var(--nier-low); outline: none; background-color: rgba(var(--nier-high-mid-rgb), 0.95); }
 .lib-tab[aria-selected="true"] {
   color: var(--nier-text);
   background-color: var(--nier-high-mid);
-  background-image: linear-gradient(to top, rgba(87, 84, 74, 0.32), rgba(87, 84, 74, 0.06) 90%);
+  background-image: linear-gradient(to top, rgba(var(--nier-low-rgb), 0.32), rgba(var(--nier-low-rgb), 0.06) 90%);
 }
 .lib-tab[aria-selected="true"]::after,
 .lib-tab:focus-visible::after { transform: scaleX(1); }
@@ -144,7 +144,7 @@
 .card-new { position: absolute; top: 8px; left: 0; z-index: 1; }
 .card--new .card-name { color: var(--nier-alert); }
 .card--new:hover .card-name,
-.card--new:focus-visible .card-name { color: #f0a58f; }
+.card--new:focus-visible .card-name { color: var(--nier-alert-on-low); }
 
 /* ---------- Récent : un groupe par jour d'ajout ---------- */
 .lib-day + .lib-day { margin-top: 28px; }

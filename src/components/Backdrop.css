@@ -20,21 +20,21 @@
   position: absolute;
   overflow: visible;
   fill: none;
-  stroke: rgba(87, 84, 74, 0.28);
+  stroke: rgba(var(--nier-low-rgb), 0.28);
   stroke-width: 1.2;
   will-change: transform;
   animation: backdrop-spin 180s linear infinite;
 }
 .backdrop-ring * { vector-effect: non-scaling-stroke; }
 /* Graduations et cercle interrompu : c'est grâce à eux qu'on voit tourner. */
-.backdrop-ticks { stroke-dasharray: 1.5 22; stroke-width: 6; stroke: rgba(87, 84, 74, 0.16); }
-.backdrop-gap { stroke-dasharray: 420 60 140 60; stroke: rgba(87, 84, 74, 0.18); }
+.backdrop-ticks { stroke-dasharray: 1.5 22; stroke-width: 6; stroke: rgba(var(--nier-low-rgb), 0.16); }
+.backdrop-gap { stroke-dasharray: 420 60 140 60; stroke: rgba(var(--nier-low-rgb), 0.18); }
 @keyframes backdrop-spin { to { transform: rotate(360deg); } }
 
 .backdrop-line {
   position: absolute;
   height: 1.2px;
-  background: rgba(87, 84, 74, 0.28);
+  background: rgba(var(--nier-low-rgb), 0.28);
   transform-origin: 0 50%;
   will-change: transform;
   animation-name: backdrop-breathe;

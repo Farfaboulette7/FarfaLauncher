@@ -6,7 +6,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--gutter);
-  background: rgba(60, 57, 50, 0.55);
+  background: var(--nier-scrim);
   cursor: pointer;
 }
 .dialog { cursor: auto; }

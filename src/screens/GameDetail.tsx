@@ -8,6 +8,7 @@ import { useCachedImage } from "../hooks/useCachedImage";
 import { BoxArt } from "../components/BoxArt";
 import { Marquee } from "../components/Marquee";
 import { FullscreenButton } from "../components/FullscreenButton";
+import { ThemeButton } from "../components/ThemeButton";
 import { MusicMenu } from "../components/MusicMenu";
 import { ReportsInbox } from "../components/ReportsInbox";
 import { CommunityTab } from "../components/CommunityTab";
@@ -126,6 +127,7 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
                 <ReportsInbox offline={false} />
                 <MusicMenu />
                 <FullscreenButton />
+                <ThemeButton />
               </>
             )}
             <button
