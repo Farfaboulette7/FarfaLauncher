@@ -109,6 +109,12 @@ Le détail exact (adresse, code HTTP) est toujours dans le journal.
    Le fermer (Gestionnaire des tâches, ou redémarrer).
 7. Émulateur qui plante ou réglages étranges : *Signaler un problème*, le rapport contient les
    journaux de l'émulateur.
+8. **Linux, émulateur en AppImage fermé au bout de 2 s** avec `dlopen(): error loading libfuse.so.2`
+   dans `dernier-lancement.log` : le système n'a que FUSE 3 (CachyOS, Arch, Fedora, Ubuntu
+   24.04…). Depuis le correctif du rapport 20261128-165900-1-572, le launcher le voit
+   (`/dev/fuse` et `libfuse.so.2`) et lance l'AppImage avec `APPIMAGE_EXTRACT_AND_RUN=1`, qui
+   l'extrait dans le dossier temporaire. Le joueur peut aussi installer `fuse2` (Arch) ou
+   `libfuse2t64` (Ubuntu).
 
 ### Sauvegarde en conflit
 

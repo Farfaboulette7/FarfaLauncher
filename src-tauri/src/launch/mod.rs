@@ -132,6 +132,12 @@ pub fn spawn(game_dir: &Path, launch: Launch<'_>) -> AppResult<RunningGame> {
     crate::language::linux_locale(&mut cmd);
     // Jeton du smoke test (moteur Deck) : le jeu n'en hérite jamais.
     cmd.env_remove("FARFALAUNCHERDECK_JETON");
+    // Avant les variables de la fiche : une fiche peut toujours la redéfinir.
+    #[cfg(target_os = "linux")]
+    if launch.runner.is_none() && is_appimage(&exe) && !fuse2_available(Path::new("/")) {
+        tracing::info!("FUSE 2 absent : l'AppImage est lancée en s'extrayant (APPIMAGE_EXTRACT_AND_RUN)");
+        cmd.env("APPIMAGE_EXTRACT_AND_RUN", "1");
+    }
     for (k, v) in launch.env {
         cmd.env(k, direct::expand_args(std::slice::from_ref(v), game_dir).remove(0));
     }
@@ -198,6 +204,27 @@ fn plist_string(text: &str, key: &str) -> Option<String> {
     let end = after[start..].find("</string>")?;
     // Rien d'autre qu'un blanc entre la clé et sa valeur.
     after[..start - 8].trim().is_empty().then(|| after[start..start + end].trim().to_string())
+}
+
+/// Programme livré en AppImage (mGBA, Azahar…).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn is_appimage(exe: &Path) -> bool {
+    exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("appimage"))
+}
+
+/// Dossiers où chercher `libfuse.so.2` (Arch, Fedora, Debian/Ubuntu, SteamOS).
+const FUSE2_LIB_DIRS: &[&str] =
+    &["usr/lib", "usr/lib64", "lib", "lib64", "usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu", "usr/local/lib"];
+
+/// Une AppImage classique se monte avec FUSE 2 : il faut `/dev/fuse` et `libfuse.so.2`.
+/// CachyOS, Arch, Fedora récents ou Ubuntu 24.04 n'ont souvent que FUSE 3 : elle
+/// s'arrête alors aussitôt (« dlopen(): error loading libfuse.so.2 », code de sortie 1).
+/// Sans FUSE 2, l'AppImage s'extrait d'elle-même dans le dossier temporaire au
+/// lancement (`APPIMAGE_EXTRACT_AND_RUN`), puis s'efface à la fermeture.
+/// `root` : racine du système (`/`, ou un faux système dans les tests).
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn fuse2_available(root: &Path) -> bool {
+    root.join("dev/fuse").exists() && FUSE2_LIB_DIRS.iter().any(|d| root.join(d).join("libfuse.so.2").exists())
 }
 
 fn build_command(exe: &Path) -> Command {
@@ -667,6 +694,37 @@ mod tests {
         assert_eq!(parse_stat("1234 (my game (x64)) S 1 1234 1234 0 -1"), Some(('S', 1234)));
         assert_eq!(parse_stat("99 (zz) Z 5 77 77"), Some(('Z', 77)));
         assert_eq!(parse_stat("garbage"), None);
+    }
+
+    #[test]
+    fn recognizes_appimages() {
+        assert!(is_appimage(Path::new("mGBA-0.10.5-appimage-x64.appimage")));
+        assert!(is_appimage(Path::new("jeu/Azahar-x86_64.AppImage")));
+        assert!(!is_appimage(Path::new("mgba")));
+        assert!(!is_appimage(Path::new("jeu.exe")));
+        assert!(!is_appimage(Path::new("appimage")));
+    }
+
+    /// Rapport 20261128-165900-1-572 : CachyOS sans `libfuse.so.2`, mGBA s'arrêtait aussitôt.
+    #[test]
+    fn fuse2_needs_device_and_library() {
+        let root = std::env::temp_dir().join(format!("farfa-fuse2-{}", uuid::Uuid::new_v4()));
+        let r = root.as_path();
+        assert!(!fuse2_available(r));
+        std::fs::create_dir_all(r.join("dev")).unwrap();
+        std::fs::write(r.join("dev/fuse"), b"").unwrap();
+        // FUSE 3 seulement (CachyOS) : pas assez.
+        std::fs::create_dir_all(r.join("usr/lib")).unwrap();
+        std::fs::write(r.join("usr/lib/libfuse3.so.3"), b"").unwrap();
+        assert!(!fuse2_available(r));
+        // libfuse2 de Debian/Ubuntu.
+        std::fs::create_dir_all(r.join("usr/lib/x86_64-linux-gnu")).unwrap();
+        std::fs::write(r.join("usr/lib/x86_64-linux-gnu/libfuse.so.2"), b"").unwrap();
+        assert!(fuse2_available(r));
+        // Bibliothèque sans /dev/fuse (conteneur) : pas de montage possible.
+        std::fs::remove_file(r.join("dev/fuse")).unwrap();
+        assert!(!fuse2_available(r));
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[cfg(windows)]
