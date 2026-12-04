@@ -260,8 +260,10 @@ async fn installed_size(game_dir: &Path) -> u64 {
     tokio::task::spawn_blocking(move || size(&dir)).await.unwrap_or(0)
 }
 
-/// Lance un installateur GOG dans `game_dir` et attend sa fin.
-async fn run_installer(setup: &Path, game_dir: &Path, runner: Option<&Runner>) -> AppResult<()> {
+/// Lance un installateur GOG dans `game_dir` et attend sa fin. Sous Proton, une annulation
+/// arrête l'installateur (sinon un installateur bloqué garde le moteur, et la file des
+/// téléchargements de NieRDeck, en attente pour toujours).
+async fn run_installer(setup: &Path, game_dir: &Path, runner: Option<&Runner>, cancel: &CancellationToken) -> AppResult<()> {
     let name = setup.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     tracing::info!("installateur {name}");
     match runner {
@@ -269,11 +271,23 @@ async fn run_installer(setup: &Path, game_dir: &Path, runner: Option<&Runner>) -
             let args = gog::installer_args(&proton::windows_path(game_dir));
             let rel = setup.strip_prefix(game_dir).map_err(|_| AppError::Internal)?.to_path_buf();
             let running = launch::spawn(game_dir, Launch { exe: rel, args: &args, env: &[], cwd: None, learn: false, runner: Some(r) })?;
-            blocking(move || {
+            let stop = running.stop_flag();
+            let watch = cancel.clone();
+            let watcher = tokio::spawn(async move {
+                watch.cancelled().await;
+                tracing::info!("annulation : arrêt de l'installateur");
+                stop.store(true, Ordering::Relaxed);
+            });
+            let done = blocking(move || {
                 running.wait(|| {});
                 Ok(())
             })
-            .await
+            .await;
+            watcher.abort();
+            if cancel.is_cancelled() {
+                return Err(AppError::Cancelled);
+            }
+            done
         }
         None => {
             #[cfg(windows)]
@@ -420,7 +434,7 @@ pub async fn run(job: &InstallJob, game: Game, pc: PcGame) -> AppResult<InstallO
                 // Taille installée ≈ taille des installateurs : sert d'estimation.
                 job.emit(rom_id, "installer", installed_size(&game_dir).await, pc.size);
                 // Pendant l'installation : place occupée par le jeu, toutes les 2 s.
-                let install = run_installer(setup, &game_dir, runner.as_ref());
+                let install = run_installer(setup, &game_dir, runner.as_ref(), &job.cancel);
                 tokio::pin!(install);
                 let mut tick = tokio::time::interval(Duration::from_secs(2));
                 loop {

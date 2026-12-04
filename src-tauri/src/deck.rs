@@ -48,6 +48,7 @@ Commandes (réponses en JSON, une ligne par message) :
                                 la façon de jouer d'avant reste installée, en réserve
   utiliser <id> recomp|emulator <id>
                                 joue avec une autre façon déjà installée, sans retélécharger
+  modes <id>                    modes d'un Call of Duty installé (vide pour un autre jeu)
   executables <id>              exécutables possibles d'un jeu installé
   choisir <id> <exécutable>     termine une installation qui attend ce choix
   fiche <id> [<console>]        ce que l'onglet Informations du launcher montre en plus de `jeu` :
@@ -87,7 +88,9 @@ Commandes (réponses en JSON, une ligne par message) :
   historique <id>               versions précédentes de la sauvegarde
   restaurer <id> <version>      remet une version (l'actuelle est gardée dans l'historique)
   desinstaller <id> [--garder-sauvegardes]
-  jouer <id>                    sauvegarde du serveur, réglages, jeu, envoi de la sauvegarde
+  jouer <id> [--mode campagne|multi|zombies] [--en-ligne]
+                                sauvegarde du serveur, réglages, jeu, envoi de la sauvegarde ;
+                                Call of Duty : mode (sinon le premier), Plutonium en LAN sauf --en-ligne
   synchroniser [<id>]           envoie les sauvegardes changées et le temps de jeu en attente
   veille [<secondes>]           mise en veille : chaque partie en cours envoie sa sauvegarde
                                 (8 s d'attente au plus), sans fermer le jeu
@@ -553,6 +556,12 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
             crate::save_sync::restore_version(&state, id, version).await?;
             Ok(json!({ "romId": id }))
         }
+        "modes" => {
+            // Modes d'un Call of Duty installé (vide pour un autre jeu) : NieRDeck les propose à « Jouer ».
+            let state = open_state();
+            let st = state::find(&state.config_dir, rom_id(rest.first())?).ok_or(AppError::NotInstalled)?;
+            Ok(json!(st.pc.and_then(|p| p.cod).map(|c| c.modes()).unwrap_or_default()))
+        }
         "executables" => {
             let state = open_state();
             let st = state::find(&state.config_dir, rom_id(rest.first())?).ok_or(AppError::NotInstalled)?;
@@ -567,7 +576,13 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
             install::uninstall(&state.config_dir, st, flag(rest, "--garder-sauvegardes")).await?;
             Ok(json!({ "romId": id }))
         }
-        "jouer" => play(&open_state(), rom_id(rest.first())?).await,
+        "jouer" => {
+            let mode = match option(rest, "--mode") {
+                Some(m) => Some(cod_mode(m)?),
+                None => None,
+            };
+            play(&open_state(), rom_id(rest.first())?, mode, flag(rest, "--en-ligne")).await
+        }
         // Interne : veilleur lancé par `jouer`.
         "apres" => {
             let pid = rest.first().and_then(|a| a.parse().ok()).ok_or(AppError::Internal)?;
@@ -1274,10 +1289,37 @@ async fn resume(state: &AppState) -> AppResult<Value> {
     Ok(json!({ "games": out }))
 }
 
-async fn play(state: &AppState, id: i64) -> AppResult<Value> {
+/// Mode d'un Call of Duty donné à `jouer --mode`.
+fn cod_mode(arg: &str) -> AppResult<crate::pc::cod::CodMode> {
+    use crate::pc::cod::CodMode;
+    match arg.to_lowercase().as_str() {
+        "sp" | "campagne" | "solo" => Ok(CodMode::Sp),
+        "mp" | "multi" | "multijoueur" => Ok(CodMode::Mp),
+        "zm" | "zombies" => Ok(CodMode::Zm),
+        _ => Err(AppError::ModeRequired),
+    }
+}
+
+/// Mode d'un Call of Duty lancé par Steam : celui demandé (`--mode`), sinon le premier du jeu
+/// (la campagne). Le raccourci Steam n'en donne pas : sans ce choix, `jouer` s'arrêtait sur
+/// `mode_required`. Plutonium en LAN par défaut : pas de compte à connecter sur le Deck.
+fn deck_cod_choice(st: &state::InstalledGame, mode: Option<crate::pc::cod::CodMode>, online: bool) -> AppResult<Option<crate::play::CodChoice>> {
+    let Some(game) = st.pc.as_ref().and_then(|p| p.cod) else { return Ok(None) };
+    let modes = game.modes();
+    let mode = match mode {
+        Some(m) if modes.iter().any(|i| i.mode == m) => m,
+        Some(_) => return Err(AppError::ModeRequired),
+        None => modes.first().map(|i| i.mode).ok_or(AppError::ModeRequired)?,
+    };
+    tracing::info!("« {} » : mode {mode:?}{}", st.name, if online { " en ligne" } else { "" });
+    Ok(Some(crate::play::CodChoice::new(mode, online)))
+}
+
+async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, cod_online: bool) -> AppResult<Value> {
     let _lock = lock(state, id)?;
     let st = state::find(&state.config_dir, id).ok_or(AppError::NotInstalled)?;
     st.executable.as_ref().ok_or(AppError::NoExecutable)?;
+    let cod = deck_cod_choice(&st, mode, cod_online)?;
     // Sortie de veille : le Wi-Fi met quelques secondes à revenir. Sans serveur, on joue
     // avec la locale ; avant d'être envoyée, elle sera comparée au serveur (garde-fou).
     let online = wait_for_server(state, 10).await;
@@ -1302,7 +1344,14 @@ async fn play(state: &AppState, id: i64) -> AppResult<Value> {
     // Compilé avec le launcher : ses manettes sont déjà lues.
     #[cfg(feature = "gui")]
     let pads = crate::gamepad::connected();
-    let started = crate::play::start(state, id, choice, None, false, &pads).await?;
+    let started = match crate::play::start(state, id, choice, cod, false, &pads).await {
+        Ok(s) => s,
+        Err(e) => {
+            // Steam ne montre pas la réponse de `jouer` : l'erreur reste au moins dans le journal.
+            tracing::error!("« {} » : lancement impossible ({})", st.name, e.code());
+            return Err(e);
+        }
+    };
     emit(json!({ "type": "started", "data": { "romId": id, "saveChoice": format!("{choice:?}") } }));
     let crate::play::Started { running, started, shader_job, .. } = started;
     let _ = GAME_STOP.set(running.stop_flag());

@@ -35,6 +35,12 @@ pub struct CodChoice {
     online: bool,
 }
 
+impl CodChoice {
+    pub fn new(mode: CodMode, online: bool) -> Self {
+        Self { mode, online }
+    }
+}
+
 /// Lancement d'un jeu PC, préparé avant la partie.
 struct PreparedPc {
     exe: std::path::PathBuf,
