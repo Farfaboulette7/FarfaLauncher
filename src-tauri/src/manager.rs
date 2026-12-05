@@ -258,6 +258,10 @@ pub struct Emulator {
     /// Archives posées dans le dossier de l'émulateur pour un jeu (mods, mise à jour, sauvegarde…).
     #[serde(default)]
     pub packs: Vec<EmulatorPack>,
+    /// Archives pour un seul système (`pack: linux | …`), à part de `packs` : un launcher plus
+    /// ancien les ignore au lieu de les poser au mauvais endroit (`{config}` lu comme un dossier).
+    #[serde(default)]
+    pub system_packs: Vec<EmulatorPack>,
     /// Consoles pour lesquelles il est l'émulateur conseillé, avec le message.
     #[serde(default)]
     pub advice: Vec<ConsoleAdvice>,
@@ -337,7 +341,8 @@ pub struct RomPrep {
 }
 
 /// Archive de FarfaRomManager extraite dans le dossier de l'émulateur (`dest`, relatif à
-/// l'exécutable) pour un jeu RomM, ou pour tous ses jeux.
+/// l'exécutable, ou `{config}/…` pour une archive d'un seul système) pour un jeu RomM, ou pour
+/// tous ses jeux.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EmulatorPack {
@@ -349,6 +354,9 @@ pub struct EmulatorPack {
     /// Posée seulement si ce chemin (relatif à `dest`) manque : jamais réécrite ensuite.
     #[serde(default)]
     pub if_missing: Option<String>,
+    /// Seul système où la poser (`windows`, `linux`, `macos`) ; absent : tous.
+    #[serde(default)]
+    pub system: Option<String>,
 }
 
 impl Emulator {
@@ -364,7 +372,11 @@ impl Emulator {
 
     /// Archives de ce jeu.
     pub fn packs_for(&self, rom_id: i64) -> impl Iterator<Item = &EmulatorPack> {
-        self.packs.iter().filter(move |p| p.rom_id.is_none_or(|r| r == rom_id))
+        let here = crate::language::current_system();
+        self.packs
+            .iter()
+            .chain(&self.system_packs)
+            .filter(move |p| p.rom_id.is_none_or(|r| r == rom_id) && p.system.as_deref().is_none_or(|s| s == here))
     }
 
     /// Version installée pour ce jeu : celle de l'émulateur, plus ses archives tenues à jour.
@@ -1137,6 +1149,7 @@ mod tests {
             controllers: None,
             dialogs: vec![],
             packs: vec![],
+            system_packs: vec![],
             advice: vec![],
             note: vec![],
             only_roms: vec![],
@@ -1161,6 +1174,22 @@ mod tests {
         assert_eq!(e.version_for(192), "v1+aaaaaaaa.bbbbbbbb");
         let o = Catalog::for_game(c.offer("switch", Target::Windows).unwrap(), &c, 192);
         assert_eq!((o.game_version_key.as_str(), o.packs_size), ("v1+aaaaaaaa.bbbbbbbb", 35));
+    }
+
+    #[test]
+    fn system_packs_only_on_their_system() {
+        let here = crate::language::current_system();
+        let other = if here == "windows" { "linux" } else { "windows" };
+        let text = format!(r#"{{"recomps":[],"emulators":[{{"id":"ppsspp","name":"PPSSPP","consoles":["psp"],"version":{{"cle":"v1","nom":"v1"}},
+          "systemPacks":[{{"romId":8133,"name":"tex.zip","dest":"{{config}}/ppsspp/PSP/TEXTURES","sha1":"dddddddddddd","size":7,"system":"{here}"}},
+                         {{"romId":8133,"name":"tex.zip","dest":"memstick/PSP/TEXTURES","sha1":"eeeeeeeeeeee","size":7,"system":"{other}"}}]}}]}}"#);
+        let c: Catalog = serde_json::from_str(&text).unwrap();
+        let e = c.emulator("ppsspp").unwrap();
+        let mine: Vec<_> = e.packs_for(8133).collect();
+        assert_eq!(mine.len(), 1);
+        assert_eq!(mine[0].file.dest.as_deref(), Some("{config}/ppsspp/PSP/TEXTURES"));
+        assert_eq!(e.packs_for(1).count(), 0);
+        assert_eq!(e.version_for(8133), "v1+dddddddd");
     }
 
     #[test]

@@ -693,7 +693,10 @@ impl InstallJob {
         let internal = st.game_dir.join(INTERNAL_DIR);
         let markers = internal.join("packs");
         for pack in emulator.packs_for(rom_id) {
-            let dest = exe_dir.join(rel_to_path(pack.file.dest.as_deref().unwrap_or("")));
+            let Some(dest) = pack_dest(pack.file.dest.as_deref().unwrap_or(""), &exe_dir) else {
+                tracing::warn!("{} : {} ignorée, dossier refusé : {:?}", emulator.name, pack.file.name, pack.file.dest);
+                continue;
+            };
             if let Some(witness) = &pack.if_missing {
                 if dest.join(rel_to_path(witness)).exists() {
                     continue;
@@ -897,9 +900,32 @@ pub fn remove_rom_files(st: &InstalledGame, shared: &SharedGame, keep_saves: boo
     Ok(())
 }
 
+/// Dossier où poser une archive : relatif à l'exécutable, ou `{config}/…`, `{appdata}/…`…
+/// (archive d'un seul système, PPSSPP sous Linux) avec les barrières de `language::expand`.
+fn pack_dest(dest: &str, exe_dir: &Path) -> Option<PathBuf> {
+    if dest.starts_with('{') {
+        crate::language::expand(dest, exe_dir)
+    } else {
+        Some(exe_dir.join(rel_to_path(dest)))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pack_dest_relative_or_config() {
+        let exe = Path::new("emu");
+        assert_eq!(pack_dest("user", exe), Some(exe.join("user")));
+        assert_eq!(pack_dest("../x", exe), Some(exe.join("x")));
+        if let Some(cfg) = crate::language::expand("{config}/ppsspp", exe) {
+            assert_eq!(pack_dest("{config}/ppsspp/PSP/TEXTURES", exe), Some(cfg.join("PSP").join("TEXTURES")));
+        }
+        assert_eq!(pack_dest("{config}/../.ssh", exe), None);
+        assert_eq!(pack_dest("{config}/autostart", exe), None);
+        assert_eq!(pack_dest("{inconnu}/x", exe), None);
+    }
 
     fn f(name: &str, size: u64) -> RemoteFile {
         RemoteFile { id: 1, file_name: name.into(), rel_path: name.into(), size, sha1: None, md5: None, from_manager: false }
