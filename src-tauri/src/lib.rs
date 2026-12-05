@@ -22,6 +22,8 @@ mod language;
 mod links;
 mod launch;
 mod logging;
+#[cfg(target_os = "linux")]
+mod deck_buttons;
 mod manager;
 mod n3ds;
 mod optimize;

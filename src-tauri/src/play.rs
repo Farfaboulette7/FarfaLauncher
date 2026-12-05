@@ -182,6 +182,11 @@ pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: 
                 tracing::warn!("manettes non attribuées: {e}");
             }
         }
+        // Steam Deck : raccourcis de L4 et L5 (deck_buttons.rs) chez les émulateurs qui n'en ont pas.
+        #[cfg(all(target_os = "linux", not(feature = "gui")))]
+        if let Some(e) = state.catalog().emulator_for_install(&st) {
+            crate::deck_buttons::write_hotkeys(&e.id, &exe_dir);
+        }
         // Émulateur Switch : profil et pseudo des salons au nom du compte RomM (pas hors ligne).
         let nand = state.catalog().emulator_for_install(&st).and_then(crate::switch_saves::nand_dir);
         if let (Some(nand), Ok(client)) = (nand, state.online_client()) {
@@ -213,9 +218,14 @@ pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: 
             job.before().await;
         }
     }
+    // Steam Deck : Dolphin avec sa fenêtre et ses menus, que L4 rend accessibles (deck_buttons.rs).
+    #[cfg(all(target_os = "linux", not(feature = "gui")))]
+    let deck_args = direct.zip(state.catalog().emulator_for_install(&st)).and_then(|(d, e)| crate::deck_buttons::deck_args(&e.id, &d.args));
+    #[cfg(not(all(target_os = "linux", not(feature = "gui"))))]
+    let deck_args: Option<Vec<String>> = None;
     let spec = match (&prepared, direct) {
         (Some(p), _) => Launch { exe: p.exe.clone(), args: &p.args, env: &[], cwd: p.cwd.clone(), learn: false, runner: p.runner.as_ref() },
-        (None, Some(d)) => Launch { exe: rel_to_path(&d.exe), args: &d.args, env: &env, cwd: d.cwd.as_deref().map(rel_to_path), learn: false, runner: None },
+        (None, Some(d)) => Launch { exe: rel_to_path(&d.exe), args: deck_args.as_deref().unwrap_or(&d.args), env: &env, cwd: d.cwd.as_deref().map(rel_to_path), learn: false, runner: None },
         // Jeu d'un runtime : son lancement est connu, le menu de la recomp n'a rien à apprendre.
         (None, None) => Launch { exe: rel_to_path(&exe), args: &[], env: &env, cwd: None, learn: st.shared.is_none() && !open_menu, runner: None },
     };

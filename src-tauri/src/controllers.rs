@@ -127,11 +127,11 @@ pub fn apply(format: &str, players: &[Option<PlayerPad>], pads: &[PadInfo], exe_
     }
 }
 
-fn read(path: &Path) -> String {
+pub(crate) fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-fn write(path: &Path, before: &str, after: &str) -> Result<(), String> {
+pub(crate) fn write(path: &Path, before: &str, after: &str) -> Result<(), String> {
     if before == after {
         return Ok(());
     }
@@ -145,7 +145,7 @@ fn write(path: &Path, before: &str, after: &str) -> Result<(), String> {
 /// reste écrit à cet endroit : si la fiche a un `lien:` de ce dossier vers l'émulateur
 /// (écart E20), posé avant les manettes (play.rs), l'écriture passe par le lien et arrive dans
 /// le dossier de l'émulateur. Sans lien, rien ne change.
-fn path_for(windows: &str, linux: &str, exe_dir: &Path) -> Result<PathBuf, String> {
+pub(crate) fn path_for(windows: &str, linux: &str, exe_dir: &Path) -> Result<PathBuf, String> {
     let rel = if cfg!(windows) { windows } else { linux };
     expand(rel, exe_dir).ok_or_else(|| format!("dossier introuvable : {rel}"))
 }

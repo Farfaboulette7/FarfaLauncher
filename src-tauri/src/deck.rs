@@ -1360,6 +1360,12 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
     let running_marker = running_file(state, id);
     let _ = std::fs::write(&running_marker, std::process::id().to_string());
     let presence = presence_while_playing(state, id);
+    // Jeu d'émulateur : L4 ouvre son menu et L5 l'accélère, jusqu'à la fin de la partie.
+    let game_over = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    #[cfg(target_os = "linux")]
+    if let Some(keys) = state.catalog().emulator_for_install(&st).and_then(|e| crate::deck_buttons::keys_for(&e.id)) {
+        crate::deck_buttons::watch(keys, game_over.clone());
+    }
     let mut game = tokio::task::spawn_blocking(move || running.wait_outcome(|| {}));
     let suspend = suspend_notify();
     let (learned, crash) = loop {
@@ -1376,6 +1382,7 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
             }
         }
     };
+    game_over.store(true, std::sync::atomic::Ordering::Relaxed);
     if let Some((task, client)) = presence {
         task.abort();
         // Partie finie : le Deck n'a pas de launcher ouvert, le joueur passe hors ligne.
