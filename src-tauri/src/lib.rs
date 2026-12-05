@@ -47,6 +47,7 @@ mod steam;
 mod support;
 mod state;
 mod switch_content;
+mod switch_profile;
 mod switch_saves;
 
 /// Au-delà, les jaquettes les plus anciennes sont retirées au démarrage (elles se retéléchargent).

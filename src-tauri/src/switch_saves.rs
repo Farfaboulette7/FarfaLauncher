@@ -40,6 +40,13 @@ fn profile_rule(emulator: &Emulator) -> Option<(&str, &[String])> {
     })
 }
 
+/// Dossier NAND de l'émulateur (`user/nand`), relatif à son exécutable : ce qui précède
+/// `/user/save/` dans la règle à compléter. `None` : pas un émulateur Switch.
+pub fn nand_dir(emulator: &Emulator) -> Option<String> {
+    let (dir, _) = profile_rule(emulator)?;
+    dir.split_once("/user/save/").map(|(nand, _)| nand.to_string()).filter(|n| !n.is_empty())
+}
+
 /// L'émulateur a-t-il une sauvegarde à compléter au lancement (essai du Deck refusé) ?
 pub fn has_profile_rule(emulator: &Emulator) -> bool {
     profile_rule(emulator).is_some()
@@ -223,5 +230,15 @@ mod tests {
         let mut multi = emulator(r#""gba","switch-2""#, "saves");
         multi.saves.variants = vec![crate::manager::SaveVariant { system: None, console: Some("switch-2".into()), dir: Some("nand/{profil}".into()), patterns: vec![] }];
         assert_eq!(profile_rule(&multi).map(|r| (r.0, r.1.to_vec())), Some(("nand/{profil}", vec!["{titleid}".to_string()])));
+    }
+
+    #[test]
+    fn nand_dir_of_the_switch_rule() {
+        let emulator = |dir: &str| -> Emulator {
+            serde_json::from_str(&format!(r#"{{"id":"e","name":"E","consoles":["switch"],"version":{{"cle":"k","nom":"1"}},"saves":{{"dir":"{dir}","patterns":[]}}}}"#)).unwrap()
+        };
+        assert_eq!(nand_dir(&emulator("user/nand/user/save/0000000000000000/{profil}")).as_deref(), Some("user/nand"));
+        assert_eq!(nand_dir(&emulator("saves/{profil}")), None);
+        assert_eq!(nand_dir(&emulator("saves")), None);
     }
 }

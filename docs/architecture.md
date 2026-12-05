@@ -61,6 +61,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `controllers.rs`, `gamepad.rs` | Manettes (SDL 3) et leur écriture dans la configuration de l'émulateur ou de la recomp. |
 | `optimize.rs`, `hardware.rs` | Réglages optimisés selon le PC (clé `optimiser:`). |
 | `shaders.rs`, `switch_content.rs`, `switch_saves.rs`, `n3ds.rs` | Cas propres à Switch et 3DS, pilotés par les clés des fiches. |
+| `switch_profile.rs` | Émulateurs Switch (règle `sauvegardes:` en `{profil}`) : avant la partie, nom du profil (`profiles.dat`, 10 caractères) et pseudo des salons (`Multiplayer\nickname`) au nom du compte RomM. L'UUID du profil, sous lequel sont les sauvegardes, ne change jamais. |
 | `save_sync.rs`, `save_store.rs`, `saves.rs` | Sauvegardes : comparaison, envoi, restauration. |
 | `stats.rs`, `presence.rs`, `report.rs` | Statistiques entre amis, présence, rapports de bug (vers le gestionnaire). |
 | `achievements.rs` | Succès RetroAchievements d'un jeu : liste et progression du joueur lues dans RomM (`/api/roms/<id>/simple`, `/api/users/me`), progression des amis lue au gestionnaire (`/api/succes/jeux/<raId>`). Voir `docs/romm-api.md` §8. |

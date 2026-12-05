@@ -182,6 +182,14 @@ pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: 
                 tracing::warn!("manettes non attribuées: {e}");
             }
         }
+        // Émulateur Switch : profil et pseudo des salons au nom du compte RomM (pas hors ligne).
+        let nand = state.catalog().emulator_for_install(&st).and_then(crate::switch_saves::nand_dir);
+        if let (Some(nand), Ok(client)) = (nand, state.online_client()) {
+            match crate::romm::auth::me(&client).await {
+                Ok(me) => crate::switch_profile::apply(&exe_dir.join(rel_to_path(&nand)), &me.username),
+                Err(e) => tracing::warn!("pseudo du profil Switch non lu: {e}"),
+            }
+        }
         // Mises à jour et DLC du jeu lus dans son dossier (`contenu-externe:` de l'émulateur).
         let content = state.catalog().emulator_for_install(&st).and_then(|e| Some((e.name.clone(), state.catalog().external_content(e)?)));
         if let Some((name, rule)) = content {
