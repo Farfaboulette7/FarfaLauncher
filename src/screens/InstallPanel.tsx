@@ -463,6 +463,7 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
                   <span className="n-spinner" /> En cours de jeu · <Elapsed since={runningSince} />
                 </div>
                 <p className="n-hint">Pour quitter ou voir le temps de jeu : maintenez Select + Start sur la manette.</p>
+                <ForceQuit romId={game.id} />
               </>
             ) : (
               <button
@@ -1101,6 +1102,38 @@ const PC_KIND_LABELS: Record<PcKind, string> = {
 };
 
 /** Black Ops III : langue du jeu (boiii ne parle qu'anglais au jeu, le launcher renomme ses zones). */
+/** Jeu ou émulateur resté ouvert (Eden se bloque parfois après la croix) : arrête tous les
+ *  programmes lancés par « Jouer ». Deux clics, pour ne pas couper une partie par erreur. */
+function ForceQuit({ romId }: { romId: number }) {
+  const [step, setStep] = useState<"idle" | "confirm" | "closing" | "failed">("idle");
+  useEffect(() => {
+    if (step !== "confirm") return;
+    const t = window.setTimeout(() => setStep("idle"), 5000);
+    return () => window.clearTimeout(t);
+  }, [step]);
+  const click = () => {
+    if (step === "idle" || step === "failed") return setStep("confirm");
+    if (step !== "confirm") return;
+    setStep("closing");
+    backend.quitGame(romId).catch(() => setStep("failed"));
+  };
+  return (
+    <button className="n-btn n-btn--block" disabled={step === "closing"} onClick={click}>
+      {step === "closing" ? (
+        <>
+          <span className="n-spinner" /> Fermeture du jeu…
+        </>
+      ) : step === "confirm" ? (
+        "Confirmer : arrêter le jeu"
+      ) : step === "failed" ? (
+        "Échec, réessayer de forcer la fermeture"
+      ) : (
+        "Forcer la fermeture"
+      )}
+    </button>
+  );
+}
+
 function Bo3LanguageFact({ romId, playing }: { romId: number; playing: boolean }) {
   return <LanguageFact romId={romId} playing={playing} load={backend.bo3Language} save={backend.setBo3Language} />;
 }
