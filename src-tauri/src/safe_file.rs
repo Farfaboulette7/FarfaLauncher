@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// Numéro des fichiers temporaires de ce processus (rend leur nom unique).
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
-/// Écrit `text` dans `path` en passant par un fichier temporaire unique, puis renommage.
-pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+/// Écrit `text` (texte ou octets) dans `path` en passant par un fichier temporaire unique, puis renommage.
+pub fn write_atomic(path: &Path, text: impl AsRef<[u8]>) -> std::io::Result<()> {
     let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     // Ex. : `installed.json.1234-7.tmp` (numéro du processus, puis numéro d'écriture).
