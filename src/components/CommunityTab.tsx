@@ -196,6 +196,7 @@ function ReviewForm({ romId, mine, onSaved }: { romId: number; mine: RommNote | 
         rows={3}
         maxLength={2000}
         placeholder="Votre commentaire sur le jeu (facultatif)"
+        aria-label="Votre commentaire"
         value={text}
         onChange={(e) => {
           setText(e.target.value);

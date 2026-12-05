@@ -237,8 +237,17 @@ static REGISTRY_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Prend le verrou du registre (un verrou empoisonné par une panique reste utilisable : il ne
 /// protège aucune donnée en mémoire).
-fn lock_registry() -> std::sync::MutexGuard<'static, ()> {
-    REGISTRY_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+/// Sur le Deck, chaque commande est un processus (installation, `apres`, synchroniser…) : un
+/// verrou de fichier les sépare aussi, sinon une écriture pouvait effacer le jeu d'une autre.
+struct RegistryLock {
+    _thread: std::sync::MutexGuard<'static, ()>,
+    _process: Option<std::fs::File>,
+}
+
+fn lock_registry(config_dir: &Path) -> RegistryLock {
+    let thread = REGISTRY_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let process = std::fs::File::create(config_dir.join("installed.lock")).ok().filter(|f| f.lock().is_ok());
+    RegistryLock { _thread: thread, _process: process }
 }
 
 /// Lit le registre.
@@ -373,7 +382,7 @@ pub fn write_state(config_dir: &Path, st: &InstalledGame) -> AppResult<()> {
     } else {
         write_atomic(&st.game_dir.join(STATE_FILE), &text)?;
     }
-    let _verrou = lock_registry();
+    let _verrou = lock_registry(config_dir);
     let mut reg = read_registry(config_dir)?;
     let entry = RegistryEntry { rom_id: st.rom_id, game_dir: st.game_dir.clone(), page: st.shared.is_some() };
     // Installé d'une autre façon jusqu'ici : l'ancienne installation reste, en réserve.
@@ -401,7 +410,7 @@ pub fn all_installs(config_dir: &Path, rom_id: i64) -> Vec<InstalledGame> {
 /// Met en service l'installation en réserve qui a cette façon de jouer ; celle d'avant passe
 /// en réserve à son tour.
 pub fn activate(config_dir: &Path, rom_id: i64, kind: &str, id: &str) -> AppResult<InstalledGame> {
-    let _verrou = lock_registry();
+    let _verrou = lock_registry(config_dir);
     let mut reg = read_registry(config_dir)?;
     let pos = reg
         .alternates
@@ -429,7 +438,7 @@ pub fn pages_in(config_dir: &Path, game_dir: &Path) -> Vec<i64> {
 
 /// Dossier déplacé : tout ce qui y est inscrit le suit.
 pub fn relocate(config_dir: &Path, old: &Path, new: &Path) -> AppResult<()> {
-    let _verrou = lock_registry();
+    let _verrou = lock_registry(config_dir);
     let mut reg = read_registry(config_dir)?;
     let Registry { games, alternates } = &mut reg;
     for g in games.iter_mut().chain(alternates.iter_mut()).filter(|g| g.game_dir == old) {
@@ -441,7 +450,7 @@ pub fn relocate(config_dir: &Path, old: &Path, new: &Path) -> AppResult<()> {
 /// Oublie l'installation en service d'un jeu. S'il en a une autre en réserve, elle passe en
 /// service.
 pub fn forget(config_dir: &Path, rom_id: i64) -> AppResult<()> {
-    let _verrou = lock_registry();
+    let _verrou = lock_registry(config_dir);
     let mut reg = read_registry(config_dir)?;
     for g in reg.games.iter().filter(|g| g.rom_id == rom_id && g.page) {
         let _ = std::fs::remove_file(page_path(&g.game_dir, rom_id));

@@ -572,8 +572,9 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
             let state = open_state();
             let id = rom_id(rest.first())?;
             let _lock = lock(&state, id)?;
-            let st = state::find(&state.config_dir, id).ok_or(AppError::NotInstalled)?;
-            install::uninstall(&state.config_dir, st, flag(rest, "--garder-sauvegardes")).await?;
+            state::find(&state.config_dir, id).ok_or(AppError::NotInstalled)?;
+            // Comme le launcher : liens `lien:` et boiii remis en place, réserve comprise.
+            install::uninstall_all(&state, id, flag(rest, "--garder-sauvegardes")).await?;
             Ok(json!({ "romId": id }))
         }
         "jouer" => {

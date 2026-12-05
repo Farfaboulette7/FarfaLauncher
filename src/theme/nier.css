@@ -41,6 +41,9 @@
   --nier-surface: #dcd8c0;
   --nier-shadow: #bab5a1;
   --nier-text: #454138;
+  /* Couleurs réservées au texte : --nier-mid et --nier-alert ne passent pas 4,5:1 sur le papier. */
+  --nier-text-dim: #5a5749;
+  --nier-alert-text: #8b3e2c;
   --nier-vignette: rgba(78, 75, 66, 0.35);
   --nier-vignette-edge: rgba(78, 75, 66, 0.15);
 
@@ -109,6 +112,8 @@
   --nier-surface: #23221d;
   --nier-shadow: #0d0c0a;
   --nier-text: #d6d0b6;
+  --nier-text-dim: #8f8b78;
+  --nier-alert-text: #d9785f;
   --nier-vignette: rgba(0, 0, 0, 0.45);
   --nier-vignette-edge: rgba(0, 0, 0, 0.2);
 
@@ -133,6 +138,8 @@
   --nier-shadow: #bab5a1;
   --nier-surface: #dcd8c0;
   --nier-low-rgb: 87, 84, 74;
+  --nier-text-dim: #5a5749;
+  --nier-alert-text: #8b3e2c;
 }
 
 * { box-sizing: border-box; }
@@ -185,7 +192,7 @@ body::after {
   margin: 0;
   font-size: var(--fs-sm);
   letter-spacing: var(--nier-tracking-wide);
-  color: var(--nier-mid);
+  color: var(--nier-text-dim);
   text-transform: uppercase;
 }
 .n-rule {
@@ -230,7 +237,7 @@ body::after {
   font-size: var(--fs-md);
   letter-spacing: inherit;
   text-align: left;
-  color: var(--nier-low);
+  color: var(--nier-text);
   background-color: var(--nier-high-mid);
   background-image: linear-gradient(var(--nier-low), var(--nier-low));
   background-repeat: no-repeat;
@@ -296,6 +303,7 @@ body::after {
   text-decoration-color: var(--nier-mid);
 }
 .n-link:hover, .n-link:focus-visible { outline: none; text-decoration-color: var(--nier-low); }
+.n-link:focus-visible { outline: var(--nier-line) solid var(--nier-low); outline-offset: 3px; }
 
 /* ---------- Champs ---------- */
 .n-field { display: flex; flex-direction: column; gap: 6px; }
@@ -331,7 +339,7 @@ body::after {
   transition: background-color var(--nier-normal) var(--nier-ease), border-color var(--nier-normal) var(--nier-ease),
     opacity var(--nier-normal) var(--nier-ease), box-shadow var(--nier-normal) var(--nier-ease);
 }
-.n-input--soft::placeholder { color: var(--nier-mid); }
+.n-input--soft::placeholder { color: var(--nier-text-dim); }
 .n-input--soft:hover { opacity: 0.9; border-bottom-color: var(--nier-low); }
 .n-input--soft:focus,
 .n-input--soft:not(:placeholder-shown) {
@@ -339,7 +347,7 @@ body::after {
   background-color: var(--nier-surface);
   border-color: var(--nier-low);
 }
-.n-hint { font-size: var(--fs-xs); color: var(--nier-mid); }
+.n-hint { font-size: var(--fs-xs); color: var(--nier-text-dim); }
 
 /* ---------- Texte tronqué qui défile (composant Marquee) ---------- */
 .n-marquee {

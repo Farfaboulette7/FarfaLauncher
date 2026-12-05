@@ -17,11 +17,11 @@
 .svc-label { opacity: 0.8; }
 .svc-value { text-align: right; }
 .svc-value.is-warn, .svc-say.is-warn { color: var(--svc-warn); font-weight: 600; }
-.svc-value.is-bad, .svc-say.is-bad { color: var(--nier-alert); font-weight: 600; }
+.svc-value.is-bad, .svc-say.is-bad { color: var(--nier-alert-text); font-weight: 600; }
 .svc-say { font-size: var(--fs-sm); }
 
 .svc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.svc-reason { margin: 4px 0 0 !important; font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nier-alert); }
+.svc-reason { margin: 4px 0 0 !important; font-size: var(--fs-sm); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--nier-alert-text); }
 .svc-reason.is-quiet { color: inherit; opacity: 0.8; }
 
 .svc-table-wrap { max-height: 320px; overflow: auto; }
@@ -29,4 +29,4 @@
 .svc-table th { position: sticky; top: 0; text-align: left; font-weight: 600; background: var(--nier-surface); border-bottom: var(--nier-line) solid var(--nier-low); }
 .svc-table th, .svc-table td { padding: 3px 8px; }
 .svc-table tbody tr:nth-child(even) { background: rgba(var(--nier-low-rgb), 0.05); }
-.svc-table tr.is-bad td { color: var(--nier-alert); font-weight: 600; }
+.svc-table tr.is-bad td { color: var(--nier-alert-text); font-weight: 600; }

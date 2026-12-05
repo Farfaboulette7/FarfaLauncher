@@ -5,8 +5,8 @@
 
 .fiches-list { display: flex; flex-direction: column; gap: 18px; }
 .fiches-toolbar { display: flex; flex-wrap: wrap; gap: 10px; }
-.inbox-status.is-error { color: var(--nier-alert); }
-.fiches-error-text { color: var(--nier-alert); opacity: 1; }
+.inbox-status.is-error { color: var(--nier-alert-text); }
+.fiches-error-text { color: var(--nier-alert-text); opacity: 1; }
 
 /* Éditeur : numéros de ligne à gauche, alignés sur le texte (même police, même interligne). */
 .fiches-editor { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-height: 0; }
@@ -20,7 +20,7 @@
 }
 .fiches-gutter {
   flex: none; overflow: hidden; padding: 8px 8px 8px 6px; min-width: 3.2em; text-align: right;
-  color: var(--nier-mid); border-right: var(--nier-line) solid var(--nier-high-mid); user-select: none;
+  color: var(--nier-text-dim); border-right: var(--nier-line) solid var(--nier-high-mid); user-select: none;
 }
 .fiches-gutter .is-error { color: var(--nier-high); background: var(--nier-alert); }
 .fiches-text {

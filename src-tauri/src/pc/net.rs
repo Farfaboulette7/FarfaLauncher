@@ -63,7 +63,15 @@ pub async fn download(
     if have > 0 {
         req = req.header(RANGE, format!("bytes={have}-"));
     }
-    let resp = req.send().await.map_err(|e| log_err(AppError::Download, &format!("GET {url}"), e))?;
+    // Réponse attendue au plus STALL_TIMEOUT, et « Annuler » entendu pendant l'attente : un
+    // serveur qui accepte la connexion sans répondre bloquait la file pour toujours.
+    let resp = tokio::select! {
+        _ = cancel.cancelled() => return Err(AppError::Cancelled),
+        r = tokio::time::timeout(STALL_TIMEOUT, req.send()) => match r {
+            Ok(sent) => sent.map_err(|e| log_err(AppError::Download, &format!("GET {url}"), e))?,
+            Err(_) => return Err(log_err(AppError::Download, &format!("GET {url}"), "aucune réponse depuis 60 s")),
+        },
+    };
     let status = resp.status();
     if status == StatusCode::RANGE_NOT_SATISFIABLE {
         // Le .part dépasse le fichier : on recommence.

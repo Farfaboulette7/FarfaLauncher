@@ -90,7 +90,7 @@ function ServerStep({ initial, notice, onDone }: { initial: string; notice: stri
           />
           <span className="n-hint">L'adresse que vous utilisez pour ouvrir RomM dans votre navigateur.</span>
         </label>
-        {error && <p className="n-alert">{error}</p>}
+        {error && <p className="n-alert" role="alert">{error}</p>}
         <div className="login-actions">
           <button className="n-btn n-btn--primary" type="submit" disabled={busy || !url.trim()}>
             {busy ? "Vérification…" : "Continuer"}
@@ -227,9 +227,9 @@ function DeviceStep({
           </>
         )}
 
-        {state === "denied" && <p className="n-alert">La connexion a été refusée dans RomM.</p>}
-        {state === "expired" && <p className="n-alert">Le code a expiré.</p>}
-        {state === "error" && error && <p className="n-alert">{error}</p>}
+        {state === "denied" && <p className="n-alert" role="alert">La connexion a été refusée dans RomM.</p>}
+        {state === "expired" && <p className="n-alert" role="alert">Le code a expiré.</p>}
+        {state === "error" && error && <p className="n-alert" role="alert">{error}</p>}
         {(state === "denied" || state === "expired" || state === "error") && (
           <div className="login-actions">
             <button className="n-btn n-btn--primary" type="button" onClick={start}>
@@ -290,7 +290,7 @@ function PairStep({ onLoggedIn, onStep }: { onLoggedIn: (s: SessionInfo) => void
             autoComplete="off"
           />
         </label>
-        {error && <p className="n-alert">{error}</p>}
+        {error && <p className="n-alert" role="alert">{error}</p>}
         <div className="login-actions">
           <button className="n-btn n-btn--primary" type="submit" disabled={busy || code.replace(/[^A-Z0-9]/g, "").length !== 8}>
             {busy ? "Connexion…" : "Valider"}
@@ -342,7 +342,7 @@ function TokenStep({ onLoggedIn, onStep }: { onLoggedIn: (s: SessionInfo) => voi
             autoComplete="off"
           />
         </label>
-        {error && <p className="n-alert">{error}</p>}
+        {error && <p className="n-alert" role="alert">{error}</p>}
         <div className="login-actions">
           <button className="n-btn n-btn--primary" type="submit" disabled={busy || !token.trim()}>
             {busy ? "Connexion…" : "Valider"}

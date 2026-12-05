@@ -285,11 +285,24 @@ pub async fn ensure(tools: &Path, wanted: Option<&str>, cancel: &CancellationTok
     };
     tracing::info!("téléchargement de {}", pick.name);
     net::download(&http, &url, &archive, cancel, on_progress).await?;
-    let (a, d) = (archive.clone(), dir.clone());
+    let (a, d, name) = (archive.clone(), dir.clone(), pick.name.clone());
     tokio::task::spawn_blocking(move || {
         // Vérifiée avant toute extraction ; effacée si elle ne correspond pas.
         check_digest::<Sha512>(&a, &expected, "archive de GE-Proton")?;
-        untar_gz(&a, &d)
+        // Extraite à côté puis mise en place d'un coup : une extraction coupée (disque plein,
+        // launcher fermé) ne laisse pas un Proton incomplet pris ensuite pour installé.
+        let tmp = d.join(format!(".extraction-{name}"));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let done = untar_gz(&a, &tmp).and_then(|_| {
+            for e in std::fs::read_dir(&tmp).map_err(|e| log_err(AppError::Extract, "extraction de GE-Proton", e))?.flatten() {
+                let to = d.join(e.file_name());
+                let _ = std::fs::remove_dir_all(&to);
+                std::fs::rename(e.path(), &to).map_err(|e| log_err(AppError::Extract, "mise en place de GE-Proton", e))?;
+            }
+            Ok(())
+        });
+        let _ = std::fs::remove_dir_all(&tmp);
+        done
     })
     .await
     .map_err(|_| AppError::Internal)??;
@@ -346,7 +359,11 @@ pub async fn ensure_umu(tools: &Path, cancel: &CancellationToken) -> Option<Path
             let f = std::fs::File::open(&a).map_err(|e| log_err(AppError::Extract, "archive d'umu", e))?;
             let mut tar = tar::Archive::new(f);
             tar.set_preserve_permissions(true);
-            tar.unpack(&d).map_err(|e| log_err(AppError::Extract, "extraction d'umu", e))
+            tar.unpack(&d).map_err(|e| {
+                // Extraction coupée : pas d'umu à moitié en place, pris ensuite pour installé.
+                let _ = std::fs::remove_dir_all(d.join("umu"));
+                log_err(AppError::Extract, "extraction d'umu", e)
+            })
         })
         .await
         .map_err(|_| AppError::Internal)??;

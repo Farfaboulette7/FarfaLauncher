@@ -24,7 +24,7 @@
   letter-spacing: clamp(0.12rem, 0.25vw, 0.4rem);
   white-space: nowrap;
   text-transform: uppercase;
-  color: var(--nier-mid);
+  color: var(--nier-low);
   border: 0;
   cursor: pointer;
   transition: color var(--nier-fast) linear, background-color var(--nier-fast) linear;
@@ -129,7 +129,7 @@
   min-height: calc(var(--fs-xs) * 3.4 + 8px);
 }
 .pcard-count { font-size: var(--fs-xs); opacity: 0.8; }
-.pcard-new { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--nier-alert); }
+.pcard-new { display: flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--nier-alert-text); }
 
 /* ---------- Nouveautés (7 jours), comme la boîte de réception de NieR ---------- */
 .n-new {
@@ -142,7 +142,7 @@
   color: var(--nier-high);
 }
 .card-new { position: absolute; top: 8px; left: 0; z-index: 1; }
-.card--new .card-name { color: var(--nier-alert); }
+.card--new .card-name { color: var(--nier-alert-text); }
 .card--new:hover .card-name,
 .card--new:focus-visible .card-name { color: var(--nier-alert-on-low); }
 
@@ -158,7 +158,7 @@
   letter-spacing: var(--nier-tracking-wide);
   border-bottom: var(--nier-line) solid var(--nier-mid);
 }
-.lib-day-count { font-size: var(--fs-xs); color: var(--nier-mid); }
+.lib-day-count { font-size: var(--fs-xs); color: var(--nier-text-dim); }
 /* En-tête en deux colonnes : à gauche le nom puis les onglets, à droite le joueur puis ses
    actions. Les deux lignes se répondent : rien ne se chevauche, quelle que soit la largeur. */
 .lib-header {
@@ -196,7 +196,7 @@
   font-size: var(--fs-sm);
   letter-spacing: var(--nier-tracking-wide);
 }
-.lib-user.is-offline { color: var(--nier-alert); }
+.lib-user.is-offline { color: var(--nier-alert-text); }
 .lib-user { display: inline-flex; align-items: center; gap: 8px; }
 .lib-avatar { width: 28px; height: 28px; flex: none; object-fit: contain; }
 .is-spinning { animation: lib-spin 1s linear infinite; }

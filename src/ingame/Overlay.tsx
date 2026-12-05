@@ -35,6 +35,7 @@ export function Overlay() {
   const [selected, setSelected] = useState(0);
   const [now, setNow] = useState(() => new Date());
   const [layout, setLayout] = useState<PadLayout>("xbox");
+  const [failed, setFailed] = useState<string | null>(null);
   const stickDir = useRef(0);
 
   useEffect(() => {
@@ -53,8 +54,9 @@ export function Overlay() {
 
   const run = (action: Action) => {
     if (!menu || menu.quitting) return;
-    if (action === "resume") invoke("ingame_resume").catch(() => undefined);
-    else invoke("quit_game", { romId: menu.romId }).catch(() => undefined);
+    setFailed(null);
+    if (action === "resume") invoke("ingame_resume").catch(() => setFailed("Impossible de reprendre le jeu."));
+    else invoke("quit_game", { romId: menu.romId }).catch(() => setFailed("Impossible de fermer le jeu."));
   };
 
   // Manette : haut/bas pour choisir, validation pour agir, retour ou Start pour reprendre.
@@ -121,6 +123,7 @@ export function Overlay() {
         </ul>
       )}
 
+      {failed && <p className="n-alert" role="alert">{failed}</p>}
       {!menu.quitting && (
         <footer className="igo-hints">
           <span>

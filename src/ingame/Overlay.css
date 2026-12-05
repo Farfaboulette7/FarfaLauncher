@@ -14,12 +14,12 @@
 
 .igo-head p { margin: 0; }
 .igo-session { font-size: 3.4rem; line-height: 1; letter-spacing: 0.08em; color: var(--nier-ink); font-variant-numeric: tabular-nums; }
-.igo-label { margin-top: 6px !important; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.2em; color: var(--nier-mid); }
+.igo-label { margin-top: 6px !important; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.2em; color: var(--nier-text-dim); }
 .igo-clock { margin-top: 18px !important; font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
-.igo-clock span { font-size: var(--fs-sm); color: var(--nier-mid); }
+.igo-clock span { font-size: var(--fs-sm); color: var(--nier-text-dim); }
 .igo-rule { margin: 22px 0 18px; }
 .igo-name { margin: 0; font-size: 1.6rem; font-weight: 400; text-transform: uppercase; letter-spacing: 0.12em; line-height: 1.25; overflow-wrap: anywhere; }
-.igo-platform { margin-top: 6px !important; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.15em; color: var(--nier-mid); }
+.igo-platform { margin-top: 6px !important; font-size: var(--fs-sm); text-transform: uppercase; letter-spacing: 0.15em; color: var(--nier-text-dim); }
 
 .igo-actions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .igo-action {
@@ -49,7 +49,7 @@
 
 .igo-quitting { margin: 0; display: flex; align-items: center; gap: 12px; font-size: var(--fs-lg); }
 
-.igo-hints { margin-top: auto; display: flex; gap: 22px; font-size: var(--fs-sm); color: var(--nier-mid); }
+.igo-hints { margin-top: auto; display: flex; gap: 22px; font-size: var(--fs-sm); color: var(--nier-text-dim); }
 .igo-hints kbd {
   display: inline-block;
   min-width: 24px;

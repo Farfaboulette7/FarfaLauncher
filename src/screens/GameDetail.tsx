@@ -147,7 +147,7 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
       <div className="gd-body">
         <aside className="gd-side">
           <div className={`gd-cover${coverKind ? ` gd-cover--${coverKind}` : ""}`}>
-            <BoxArt game={game} interactive autoSpin onKind={setCoverKind} />
+            <BoxArt game={game} interactive autoSpin={!zoom} onKind={setCoverKind} />
             {coverKind === null && !game.boxFaces && <span>{game.name}</span>}
             {coverKind !== null && (
               <button
@@ -212,7 +212,7 @@ function BoxZoom({ game, kind, onClose }: { game: Game; kind: "box" | "flat"; on
       <div className="gd-boxzoom-art" onClick={kind === "box" ? (e) => e.stopPropagation() : undefined}>
         <BoxArt game={game} interactive autoSpin />
       </div>
-      <span className="lightbox-count">{kind === "box" ? "Glisser pour tourner · " : ""}Échap ou clic pour fermer</span>
+      <span className="lightbox-count">{kind === "box" ? "Glisser pour tourner · " : ""}Retour ou clic pour fermer</span>
     </div>
   );
 }
@@ -359,7 +359,7 @@ function Screenshots({ game }: { game: Game }) {
       <ul className="gd-shots">
         {game.screenshotUrls.map((url, i) => (
           <li key={url}>
-            <Shot url={url} onClick={() => setOpen(i)} />
+            <Shot url={url} label={`Capture ${i + 1}`} onClick={() => setOpen(i)} />
           </li>
         ))}
       </ul>
@@ -368,10 +368,10 @@ function Screenshots({ game }: { game: Game }) {
   );
 }
 
-function Shot({ url, onClick }: { url: string; onClick: () => void }) {
+function Shot({ url, label, onClick }: { url: string; label: string; onClick: () => void }) {
   const { src } = useCachedImage(url);
   return (
-    <button className="gd-shot" onClick={onClick}>
+    <button className="gd-shot" aria-label={label} onClick={onClick}>
       {src ? <img src={src} alt="" /> : <span className="n-spinner" />}
     </button>
   );
@@ -393,7 +393,7 @@ function Lightbox({ urls, index, onIndex, onClose }: { urls: string[]; index: nu
     <div className="lightbox" onClick={onClose} role="dialog" aria-modal="true">
       {src && <img src={src} alt="" onClick={(e) => e.stopPropagation()} />}
       <span className="lightbox-count">
-        {index + 1} / {urls.length} · ← → pour naviguer · Échap pour fermer
+        {index + 1} / {urls.length} · ← → pour naviguer · Retour pour fermer
       </span>
     </div>
   );

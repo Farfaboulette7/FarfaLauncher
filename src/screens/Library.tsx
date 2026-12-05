@@ -868,6 +868,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
             className="n-input lib-search n-input--soft"
             type="search"
             placeholder="Rechercher un jeu…"
+            aria-label="Rechercher un jeu"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -892,7 +893,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
       )}
 
       {session.offline && <p className="n-notice lib-msg">Serveur injoignable : affichage de la dernière liste connue.</p>}
-      {error && <p className="n-alert lib-msg">{error}</p>}
+      {error && <p className="n-alert lib-msg" role="alert">{error}</p>}
       {warning && <p className="n-notice lib-msg">{warning}</p>}
       {tab === "favorites" && favorites.error && (
         <div className="n-notice lib-msg lib-msg--row">

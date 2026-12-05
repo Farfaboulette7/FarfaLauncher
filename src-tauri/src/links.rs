@@ -359,12 +359,17 @@ fn make_link_os(target: &Path, link: &Path) -> std::io::Result<()> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     // Une jonction (mklink /J) ne demande ni droits d'administrateur ni mode développeur.
+    // cmd.exe relit la ligne : chemins entre guillemets (& | ( ) ^ y restent du texte), et
+    // refusés s'ils contiennent " ou % (le nom du dossier d'un jeu vient du serveur).
+    let quoted = |p: &Path| -> std::io::Result<String> {
+        match p.to_str() {
+            Some(s) if !s.contains(['"', '%']) => Ok(format!("\"{s}\"")),
+            _ => Err(std::io::Error::other(format!("chemin refusé pour une jonction : {}", p.display()))),
+        }
+    };
     let out = std::process::Command::new("cmd")
         .arg("/C")
-        .arg("mklink")
-        .arg("/J")
-        .arg(link)
-        .arg(target)
+        .raw_arg(format!("mklink /J {} {}", quoted(link)?, quoted(target)?))
         .creation_flags(CREATE_NO_WINDOW)
         .output()?;
     if out.status.success() && link.is_dir() {

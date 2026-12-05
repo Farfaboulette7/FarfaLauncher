@@ -1,4 +1,4 @@
-import { ReactNode, useEffect } from "react";
+import { ReactNode, useEffect, useRef } from "react";
 import "./Dialog.css";
 
 interface Props {
@@ -12,10 +12,24 @@ interface Props {
 
 /** Fenêtre modale au style YoRHa (Échap ferme si `onClose` est fourni). */
 export function Dialog({ title, children, actions, onClose, className }: Props) {
+  const box = useRef<HTMLDivElement>(null);
+  // Lu au premier rendu, avant qu'un autoFocus de la fenêtre ne prenne le focus.
+  const before = useRef(document.activeElement as HTMLElement | null);
+  // Focus dans la fenêtre à l'ouverture, rendu à l'élément d'avant à la fermeture
+  // (sinon la manette repart de la première carte de la page).
+  useEffect(() => {
+    const back = before.current;
+    if (!box.current?.contains(document.activeElement)) {
+      box.current?.querySelector<HTMLElement>("input, textarea, select, button, [tabindex]:not([tabindex='-1'])")?.focus();
+    }
+    return () => back?.focus?.();
+  }, []);
+
   useEffect(() => {
     if (!onClose) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      // Une liste déroulante ouverte se ferme d'abord (Choice gère Échap elle-même).
+      if (e.key === "Escape" && !(e.target as Element | null)?.closest?.(".choice")?.querySelector(".choice-list")) {
         e.stopPropagation();
         onClose();
       }
@@ -33,7 +47,7 @@ export function Dialog({ title, children, actions, onClose, className }: Props) 
       // Clic à côté de la fenêtre : comme « Annuler ».
       onClick={(e) => e.target === e.currentTarget && onClose?.()}
     >
-      <div className={`dialog n-panel n-appear${className ? ` ${className}` : ""}`}>
+      <div ref={box} className={`dialog n-panel n-appear${className ? ` ${className}` : ""}`}>
         <div className="n-panel-header">{title}</div>
         <div className="n-panel-body dialog-body">{children}</div>
         <div className="dialog-actions">{actions}</div>

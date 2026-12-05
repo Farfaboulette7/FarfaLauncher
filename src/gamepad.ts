@@ -78,6 +78,11 @@ function focus(el: HTMLElement) {
 function move(dir: Dir) {
   const from = current();
   const all = candidates();
+  if (!all.length) {
+    // Fenêtre sans bouton (visionneuse de captures) : elle écoute les flèches.
+    key({ left: "ArrowLeft", right: "ArrowRight", up: "ArrowUp", down: "ArrowDown" }[dir]);
+    return;
+  }
   if (!from) {
     // Premier appui : la première carte de jeu, sinon le premier élément.
     const first = all.find((e) => e.classList.contains("card")) ?? all[0];

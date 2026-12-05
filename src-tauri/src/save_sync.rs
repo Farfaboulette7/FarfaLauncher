@@ -240,9 +240,16 @@ pub async fn before_play(state: &AppState, rom_id: i64, choice: SaveChoice) -> A
     let Some(loc) = location(&st).filter(|_| !st.saves.off) else { return Ok(()) };
     match choice {
         SaveChoice::Unchanged => {}
-        // La locale l'emporte : elle sera envoyée après la partie quoi qu'il arrive.
+        // La locale l'emporte : elle sera envoyée après la partie quoi qu'il arrive. La sauvegarde
+        // actuelle du serveur devient la référence, sinon le garde-fou d'après la partie la voit
+        // « changée depuis le dernier échange » et repose la question au lieu d'envoyer.
         SaveChoice::Local => {
             st.saves.synced_hash = None;
+            if let Ok(client) = state.client() {
+                if let Ok(Some(remote)) = store_of(state, client, &st).find().await {
+                    st.saves.synced_server = Some(remote.updated_at);
+                }
+            }
             state::write_state(&state.config_dir, &st)?;
         }
         SaveChoice::Server => {

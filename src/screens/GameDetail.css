@@ -165,7 +165,7 @@
   margin: 0;
   font-size: var(--fs-sm);
 }
-.gd-facts dt { color: var(--nier-mid); }
+.gd-facts dt { color: var(--nier-text-dim); }
 /* Coupure au milieu d'un mot seulement s'il ne tient pas seul sur la ligne (les chemins
    vont à la ligne après leurs séparateurs, Breakable dans InstallPanel.tsx). */
 .gd-facts dd { margin: 0; min-width: 0; overflow-wrap: break-word; }
@@ -250,6 +250,7 @@
   transition: transform var(--nier-normal) var(--nier-ease);
 }
 .gd-shot:hover, .gd-shot:focus-visible { transform: translateY(-3px); outline: none; }
+.gd-shot:focus-visible { outline: var(--nier-line) solid var(--nier-low); outline-offset: 3px; }
 .gd-shot img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
 .lightbox {
@@ -429,7 +430,7 @@
   .ctl-block-body { overflow: visible; }
 }
 
-.ctl-label { display: block; font-size: var(--fs-sm); color: var(--nier-mid); }
+.ctl-label { display: block; font-size: var(--fs-sm); color: var(--nier-text-dim); }
 .ctl-off { opacity: 0.6; }
 
 /* Joueurs : quatre cartes. */
@@ -458,7 +459,7 @@
 .ctl-card-pad { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ctl-card-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctl-card .ctl-hz { grid-column: 2; justify-self: start; }
-.ctl-card-join { grid-column: 2 / 4; grid-row: 1 / 3; font-size: var(--fs-sm); color: var(--nier-mid); }
+.ctl-card-join { grid-column: 2 / 4; grid-row: 1 / 3; font-size: var(--fs-sm); color: var(--nier-text-dim); }
 .ctl-card-x {
   grid-column: 3;
   grid-row: 1;
@@ -497,11 +498,11 @@
 .ctl-device--off { opacity: 0.55; grid-template-columns: 1fr; }
 .ctl-device-name .n-icon { font-size: 1.3em; }
 .ctl-device-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ctl-device-meta { font-size: var(--fs-xs); color: var(--nier-mid); }
+.ctl-device-meta { font-size: var(--fs-xs); color: var(--nier-text-dim); }
 .ctl-device.is-picked .ctl-device-meta { color: inherit; }
 .ctl-device-why { font-size: var(--fs-xs); }
 .ctl-tag { font-size: var(--fs-xs); padding: 1px 8px; color: var(--nier-high); background: var(--nier-low); }
-.ctl-tag--free { color: var(--nier-mid); background: none; border: var(--nier-line) dashed var(--nier-mid); }
+.ctl-tag--free { color: var(--nier-text-dim); background: none; border: var(--nier-line) dashed var(--nier-mid); }
 .ctl-ghost {
   position: fixed;
   z-index: 200;
@@ -521,20 +522,20 @@
 .ctl-select { display: flex; gap: 6px; flex-wrap: wrap; }
 .ctl-table-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-items: start; }
 .ctl-table { width: 100%; border-collapse: collapse; font-size: var(--fs-xs); line-height: 1.3; table-layout: fixed; }
-.ctl-table th { text-align: left; font-weight: var(--nier-weight); color: var(--nier-mid); padding: 1px 6px; border-bottom: var(--nier-line) solid var(--nier-low); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctl-table th { text-align: left; font-weight: var(--nier-weight); color: var(--nier-text-dim); padding: 1px 6px; border-bottom: var(--nier-line) solid var(--nier-low); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctl-table td { padding: 2px 6px; border-bottom: var(--nier-line) solid var(--nier-high-mid); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background var(--nier-fast) var(--nier-ease); }
 .ctl-table tr.is-waiting td { background: var(--nier-high-mid); }
 .ctl-table tr.is-on td { color: var(--nier-high); background: var(--nier-low); }
 .ctl-table tr.is-on .n-link { color: inherit; }
 .ctl-table th:first-child, .ctl-table-console { width: 32%; letter-spacing: var(--nier-tracking-wide); }
 .ctl-table th:last-child:not(:first-child), .ctl-table-action { width: 6.5em; text-align: right; text-overflow: clip; }
-.ctl-waiting { font-style: italic; color: var(--nier-mid); }
+.ctl-waiting { font-style: italic; color: var(--nier-text-dim); }
 
 /* Réactivité. */
 .ctl-rate { display: flex; flex-direction: column; gap: 6px; }
 .ctl-rate > * { margin: 0; }
 .ctl-rate-value { font-size: var(--fs-xl); line-height: 1.1; font-variant-numeric: tabular-nums; }
-.ctl-rate-line { font-size: var(--fs-sm); color: var(--nier-mid); }
+.ctl-rate-line { font-size: var(--fs-sm); color: var(--nier-text-dim); }
 .ctl-rate { position: relative; }
 .ctl-rate .n-link { align-self: flex-start; }
 /* « Comment débrider ? » : l'explication s'ouvre par-dessus, le bloc ne grandit pas. */
@@ -560,7 +561,7 @@
 .ctl-scopes { display: flex; gap: 6px; flex-wrap: wrap; }
 .ctl-scopes .n-btn { min-height: 32px; padding: 4px 10px; font-size: var(--fs-xs); }
 .ctl-profile-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-.ctl-saved { font-size: var(--fs-xs); color: var(--nier-mid); opacity: 0; transition: opacity var(--nier-normal) var(--nier-ease); }
+.ctl-saved { font-size: var(--fs-xs); color: var(--nier-text-dim); opacity: 0; transition: opacity var(--nier-normal) var(--nier-ease); }
 .ctl-saved.is-on { opacity: 1; }
 
 /* Touches d'un jeu DOS (DOSBox). */
@@ -579,10 +580,10 @@
 .ctl-map { display: flex; flex-direction: column; gap: 12px; }
 .ctl-binds { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .ctl-binds li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ctl-arrow { color: var(--nier-mid); }
+.ctl-arrow { color: var(--nier-text-dim); }
 .ctl-actions { display: flex; gap: 10px; flex-wrap: wrap; }
-.ctl-hz { align-self: center; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--nier-mid); }
-.ctl-hz--slow { color: var(--nier-alert); }
+.ctl-hz { align-self: center; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; color: var(--nier-text-dim); }
+.ctl-hz--slow { color: var(--nier-alert-text); }
 .ctl-capture { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ctl-capture p { margin: 0; }
 

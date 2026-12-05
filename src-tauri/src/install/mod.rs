@@ -732,6 +732,28 @@ pub async fn repair_annex_executables(config_dir: &Path) -> usize {
     repaired
 }
 
+/// Désinstalle le jeu (launcher et Deck) : toutes les façons dont il est installé partent,
+/// celle en service puis celles en réserve, qui passent en service l'une après l'autre.
+pub async fn uninstall_all(app: &crate::state::AppState, rom_id: i64, keep_saves: bool) -> AppResult<()> {
+    while let Some(st) = state::find(&app.config_dir, rom_id) {
+        // Programme qui avait relié un dossier hors du jeu (`lien:`) : le lien part avec le jeu,
+        // sauf si son dossier sert encore à un autre jeu installé (runtime partagé : Pokemon,
+        // émulateur), qui en a toujours besoin.
+        if !crate::links::used_by_others(&state::pages_in(&app.config_dir, &st.game_dir), st.rom_id) {
+            // Un dossier d'avant le lien (repère .farfa-migre) retourne à son chemin d'origine ;
+            // si c'est impossible, la désinstallation s'arrête plutôt que de l'effacer.
+            crate::links::remove_into(&app.catalog().links_for_install(&st), &st.game_dir)?;
+        }
+        // Black Ops III : jonction %LOCALAPPDATA%\boiii retirée, et un dossier boiii d'avant le
+        // launcher (repère .farfa-migre) remis à sa place.
+        if let Some(pc) = &st.pc {
+            crate::pc::install::unlink_boiii(pc, &st.game_dir)?;
+        }
+        uninstall(&app.config_dir, st, keep_saves).await?;
+    }
+    Ok(())
+}
+
 /// Désinstalle un jeu ; avec `keep_saves`, les dossiers save/saves restent en place.
 pub async fn uninstall(config_dir: &Path, st: InstalledGame, keep_saves: bool) -> AppResult<()> {
     match st.shared.clone() {
@@ -920,6 +942,14 @@ fn copy_dir(from: &Path, to: &Path) -> AppResult<()> {
     std::fs::create_dir_all(to).map_err(|e| disk_error("création d'un dossier", e))?;
     for entry in std::fs::read_dir(from).map_err(|e| disk_error("lecture du dossier du jeu", e))?.filter_map(Result::ok) {
         let (src, dst) = (entry.path(), to.join(entry.file_name()));
+        // Lien symbolique (framework d'un .app, `Versions/Current -> A`) : recréé tel quel ;
+        // fs::copy échoue sur un lien vers un dossier et arrêtait le déplacement.
+        #[cfg(unix)]
+        if entry.file_type().map(|t| t.is_symlink()).unwrap_or(false) {
+            let target = std::fs::read_link(&src).map_err(|e| disk_error("lecture d'un lien", e))?;
+            std::os::unix::fs::symlink(target, &dst).map_err(|e| disk_error("copie d'un lien", e))?;
+            continue;
+        }
         if entry.file_type().map(|t| t.is_dir()).unwrap_or(false) {
             copy_dir(&src, &dst)?;
         } else {
@@ -1051,9 +1081,16 @@ fn human(bytes: u64) -> String {
     }
 }
 
+/// Garde les BACKUPS_KEPT dernières copies d'avant mise à jour (noms en chiffres). Les copies
+/// `saves-…` de save_sync, dans le même dossier, ont leur propre tri : sans ce filtre, elles
+/// passaient après les chiffres et la copie qu'on venait de faire était effacée.
 fn prune_backups(dir: &Path) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
-    let mut entries: Vec<_> = rd.filter_map(Result::ok).map(|e| e.path()).collect();
+    let mut entries: Vec<_> = rd
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().bytes().all(|b| b.is_ascii_digit())))
+        .collect();
     entries.sort();
     while entries.len() > BACKUPS_KEPT {
         let old = entries.remove(0);
@@ -1124,6 +1161,18 @@ mod queue_tests {
         assert_eq!(queue_next(&queue, |_| false), Some(1));
         assert_eq!(queue_next(&queue, |id| id == 2), Some(2));
         assert_eq!(queue_next(&[q(1, true)], |_| false), None);
+    }
+
+    #[test]
+    fn prune_keeps_the_new_backup_next_to_save_sync_copies() {
+        let dir = std::env::temp_dir().join(format!("farfa-backups-{}", uuid::Uuid::new_v4()));
+        for n in ["saves-1", "saves-2", "saves-3", "saves-4", "saves-5-serveur.zip", "100", "200"] {
+            std::fs::create_dir_all(dir.join(n)).unwrap();
+        }
+        prune_backups(&dir);
+        assert!(dir.join("200").exists() && dir.join("100").exists());
+        assert!(dir.join("saves-1").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
