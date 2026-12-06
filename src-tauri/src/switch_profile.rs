@@ -13,7 +13,7 @@ use std::path::Path;
 
 /// Profils de la console, dans la NAND de l'émulateur : 0x10 octets d'en-tête, puis 8 profils
 /// de 0xC8 octets (UUID, UUID, date, nom sur 0x20 octets UTF-8, données).
-const PROFILES: &str = "system/save/8000000000000010/su/avators/profiles.dat";
+pub(crate) const PROFILES: &str = "system/save/8000000000000010/su/avators/profiles.dat";
 const HEADER: usize = 0x10;
 const ENTRY: usize = 0xC8;
 const NAME_AT: usize = 0x28;
@@ -84,6 +84,23 @@ fn rename_profiles(data: &mut [u8], name: &str) -> bool {
     changed
 }
 
+/// UUID du premier profil, écrit comme le dossier de ses sauvegardes : les 16 octets à
+/// l'envers, en hexadécimal majuscule (`dd3de167…38e5` → `E538…3DDD`).
+pub(crate) fn first_uuid(data: &[u8]) -> Option<String> {
+    let uuid = data.get(HEADER..HEADER + 0x10).filter(|_| data.len() == FILE_LEN)?;
+    (!uuid.iter().all(|&b| b == 0)).then(|| uuid.iter().rev().map(|b| format!("{b:02X}")).collect())
+}
+
+/// `profiles.dat` d'un seul profil, comme celui qu'Eden écrit à son premier lancement (même
+/// UUID deux fois, date nulle). Le nom sera celui du compte avant la partie (`apply`).
+pub(crate) fn new_profiles(uuid: [u8; 16]) -> Vec<u8> {
+    let mut data = vec![0u8; FILE_LEN];
+    data[HEADER..HEADER + 0x10].copy_from_slice(&uuid);
+    data[HEADER + 0x10..HEADER + 0x20].copy_from_slice(&uuid);
+    data[HEADER + NAME_AT..HEADER + NAME_AT + 6].copy_from_slice(b"Joueur");
+    data
+}
+
 /// Avant la partie : profil et pseudo de salon au nom du compte. `nand` : dossier NAND de
 /// l'émulateur (`…/user/nand`) ; ses réglages sont dans `…/user/config/qt-config.ini`.
 /// Fichiers encore absents (émulateur jamais lancé) : rien, ce sera fait la fois suivante.
@@ -150,6 +167,20 @@ mod tests {
         assert!(diff.iter().all(|&i| (HEADER + NAME_AT..HEADER + NAME_AT + NAME_LEN).contains(&i)));
         assert!(!rename_profiles(&mut data, "Paul"));
         assert!(!rename_profiles(&mut vec![0u8; 12], "Paul"));
+    }
+
+    #[test]
+    fn first_uuid_is_the_save_folder_name() {
+        let mut data = vec![0u8; FILE_LEN];
+        assert_eq!(first_uuid(&data), None);
+        // Octets vus dans le profiles.dat de Citron sur le Deck, et le dossier de ses sauvegardes.
+        data[HEADER..HEADER + 16].copy_from_slice(&[0xdd, 0x3d, 0xe1, 0x67, 0x48, 0x46, 0x61, 0xe0, 0x73, 0xc0, 0x17, 0xed, 0x1d, 0x19, 0x38, 0xe5]);
+        assert_eq!(first_uuid(&data).as_deref(), Some("E538191DED17C073E061464867E13DDD"));
+        assert_eq!(first_uuid(&data[..100]), None);
+        // Profil créé par le launcher : relu comme ceux des émulateurs.
+        let made = new_profiles([0x11; 16]);
+        assert_eq!(first_uuid(&made).as_deref(), Some("11".repeat(16).as_str()));
+        assert_eq!(made[HEADER + 0x10..HEADER + 0x20], [0x11; 16]);
     }
 
     #[test]

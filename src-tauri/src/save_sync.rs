@@ -193,6 +193,13 @@ pub async fn check(state: &AppState, rom_id: i64) -> AppResult<SaveCheck> {
         let loc = loc.clone();
         tokio::task::spawn_blocking(move || saves::hash_local(&loc)).await.map_err(|_| AppError::Internal)??
     };
+    // Rien sur cet appareil (nouvel émulateur, nouvel appareil) : rien à perdre, aucune question,
+    // celle du serveur est posée avant que le jeu démarre.
+    if local_hash.is_none() {
+        tracing::info!("« {} » : pas de sauvegarde locale, celle du serveur est posée avant de jouer", st.name);
+        before_play(state, rom_id, SaveChoice::Server).await?;
+        return Ok(SaveCheck::Ready);
+    }
     // Partie jouée hors ligne, serveur inchangé depuis : la locale est la plus récente, elle
     // partira après cette partie (son empreinte diffère de celle du dernier échange).
     if st.saves.pending_upload && st.saves.synced_server.as_deref() == Some(remote.updated_at.as_str()) {
@@ -318,8 +325,8 @@ pub enum SaveUpload {
     /// Steam Deck : envoyée par-dessus une version plus ancienne d'un autre appareil, gardée
     /// (historique du serveur et copie dans `.farfalauncher/backups`).
     UploadedKeptOther,
-    /// Steam Deck : celle du serveur était plus récente, elle est remise sur l'appareil (la
-    /// locale est d'abord copiée dans `.farfalauncher/backups`).
+    /// Steam Deck : celle du serveur était plus récente, ou la locale n'avait jamais été échangée ;
+    /// elle est remise sur l'appareil (la locale est d'abord copiée dans `.farfalauncher/backups`).
     ServerNewer,
 }
 
@@ -342,7 +349,8 @@ enum Guard {
 /// - `same_date` : `updated_at` du serveur = `synced_server` (rien reçu d'ailleurs) ;
 /// - empreintes du serveur, du dernier échange et de la locale ;
 /// - dates (secondes Unix) de la locale et du serveur, pour le Deck (`newest_wins`) ;
-/// - `during_play` : jeu encore ouvert, ses fichiers ne sont jamais remplacés.
+/// - `during_play` : jeu encore ouvert, ses fichiers ne sont jamais remplacés ;
+/// - `never_synced` : cette installation n'a jamais échangé avec le serveur.
 #[allow(clippy::too_many_arguments)]
 fn guard_decision(
     same_date: bool,
@@ -353,6 +361,7 @@ fn guard_decision(
     server_modified: Option<i64>,
     newest_wins: bool,
     during_play: bool,
+    never_synced: bool,
 ) -> Guard {
     if same_date || remote_hash.is_none() {
         return Guard::Upload;
@@ -366,6 +375,12 @@ fn guard_decision(
     }
     if !newest_wins {
         return Guard::AskLater;
+    }
+    // Jamais échangée (dossier appris pendant cette partie : nouvel émulateur, nouvel appareil) :
+    // souvent la sauvegarde vide que l'émulateur vient de créer, « plus récente » que la vraie.
+    // Elle ne remplace pas celle du serveur ; elle reste dans les copies de secours.
+    if never_synced {
+        return if during_play { Guard::AskLater } else { Guard::TakeServer };
     }
     // Date du serveur illisible : le serveur gagne (la locale est gardée en copie).
     match (local_modified, server_modified) {
@@ -469,7 +484,8 @@ async fn upload_changed(state: &AppState, client: Option<RommClient>, rom_id: i6
                 let local_modified = saves::latest_modified(&loc).map(|t| t as i64);
                 let server_modified = parse_server_date(&remote.updated_at);
                 let newest_wins = state.newest_wins.load(std::sync::atomic::Ordering::Relaxed);
-                let d = guard_decision(false, remote_hash.as_deref(), st.saves.synced_hash.as_deref(), hash.as_deref(), local_modified, server_modified, newest_wins, during_play);
+                let never_synced = st.saves.synced_hash.is_none() && st.saves.synced_server.is_none();
+                let d = guard_decision(false, remote_hash.as_deref(), st.saves.synced_hash.as_deref(), hash.as_deref(), local_modified, server_modified, newest_wins, during_play, never_synced);
                 if d != Guard::Upload && d != Guard::AlreadyThere {
                     tracing::warn!(
                         "« {} » : sauvegarde changée ici et sur le serveur depuis le dernier échange (locale : {}, serveur : {}{}, dernier échange : {}) → {d:?}",
@@ -661,7 +677,20 @@ mod guard_tests {
     }
 
     fn d(same: bool, remote: Option<&str>, synced: Option<&str>, local: Option<&str>, lt: Option<i64>, st: Option<i64>, deck: bool, during: bool) -> Guard {
-        guard_decision(same, remote, synced, local, lt, st, deck, during)
+        guard_decision(same, remote, synced, local, lt, st, deck, during, false)
+    }
+
+    // Kirby passé à Eden (2026-12-06) : la sauvegarde vide créée à la 1re partie, plus récente,
+    // avait remplacé la vraie sur le serveur.
+    #[test]
+    fn a_save_never_synced_here_does_not_beat_the_server() {
+        let never = |deck, during| guard_decision(false, Some("vraie"), None, Some("vide"), Some(200), Some(100), deck, during, true);
+        assert_eq!(never(true, false), Guard::TakeServer);
+        assert_eq!(never(true, true), Guard::AskLater);
+        assert_eq!(never(false, false), Guard::AskLater);
+        // Serveur vide, ou déjà le même contenu : rien ne change.
+        assert_eq!(guard_decision(false, None, None, Some("vide"), Some(200), Some(100), true, false, true), Guard::Upload);
+        assert_eq!(guard_decision(false, Some("vide"), None, Some("vide"), Some(200), Some(100), true, false, true), Guard::AlreadyThere);
     }
 
     #[test]

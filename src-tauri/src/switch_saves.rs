@@ -112,10 +112,27 @@ pub fn fill(catalog: &Catalog, config_dir: &Path, st: &mut InstalledGame, since:
     let rom_dir = shared.rom_dir.clone().unwrap_or_default();
     let roms: Vec<PathBuf> = st.roms.iter().map(|r| rom_dir.join(crate::install::rel_to_path(r))).collect();
     let root = exe_dir.join(crate::install::rel_to_path(rule.split(PROFILE).next().unwrap_or_default()));
-    let title = title_of(config_dir, &emulator.id, st.rom_id, &roms).or_else(|| since.and_then(|s| learned_title(&root, s)));
+    let previous = previous_save(config_dir, st);
+    let title = title_of(config_dir, &emulator.id, st.rom_id, &roms)
+        .or_else(|| previous.as_ref().map(|(_, t)| t.clone()))
+        .or_else(|| since.and_then(|s| learned_title(&root, s)));
     let Some(title) = title else { return false };
+    if let Some(nand) = nand_dir(emulator) {
+        ensure_profile(&root, &exe_dir.join(crate::install::rel_to_path(&nand)), previous.as_ref().map(|(old, _)| old));
+    }
+    let migrated = match &previous {
+        Some((old, t)) if *t == title => migrate(&root, old, t),
+        _ => false,
+    };
+    let migrated = if migrated { previous.map(|(old, _)| old) } else { None };
     let Some((dir, pats)) = resolve(rule, &patterns, &exe_dir, &title) else { return false };
     tracing::info!("sauvegardes Switch de « {} » : {} {:?}", st.name, dir.display(), pats);
+    // Même contenu que chez l'autre émulateur : même état vis-à-vis du serveur.
+    if let Some(old) = migrated {
+        st.saves.synced_hash = old.saves.synced_hash;
+        st.saves.synced_server = old.saves.synced_server;
+        st.saves.pending_upload = old.saves.pending_upload;
+    }
     if let Some(shared) = st.shared.as_mut() {
         shared.saves_dir = Some(dir.clone());
         shared.save_patterns = pats.clone();
@@ -129,6 +146,96 @@ pub fn fill(catalog: &Catalog, config_dir: &Path, st: &mut InstalledGame, since:
         tracing::error!("dossier des sauvegardes Switch non mémorisé: {}", e.code());
     }
     true
+}
+
+/// Sauvegarde de ce jeu laissée par un autre émulateur (installation en réserve : Citron quand
+/// le jeu passe à Eden…) et l'ID du jeu. La plus récente s'il y en a plusieurs.
+fn previous_save(config_dir: &Path, st: &InstalledGame) -> Option<(InstalledGame, String)> {
+    state::alternates(config_dir, st.rom_id)
+        .into_iter()
+        .filter(|a| a.game_dir != st.game_dir)
+        .filter_map(|a| {
+            let title = a.saves.patterns.iter().find(|p| is_hex(p, 16))?.to_ascii_uppercase();
+            let when = modified(&a.saves.dir.as_ref()?.join(&title))?;
+            Some((when, a, title))
+        })
+        .max_by_key(|(when, ..)| *when)
+        .map(|(_, a, t)| (a, t))
+}
+
+fn profiles_dat(nand: &Path) -> PathBuf {
+    nand.join(crate::install::rel_to_path(crate::switch_profile::PROFILES))
+}
+
+/// Profil de la console avant le premier lancement de l'émulateur. Sans lui, le dossier des
+/// sauvegardes n'existe qu'après une partie : le jeu démarrerait sur une sauvegarde vide au lieu
+/// de celle du serveur ou de l'ancien émulateur. Reprend le profil de l'ancien émulateur du jeu
+/// (même UUID), sinon en crée un. Rien si l'émulateur a déjà un profil.
+fn ensure_profile(root: &Path, nand: &Path, previous: Option<&InstalledGame>) {
+    if !profiles(root).is_empty() {
+        return;
+    }
+    let dat = profiles_dat(nand);
+    if !dat.exists() {
+        // <nand>/user/save/0000000000000000/<UUID> : la NAND de l'ancien émulateur.
+        let old_nand = previous.and_then(|o| o.saves.dir.as_deref()?.ancestors().find(|p| p.ends_with("user/save"))?.parent()?.parent());
+        let data = old_nand
+            .and_then(|n| std::fs::read(profiles_dat(n)).ok())
+            .filter(|d| crate::switch_profile::first_uuid(d).is_some())
+            .unwrap_or_else(|| crate::switch_profile::new_profiles(*uuid::Uuid::new_v4().as_bytes()));
+        let written = dat.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| crate::safe_file::write_atomic(&dat, &data));
+        if let Err(e) = written {
+            tracing::warn!("profil Switch non créé avant la partie: {e}");
+            return;
+        }
+        tracing::info!("profil Switch posé avant le premier lancement : {}", dat.display());
+    }
+    let Some(uuid) = std::fs::read(&dat).ok().and_then(|d| crate::switch_profile::first_uuid(&d)) else { return };
+    if let Err(e) = std::fs::create_dir_all(root.join(uuid)) {
+        tracing::warn!("dossier du profil Switch non créé: {e}");
+    }
+}
+
+/// Avant la première partie sur cet émulateur : copie la sauvegarde de l'ancien dans son profil
+/// (posé par `ensure_profile`). Une sauvegarde déjà là n'est jamais remplacée. `true` : copiée.
+fn migrate(root: &Path, old: &InstalledGame, title: &str) -> bool {
+    let Some(old_dir) = old.saves.dir.as_deref() else { return false };
+    let Some(target) = pick_profile(root, title).map(|p| p.join(title)) else { return false };
+    if target.exists() {
+        tracing::info!("sauvegarde Switch {title} déjà présente dans {} : rien n'est copié", target.display());
+        return false;
+    }
+    // Copie à côté puis renommée : jamais une moitié de sauvegarde sous le vrai nom.
+    let part = target.with_extension("farfa-part");
+    let _ = std::fs::remove_dir_all(&part);
+    match copy_keeping_dates(&old_dir.join(title), &part).and_then(|_| std::fs::rename(&part, &target)) {
+        Ok(()) => {
+            tracing::info!("sauvegarde Switch {title} reprise de {} vers {}", old_dir.display(), target.display());
+            true
+        }
+        Err(e) => {
+            tracing::error!("sauvegarde Switch {title} non reprise de l'ancien émulateur: {e}");
+            let _ = std::fs::remove_dir_all(&part);
+            false
+        }
+    }
+}
+
+/// Copie un dossier en gardant la date des fichiers : sur le Deck, la sauvegarde la plus récente
+/// l'emporte sur celle du serveur. Les liens symboliques sont ignorés.
+fn copy_keeping_dates(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for e in std::fs::read_dir(from)? {
+        let e = e?;
+        let (src, dst, ft) = (e.path(), to.join(e.file_name()), e.file_type()?);
+        if ft.is_dir() {
+            copy_keeping_dates(&src, &dst)?;
+        } else if ft.is_file() {
+            std::fs::copy(&src, &dst)?;
+            std::fs::File::options().write(true).open(&dst)?.set_modified(e.metadata()?.modified()?)?;
+        }
+    }
+    Ok(())
 }
 
 /// ID de titre (majuscules) d'un jeu Switch : mémorisé, dans le nom des fichiers, dans le
@@ -196,6 +303,65 @@ mod tests {
         std::fs::create_dir_all(root.join("E950DDCEAF68288B78E244D05F295F3A/0400245021D2C000")).unwrap();
         assert_eq!(learned_title(&root, since).as_deref(), Some("0400245021D2C000"));
         std::fs::remove_dir_all(&exe).unwrap();
+    }
+
+    // Kirby passé de Citron à Eden sur le Deck (2026-12-06) : la save de Citron doit suivre.
+    #[test]
+    fn save_follows_the_game_to_a_new_emulator() {
+        let base = std::env::temp_dir().join(format!("farfa-migre-{}", uuid::Uuid::new_v4()));
+        let (old_nand, new_nand) = (base.join("citron/user/nand"), base.join("eden/user/nand"));
+        let uuid = "E538191DED17C073E061464867E13DDD";
+        let old_dir = old_nand.join("user/save/0000000000000000").join(uuid);
+        let title = "01006B601380E000";
+        std::fs::create_dir_all(old_dir.join(title).join("sub")).unwrap();
+        std::fs::write(old_dir.join(title).join("file0"), b"partie").unwrap();
+        std::fs::write(old_dir.join(title).join("sub/x"), b"x").unwrap();
+        let date = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
+        std::fs::File::options().write(true).open(old_dir.join(title).join("file0")).unwrap().set_modified(date).unwrap();
+        let mut dat = vec![0u8; 0x10 + 8 * 0xC8];
+        for (i, b) in (0..16).zip([0xdd, 0x3d, 0xe1, 0x67, 0x48, 0x46, 0x61, 0xe0, 0x73, 0xc0, 0x17, 0xed, 0x1d, 0x19, 0x38, 0xe5]) {
+            dat[0x10 + i] = b;
+        }
+        let dat_path = old_nand.join(crate::switch_profile::PROFILES);
+        std::fs::create_dir_all(dat_path.parent().unwrap()).unwrap();
+        std::fs::write(&dat_path, &dat).unwrap();
+        let mut old: InstalledGame = serde_json::from_str(r#"{"romId":1,"name":"K","target":"SteamOS","archiveName":"a","installedAt":0,"updatedAt":0}"#).unwrap();
+        old.saves.dir = Some(old_dir.clone());
+        let root = new_nand.join("user/save/0000000000000000");
+
+        // Eden jamais lancé : il reçoit le profil de Citron, et la sauvegarde avec sa date.
+        ensure_profile(&root, &new_nand, Some(&old));
+        assert!(migrate(&root, &old, title));
+        let copied = root.join(uuid).join(title);
+        assert_eq!(std::fs::read(copied.join("file0")).unwrap(), b"partie");
+        assert_eq!(std::fs::read(copied.join("sub/x")).unwrap(), b"x");
+        assert_eq!(modified(&copied.join("file0")), Some(date));
+        assert_eq!(std::fs::read(new_nand.join(crate::switch_profile::PROFILES)).unwrap(), dat);
+        // Déjà là : jamais remplacée.
+        std::fs::write(copied.join("file0"), b"nouvelle").unwrap();
+        assert!(!migrate(&root, &old, title));
+        assert_eq!(std::fs::read(copied.join("file0")).unwrap(), b"nouvelle");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    // Pas d'ancien émulateur (nouvel appareil) : un profil est créé avant la 1re partie, pour que
+    // le dossier soit connu et la sauvegarde du serveur posée avant que le jeu démarre.
+    #[test]
+    fn a_profile_exists_before_the_first_launch() {
+        let base = std::env::temp_dir().join(format!("farfa-profil-neuf-{}", uuid::Uuid::new_v4()));
+        let nand = base.join("eden/user/nand");
+        let root = nand.join("user/save/0000000000000000");
+        let rule = "user/nand/user/save/0000000000000000/{profil}";
+        let pats = vec!["{titleid}".to_string()];
+        assert!(resolve(rule, &pats, &base.join("eden"), "01006B601380E000").is_none());
+        ensure_profile(&root, &nand, None);
+        let uuid = crate::switch_profile::first_uuid(&std::fs::read(profiles_dat(&nand)).unwrap()).unwrap();
+        let (dir, p) = resolve(rule, &pats, &base.join("eden"), "01006B601380E000").unwrap();
+        assert_eq!((dir, p), (root.join(&uuid), vec!["01006B601380E000".to_string()]));
+        // Profil déjà là : rien ne change.
+        ensure_profile(&root, &nand, None);
+        assert_eq!(profiles(&root).len(), 1);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 
     // Écart E10 : l'ID de titre (lignes `optimiser:` d'un jeu) ne dépend plus de la console.
