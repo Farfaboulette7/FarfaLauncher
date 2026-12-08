@@ -49,16 +49,17 @@ struct PreparedPc {
     runner: Option<Runner>,
 }
 
-/// Pseudo du joueur dans les Call of Duty : son compte du launcher, sinon (hors
-/// ligne) celui de la session de l'ordinateur.
-async fn player_name(client: Option<&crate::romm::client::RommClient>) -> String {
+/// Pseudo du joueur dans les Call of Duty : son compte du launcher (hors ligne, le dernier
+/// connu), sinon celui de la session de l'ordinateur.
+async fn player_name(state: &AppState) -> String {
     let clean = |n: String| n.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(15).collect::<String>();
-    let me = match client {
-        Some(c) => crate::romm::auth::me(c).await.ok(),
-        None => None,
+    let me = match state.online_client() {
+        Ok(c) => crate::romm::auth::me(&c).await.ok().map(|m| m.username),
+        Err(_) => None,
     };
+    let me = me.or_else(|| crate::cache::load_account(&state.cache_dir, &state.settings().server_url?).map(|(name, _)| name));
     if let Some(me) = me {
-        let n = clean(me.username);
+        let n = clean(me);
         if !n.is_empty() {
             return n;
         }
@@ -82,7 +83,7 @@ async fn prepare_pc(state: &AppState, st: &state::InstalledGame, cod: Option<Cod
         let choice = cod.ok_or(AppError::ModeRequired)?;
         let (client, catalog, base) = (state.client()?, state.catalog(), crate::manager::base_url(&state.settings()));
         let access = crate::pc::install::ManagerAccess { client: &client, base: base.as_deref(), catalog: &catalog };
-        let player = player_name(state.online_client().ok().as_ref()).await;
+        let player = player_name(state).await;
         let (exe, args, cwd) =
             crate::pc::install::prepare_cod(game, choice.mode, choice.online, &st.game_dir, runner.as_ref(), &player, &access).await?;
         return Ok(Some(PreparedPc { exe, args, cwd, runner }));

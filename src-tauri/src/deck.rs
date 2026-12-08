@@ -1136,7 +1136,7 @@ async fn wait_for_server(state: &AppState, secs: u64) -> bool {
     let limit = std::time::Instant::now() + std::time::Duration::from_secs(secs);
     loop {
         let req = client.get("api/heartbeat").timeout(std::time::Duration::from_secs(3));
-        if client.send(req).await.is_ok() {
+        if client.send_now(req).await.is_ok() {
             state.set_offline(false);
             return true;
         }

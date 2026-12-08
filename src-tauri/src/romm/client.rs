@@ -1,6 +1,8 @@
 //! Client HTTP RomM (voir docs/romm-api.md).
 
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::{RequestBuilder, Response, StatusCode};
@@ -71,16 +73,21 @@ pub struct RommClient {
     /// Faux pour un client `with_base` (gestionnaire, assets) : son 401 ne dit rien du token
     /// RomM et ne doit jamais déconnecter le joueur.
     romm: bool,
+    /// Drapeau « serveur injoignable » de l'état (client de la session seulement) : levé,
+    /// `send` répond tout de suite au lieu d'attendre le délai de connexion.
+    offline: Option<Arc<AtomicBool>>,
 }
 
 impl RommClient {
     pub fn new(base: &str, token: Option<String>) -> AppResult<Self> {
         let http = reqwest::Client::builder()
             .user_agent(USER_AGENT)
-            .connect_timeout(Duration::from_secs(10))
+            // Un serveur en marche répond en moins d'une seconde ; un NAS éteint ne répond
+            // jamais : chaque requête attendait 10 s pour rien.
+            .connect_timeout(Duration::from_secs(5))
             .build()
             .map_err(|e| log_err(AppError::Internal, "création du client HTTP", e))?;
-        Ok(Self { base: base.to_string(), token, http, romm: true })
+        Ok(Self { base: base.to_string(), token, http, romm: true, offline: None })
     }
 
     /// Même token, autre serveur (gestionnaire, musiques et bruitages).
@@ -93,7 +100,7 @@ impl RommClient {
             tracing::warn!("adresse hors du domaine de RomM : le token RomM ne lui est pas envoyé");
             None
         };
-        Self { base: base.to_string(), token, http: self.http.clone(), romm: false }
+        Self { base: base.to_string(), token, http: self.http.clone(), romm: false, offline: self.offline.clone() }
     }
 
     pub fn base(&self) -> &str {
@@ -152,7 +159,20 @@ impl RommClient {
         self.authed(self.http.put(self.url(path)).header(reqwest::header::CONTENT_TYPE, "application/zip").body(body))
     }
 
+    pub fn follow_offline(self, offline: Arc<AtomicBool>) -> Self {
+        Self { offline: Some(offline), ..self }
+    }
+
+    /// Envoie la requête, ou `ServerUnreachable` tout de suite si le serveur est connu
+    /// injoignable (le test de connexion, lui, passe par `send_now`).
     pub async fn send(&self, req: RequestBuilder) -> AppResult<Response> {
+        if self.offline.as_ref().is_some_and(|f| f.load(Ordering::Relaxed)) {
+            return Err(AppError::ServerUnreachable);
+        }
+        self.send_now(req).await
+    }
+
+    pub async fn send_now(&self, req: RequestBuilder) -> AppResult<Response> {
         let resp = req.send().await.map_err(|e| log_err(AppError::ServerUnreachable, "requête HTTP", error_chain(&e)))?;
         self.check(resp).await
     }
@@ -385,6 +405,29 @@ mod tests {
         let manager = romm.with_base(&format!("http://{addr}"));
         assert!(matches!(manager.send(manager.get("api/catalog")).await, Err(AppError::Server)));
         server.abort();
+    }
+
+    // Serveur noté injoignable : le client de la session (et ses `with_base`) répond tout de
+    // suite sans rien envoyer ; le test de connexion (`send_now`) passe quand même.
+    #[tokio::test]
+    async fn offline_flag_answers_at_once() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut buf = [0u8; 1024];
+            let _ = sock.read(&mut buf).await;
+            sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await.unwrap();
+        });
+        let flag = Arc::new(AtomicBool::new(true));
+        let romm = RommClient::new(&format!("http://{addr}"), Some("rmm_x".into())).unwrap().follow_offline(flag.clone());
+        let manager = romm.with_base(&format!("http://{addr}"));
+        assert!(matches!(romm.send(romm.get("api/users/me")).await, Err(AppError::ServerUnreachable)));
+        assert!(matches!(manager.send(manager.get("api/catalog")).await, Err(AppError::ServerUnreachable)));
+        // Le seul accept() du serveur sert au test de connexion : rien n'est parti avant.
+        assert!(romm.send_now(romm.get("api/heartbeat")).await.is_ok());
+        server.await.unwrap();
     }
 
     // L16 : le token ne part qu'au même domaine que RomM (ou à la même machine).

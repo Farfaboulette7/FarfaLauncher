@@ -839,8 +839,10 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
         {/* Colonne de droite : le joueur, puis ses actions (même hauteur que les onglets en face). */}
         <div className="lib-status">
           <span className={`lib-user${session.offline ? " is-offline" : ""}`}>
-            {avatar.src && !session.offline && <img className="lib-avatar" src={avatar.src} alt="" draggable={false} />}
-            {session.offline ? "Hors ligne" : session.username}
+            {avatar.src && <img className="lib-avatar" src={avatar.src} alt="" draggable={false} />}
+            {/* Hors ligne : le dernier compte connu, gardé par le launcher. */}
+            {session.username}
+            {session.offline && <span className="lib-offline">Hors ligne</span>}
           </span>
           <div className="lib-actions">{headerActions}</div>
         </div>

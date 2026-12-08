@@ -29,6 +29,19 @@ impl SessionInfo {
     fn disconnected(server_url: Option<String>, notice: Option<String>) -> Self {
         Self { server_url, connected: false, offline: false, username: None, avatar_url: None, notice }
     }
+
+    /// Compte lu sur RomM, gardé pour l'afficher quand le serveur sera injoignable.
+    fn online(state: &AppState, server_url: &str, me: auth::Me) -> Self {
+        let avatar_url = me.avatar_url(server_url);
+        crate::cache::save_account(&state.cache_dir, server_url, &me.username, avatar_url.as_deref());
+        Self { server_url: Some(server_url.to_string()), connected: true, offline: false, username: Some(me.username), avatar_url, notice: None }
+    }
+
+    /// Hors ligne : le dernier compte connu (l'avatar vient du cache d'images).
+    fn offline(state: &AppState, server_url: String) -> Self {
+        let (username, avatar_url) = crate::cache::load_account(&state.cache_dir, &server_url).unzip();
+        Self { server_url: Some(server_url), connected: true, offline: true, username, avatar_url: avatar_url.flatten(), notice: None }
+    }
 }
 
 /// Message de l'écran de connexion après un 403 au démarrage.
@@ -44,13 +57,14 @@ pub async fn session_status(state: State<'_, AppState>) -> AppResult<SessionInfo
     let Some(token) = secrets::load_token(&state.config_dir, &server_url)? else {
         return Ok(SessionInfo::disconnected(Some(server_url), None));
     };
+    // Déjà connecté (hors ligne) : c'est le retour du serveur, pas le démarrage.
+    let returning = state.client().is_ok();
     let client = RommClient::new(&server_url, Some(token))?;
     match auth::me(&client).await {
         Ok(me) => {
             state.set_client(Some(client));
             state.set_offline(false);
-            let avatar_url = me.avatar_url(&server_url);
-            Ok(SessionInfo { server_url: Some(server_url), connected: true, offline: false, username: Some(me.username), avatar_url, notice: None })
+            Ok(SessionInfo::online(&state, &server_url, me))
         }
         // Seul un 401 de RomM (token révoqué ou expiré) efface le token (L4).
         Err(AppError::AuthInvalid) => {
@@ -63,6 +77,14 @@ pub async fn session_status(state: State<'_, AppState>) -> AppResult<SessionInfo
         // connexion avec une explication, mais le token est gardé. Se reconnecter le remplace ;
         // si c'était un proxy passager, il resservira au prochain démarrage. Ainsi le joueur
         // n'est jamais bloqué « hors ligne » pour toujours (L4).
+        // Au retour du NAS, un 403 vient le plus souvent du proxy qui redémarre : on reste
+        // hors ligne avec le token, le prochain test réessaie. Sinon les amis se croiraient
+        // déconnectés et refaisaient l'appairage. Un vrai 403 se verra au prochain démarrage.
+        Err(AppError::Forbidden) if returning => {
+            tracing::warn!("accès refusé (403) au retour du serveur : on reste hors ligne, token gardé");
+            state.set_offline(true);
+            Ok(SessionInfo::offline(&state, server_url))
+        }
         Err(AppError::Forbidden) => {
             tracing::warn!("accès refusé (403) au démarrage : écran de connexion, token gardé");
             state.set_client(None);
@@ -71,7 +93,7 @@ pub async fn session_status(state: State<'_, AppState>) -> AppResult<SessionInfo
         Err(AppError::ServerUnreachable | AppError::Server) => {
             state.set_client(Some(client));
             state.set_offline(true);
-            Ok(SessionInfo { server_url: Some(server_url), connected: true, offline: true, username: None, avatar_url: None, notice: None })
+            Ok(SessionInfo::offline(&state, server_url))
         }
         Err(e) => Err(e),
     }
@@ -203,8 +225,7 @@ async fn finish_login(state: &AppState, server_url: &str, token: String, check_a
     state.set_client(Some(client));
     state.set_offline(false);
     tracing::info!("connecté en tant que {}", me.username);
-    let avatar_url = me.avatar_url(server_url);
-    Ok(SessionInfo { server_url: Some(server_url.to_string()), connected: true, offline: false, username: Some(me.username), avatar_url, notice: None })
+    Ok(SessionInfo::online(state, server_url, me))
 }
 
 /// Délai d'attente du test de connexion : court, il revient toutes les 20 à 60 s.
@@ -215,7 +236,7 @@ const CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
 #[tauri::command]
 pub async fn check_connection(state: State<'_, AppState>) -> AppResult<bool> {
     let client = state.client()?;
-    let online = match client.send(client.get("api/heartbeat").timeout(CHECK_TIMEOUT)).await {
+    let online = match client.send_now(client.get("api/heartbeat").timeout(CHECK_TIMEOUT)).await {
         Ok(_) => true,
         Err(AppError::ServerUnreachable | AppError::Server) => false,
         Err(e) => return Err(e),

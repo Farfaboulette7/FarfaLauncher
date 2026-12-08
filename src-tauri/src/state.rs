@@ -31,8 +31,9 @@ pub struct AppState {
     /// Un seul rafraîchissement à la fois : pas de requêtes en double.
     pub refreshing: AtomicBool,
     /// Serveur injoignable (NAS éteint…) : jeux installés jouables, envois mis en file
-    /// d'attente, sans attendre la fin du délai de connexion à chaque requête.
-    pub offline: AtomicBool,
+    /// d'attente, sans attendre la fin du délai de connexion à chaque requête. Partagé avec
+    /// le client de la session (`set_client`), qui refuse alors ses requêtes tout de suite.
+    pub offline: Arc<AtomicBool>,
     /// Steam Deck : pas de question possible, en cas de conflit de sauvegardes la plus
     /// récente l'emporte (l'autre est gardée). Le launcher, lui, demande au joueur.
     pub newest_wins: AtomicBool,
@@ -93,7 +94,7 @@ impl AppState {
             pending_device: Mutex::new(None),
             library: Mutex::new(None),
             refreshing: AtomicBool::new(false),
-            offline: AtomicBool::new(false),
+            offline: Arc::new(AtomicBool::new(false)),
             newest_wins: AtomicBool::new(false),
             installs: Mutex::new(HashMap::new()),
             queue: Mutex::new(Vec::new()),
@@ -198,7 +199,7 @@ impl AppState {
     }
 
     pub fn set_client(&self, client: Option<RommClient>) {
-        *self.client.lock_or_recover() = client;
+        *self.client.lock_or_recover() = client.map(|c| c.follow_offline(self.offline.clone()));
     }
 
     /// Le serveur était injoignable au dernier essai.

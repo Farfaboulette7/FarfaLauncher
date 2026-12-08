@@ -556,6 +556,7 @@ mod tests {
     /// Liste les manettes vues par SDL pendant 3 s (cargo test -- --ignored sdl_pads --nocapture).
     #[test]
     #[ignore]
+    #[cfg(feature = "gui")] // `Session` n'existe qu'avec l'interface (tests du moteur du Deck)
     fn sdl_pads() {
         use super::*;
         let s = Session::start(false).expect("SDL");

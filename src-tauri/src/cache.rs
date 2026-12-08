@@ -63,6 +63,34 @@ pub fn save_favorites(cache_dir: &Path, server_url: &str, rom_ids: &[i64]) {
     }
 }
 
+/// Dernier compte connu (pseudo, avatar) : affiché hors ligne à la place du compte lu sur RomM.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountCache {
+    server_url: String,
+    username: String,
+    avatar_url: Option<String>,
+}
+
+fn account_file(cache_dir: &Path) -> PathBuf {
+    cache_dir.join("account.json")
+}
+
+pub fn load_account(cache_dir: &Path, server_url: &str) -> Option<(String, Option<String>)> {
+    let text = std::fs::read_to_string(account_file(cache_dir)).ok()?;
+    let c: AccountCache = serde_json::from_str(&text).ok()?;
+    (c.server_url == server_url).then_some((c.username, c.avatar_url))
+}
+
+pub fn save_account(cache_dir: &Path, server_url: &str, username: &str, avatar_url: Option<&str>) {
+    let c = AccountCache { server_url: server_url.to_string(), username: username.to_string(), avatar_url: avatar_url.map(str::to_string) };
+    let res = std::fs::create_dir_all(cache_dir)
+        .and_then(|_| std::fs::write(account_file(cache_dir), serde_json::to_string(&c).unwrap_or_default()));
+    if let Err(e) = res {
+        tracing::warn!("compte non mis en cache: {e}");
+    }
+}
+
 pub fn save_library(cache_dir: &Path, snap: &LibrarySnapshot) -> AppResult<()> {
     std::fs::create_dir_all(cache_dir).map_err(|e| log_err(AppError::Cache, "création du cache", e))?;
     let text = serde_json::to_string(snap).map_err(|e| log_err(AppError::Cache, "sérialisation du cache", e))?;
@@ -229,6 +257,18 @@ pub async fn cached_download_checked(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Le dernier compte connu ne s'affiche que pour son serveur.
+    #[test]
+    fn account_kept_for_its_server() {
+        let dir = std::env::temp_dir().join(format!("farfa-compte-{}", uuid::Uuid::new_v4()));
+        assert_eq!(load_account(&dir, "https://romm.example.org"), None);
+        save_account(&dir, "https://romm.example.org", "farfa", Some("https://romm.example.org/api/users/1/avatar?v=1"));
+        let (name, avatar) = load_account(&dir, "https://romm.example.org").unwrap();
+        assert_eq!((name.as_str(), avatar.is_some()), ("farfa", true));
+        assert_eq!(load_account(&dir, "https://autre.example.org"), None);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// SL16 : l'interface ne lit par `asset:` (`convertFileSrc`) que des fichiers de ce cache,
     /// tous sous `<cache de l'application>/cache` (`lib.rs` : `app_cache.join("cache")`). La
