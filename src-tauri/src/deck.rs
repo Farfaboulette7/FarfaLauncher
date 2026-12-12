@@ -769,8 +769,13 @@ async fn favorites(state: &AppState) -> AppResult<Value> {
 async fn installed_summaries(state: &AppState) -> AppResult<Value> {
     let ids: Vec<i64> = state::list_installed(&state.config_dir).iter().map(|g| g.rom_id).filter(|id| *id > 0).collect();
     let client = state.client()?;
-    refresh_catalog(state).await;
+    // Jeux lus avant le catalogue : serveur éteint, réponse vide au premier échec (NieRDeck
+    // montre alors la liste locale) sans attendre aussi la mise à jour du catalogue.
     let mut games = library::list_games_by_ids(&client, &ids, target()).await;
+    if games.is_empty() {
+        return Ok(json!({ "games": [] }));
+    }
+    refresh_catalog(state).await;
     games.sort_by_key(|g| g.name.to_lowercase());
     Ok(json!({ "games": summaries(state, games) }))
 }
@@ -819,12 +824,25 @@ fn summaries(state: &AppState, mut games: Vec<Game>) -> Vec<Value> {
 }
 
 async fn game(state: &AppState, id: i64) -> AppResult<Value> {
+    let installed = state::find(&state.config_dir, id);
+    // Serveur éteint : un jeu installé garde sa page (Jouer), faite de ce que le Deck en sait,
+    // après un seul essai (3 s) plutôt qu'un délai par requête (15 s).
+    if let Some(st) = &installed {
+        if !wait_for_server(state, 0).await {
+            return Ok(json!({
+                "game": { "id": id, "name": st.name },
+                "installed": st,
+                "offline": true,
+                "canInstall": false,
+                "installWith": "none",
+            }));
+        }
+    }
     let client = state.client()?;
     refresh_catalog(state).await;
     let catalog = state.catalog();
     let mut game = crate::runtimes::fetch_details(&client, &state.manifest(), &catalog, id, target()).await?;
     crate::runtimes::annotate(&mut game, &catalog, &catalog.recomp_rom_ids(), target());
-    let installed = state::find(&state.config_dir, id);
     // Recomp (ou jeu PC) pour le Deck, sinon émulateur de la console.
     let recomp_ok = game.my_archive.is_some() || game.runtime.is_some() || game.pc.is_some();
     let emulator_ok = game.emulator.as_ref().is_some_and(|e| e.available);
@@ -1149,6 +1167,37 @@ async fn wait_for_server(state: &AppState, secs: u64) -> bool {
     false
 }
 
+/// Étape d'avant-partie du `jouer` en cours (`sessions/<id>.lancement.json`), lue par NieRDeck
+/// pendant l'écran de chargement de Steam. Retirée quand le jeu démarre (ou ne démarre pas).
+static PREP_FILE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+fn write_prep_step(kind: &str, detail: &str, got: u64, total: u64) {
+    use crate::error::LockOrRecover;
+    static LAST: std::sync::Mutex<Option<(String, std::time::Instant)>> = std::sync::Mutex::new(None);
+    let Some(path) = PREP_FILE.get() else { return };
+    let mut last = LAST.lock_or_recover();
+    // Pendant un téléchargement : au plus deux écritures par seconde (la dernière passe toujours).
+    let finished = total > 0 && got >= total;
+    if !finished && last.as_ref().is_some_and(|(k, at)| k == kind && at.elapsed() < std::time::Duration::from_millis(500)) {
+        return;
+    }
+    *last = Some((kind.to_string(), std::time::Instant::now()));
+    let body = json!({ "kind": kind, "detail": detail, "got": got, "total": total, "at": state::now() });
+    if let Err(e) = crate::safe_file::write_atomic(path, &body.to_string()) {
+        tracing::warn!("étape du lancement non écrite: {e}");
+    }
+}
+
+/// Retire le fichier d'étape à la fin de la préparation, même sur une erreur.
+struct PrepGuard;
+impl Drop for PrepGuard {
+    fn drop(&mut self) {
+        if let Some(path) = PREP_FILE.get() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
 /// Partie en cours : `sessions/<id>.jouer` (pid du `jouer`), pour `veille` et `reveil`.
 fn running_file(state: &AppState, id: i64) -> PathBuf {
     let dir = state.config_dir.join("sessions");
@@ -1321,6 +1370,10 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
     let st = state::find(&state.config_dir, id).ok_or(AppError::NotInstalled)?;
     st.executable.as_ref().ok_or(AppError::NoExecutable)?;
     let cod = deck_cod_choice(&st, mode, cod_online)?;
+    let _ = PREP_FILE.set(running_file(state, id).with_extension("lancement.json"));
+    crate::launch::on_step(write_prep_step);
+    let prep = PrepGuard;
+    crate::launch::step("server", "", 0, 0);
     // Sortie de veille : le Wi-Fi met quelques secondes à revenir. Sans serveur, on joue
     // avec la locale ; avant d'être envoyée, elle sera comparée au serveur (garde-fou).
     let online = wait_for_server(state, 10).await;
@@ -1331,6 +1384,7 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
     if online {
         refresh_catalog(state).await;
     }
+    crate::launch::step("save", "", 0, 0);
     let check = match crate::save_sync::check(state, id).await {
         Ok(c) => c,
         Err(e) => {
@@ -1345,7 +1399,10 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
     // Compilé avec le launcher : ses manettes sont déjà lues.
     #[cfg(feature = "gui")]
     let pads = crate::gamepad::connected();
-    let started = match crate::play::start(state, id, choice, cod, false, &pads).await {
+    crate::launch::step("prepare", "", 0, 0);
+    let started = crate::play::start(state, id, choice, cod, false, &pads).await;
+    drop(prep);
+    let started = match started {
         Ok(s) => s,
         Err(e) => {
             // Steam ne montre pas la réponse de `jouer` : l'erreur reste au moins dans le journal.

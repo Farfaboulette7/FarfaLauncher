@@ -15,6 +15,21 @@
 pub mod before;
 pub mod direct;
 
+/// Étape longue avant la partie (téléchargement de Proton…), donnée à `on_step` : le Deck
+/// l'écrit pour NieRDeck, qui la montre sur l'écran de chargement de Steam. Ailleurs, rien.
+static STEP_SINK: std::sync::OnceLock<fn(&str, &str, u64, u64)> = std::sync::OnceLock::new();
+
+pub fn on_step(f: fn(&str, &str, u64, u64)) {
+    let _ = STEP_SINK.set(f);
+}
+
+/// `kind` : server, save, prepare, proton, umu, prefix, client ; `got`/`total` en octets (0 : inconnu).
+pub fn step(kind: &str, detail: &str, got: u64, total: u64) {
+    if let Some(f) = STEP_SINK.get() {
+        f(kind, detail, got, total);
+    }
+}
+
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};

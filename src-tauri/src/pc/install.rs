@@ -359,7 +359,7 @@ pub async fn run(job: &InstallJob, game: Game, pc: PcGame) -> AppResult<InstallO
     let mut runner = match &proton_setup {
         Some(setup) => {
             let mut last = Instant::now() - Duration::from_secs(1);
-            let r = proton::runner(&job.config_dir, setup, None, &job.cancel, |got, total| {
+            let r = proton::runner(&job.config_dir, setup, None, true, &job.cancel, |got, total| {
                 if last.elapsed() >= Duration::from_millis(200) || got == total {
                     last = Instant::now();
                     job.emit(rom_id, "proton", got, total);
@@ -573,10 +573,11 @@ pub async fn prepare_cod(
     }
     let appdata = local_appdata(runner);
     let dirs = ClientDirs { game_dir: game_dir.to_path_buf(), local_appdata: appdata.clone() };
+    let progress = |got, total| crate::launch::step("client", "", got, total);
     let synced = if cod == CodGame::Bo3 {
-        sync_boiii(access, game_dir, &appdata, &CancellationToken::new(), |_, _| {}).await
+        sync_boiii(access, game_dir, &appdata, &CancellationToken::new(), progress).await
     } else {
-        cod::sync_clients(cod, &dirs, &CancellationToken::new(), |_, _| {}).await
+        cod::sync_clients(cod, &dirs, &CancellationToken::new(), progress).await
     };
     if let Err(e) = synced {
         // Hors ligne : on joue avec le client en place.

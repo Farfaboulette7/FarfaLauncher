@@ -76,7 +76,7 @@ async fn player_name(state: &AppState) -> String {
 async fn prepare_pc(state: &AppState, st: &state::InstalledGame, cod: Option<CodChoice>) -> AppResult<Option<PreparedPc>> {
     let Some(pc) = &st.pc else { return Ok(None) };
     let runner = match &pc.proton {
-        Some(setup) => Some(proton::runner(&state.config_dir, setup, pc.steam_app_id, &tokio_util::sync::CancellationToken::new(), |_, _| {}).await?),
+        Some(setup) => Some(proton::runner(&state.config_dir, setup, pc.steam_app_id, false, &tokio_util::sync::CancellationToken::new(), |_, _| {}).await?),
         None => None,
     };
     if let Some(game) = pc.cod {

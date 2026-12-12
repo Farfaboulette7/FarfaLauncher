@@ -353,6 +353,10 @@ pub async fn list_games_by_ids(client: &RommClient, ids: &[i64], me: Target) -> 
             Ok(r) => r,
             Err(e) => {
                 tracing::warn!("jeu {id} du catalogue introuvable sur RomM: {}", e.code());
+                // Serveur éteint : les suivants échoueraient pareil, chacun après son délai (5 s).
+                if matches!(e, AppError::ServerUnreachable) {
+                    break;
+                }
                 continue;
             }
         };

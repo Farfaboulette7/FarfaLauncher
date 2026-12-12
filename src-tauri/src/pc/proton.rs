@@ -250,12 +250,26 @@ pub async fn list(tools: &Path) -> Vec<ProtonVersion> {
 }
 
 /// Dossier de la version demandée (la recommandée si `None`), téléchargée si besoin.
-pub async fn ensure(tools: &Path, wanted: Option<&str>, cancel: &CancellationToken, on_progress: impl FnMut(u64, u64)) -> AppResult<(String, PathBuf)> {
+/// Sans `download_newer` (lancement d'un jeu), la plus récente déjà installée suffit : une
+/// nouvelle GE-Proton (~500 Mo) ne se télécharge pas devant l'écran de chargement, mais à la
+/// prochaine installation (qui affiche sa progression).
+pub async fn ensure(
+    tools: &Path,
+    wanted: Option<&str>,
+    download_newer: bool,
+    cancel: &CancellationToken,
+    on_progress: impl FnMut(u64, u64),
+) -> AppResult<(String, PathBuf)> {
     // Déjà là : pas de réseau.
-    if let Some(name) = wanted {
-        if let Some(v) = installed(tools).into_iter().find(|v| v.name == name) {
-            return Ok((v.name, v.path.unwrap_or_default()));
-        }
+    let mut local = installed(tools);
+    local.sort_by_key(|v| std::cmp::Reverse((is_ge(&v.name), version_key(&v.name))));
+    let found = match wanted {
+        Some(name) => local.into_iter().find(|v| v.name == name),
+        None if !download_newer => local.into_iter().next().filter(|v| is_ge(&v.name)),
+        None => None,
+    };
+    if let Some(v) = found {
+        return Ok((v.name, v.path.unwrap_or_default()));
     }
     let versions = list(tools).await;
     let pick = match wanted {
@@ -284,7 +298,14 @@ pub async fn ensure(tools: &Path, wanted: Option<&str>, cancel: &CancellationTok
         return Err(AppError::ProtonUnavailable);
     };
     tracing::info!("téléchargement de {}", pick.name);
-    net::download(&http, &url, &archive, cancel, on_progress).await?;
+    let mut on_progress = on_progress;
+    let name = pick.name.clone();
+    net::download(&http, &url, &archive, cancel, |got, total| {
+        crate::launch::step("proton", &name, got, total);
+        on_progress(got, total);
+    })
+    .await?;
+    crate::launch::step("proton", &name, 1, 1);
     let (a, d, name) = (archive.clone(), dir.clone(), pick.name.clone());
     tokio::task::spawn_blocking(move || {
         // Vérifiée avant toute extraction ; effacée si elle ne correspond pas.
@@ -350,7 +371,7 @@ pub async fn ensure_umu(tools: &Path, cancel: &CancellationToken) -> Option<Path
             tracing::warn!("{} : pas d'empreinte GitHub, umu non vérifié", asset.name);
         }
         let archive = tools.join("umu-zipapp.tar");
-        net::download(&http, &asset.browser_download_url, &archive, cancel, |_, _| {}).await?;
+        net::download(&http, &asset.browser_download_url, &archive, cancel, |got, total| crate::launch::step("umu", "", got, total)).await?;
         let (a, d) = (archive.clone(), tools.to_path_buf());
         tokio::task::spawn_blocking(move || -> AppResult<()> {
             if let Some(expected) = expected {
@@ -439,6 +460,7 @@ impl Runner {
         }
         std::fs::create_dir_all(&self.prefix).map_err(|e| log_err(AppError::Disk, "dossier du préfixe", e))?;
         tracing::info!("création du préfixe {}", self.prefix.display());
+        crate::launch::step("prefix", "", 0, 0);
         let mut cmd = if self.umu.is_some() { self.command(Path::new(""), &[]) } else { self.command(Path::new("wineboot"), &["-u".into()]) };
         crate::external::use_system_env(&mut cmd);
         let status = cmd.status().map_err(|e| log_err(AppError::LaunchFailed, "création du préfixe", e))?;
@@ -534,11 +556,12 @@ pub async fn runner(
     config_dir: &Path,
     setup: &ProtonSetup,
     steam_app_id: Option<u32>,
+    download_newer: bool,
     cancel: &CancellationToken,
     on_progress: impl FnMut(u64, u64),
 ) -> AppResult<Runner> {
     let tools = tools_dir(config_dir);
-    let (_, proton) = ensure(&tools, setup.version.as_deref(), cancel, on_progress).await?;
+    let (_, proton) = ensure(&tools, setup.version.as_deref(), download_newer, cancel, on_progress).await?;
     let umu = ensure_umu(&tools, cancel).await;
     Ok(Runner {
         proton,
@@ -551,6 +574,21 @@ pub async fn runner(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Au lancement d'un jeu, une GE-Proton installée sert telle quelle (aucun appel réseau).
+    #[tokio::test]
+    async fn launch_uses_newest_installed_ge() {
+        let tools = std::env::temp_dir().join(format!("farfa-proton-{}", std::process::id()));
+        for name in ["GE-Proton99-1-x86_64", "GE-Proton99-2-x86_64"] {
+            let dir = tools.join("proton").join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("proton"), "").unwrap();
+        }
+        let (name, path) = ensure(&tools, None, false, &CancellationToken::new(), |_, _| {}).await.unwrap();
+        let _ = std::fs::remove_dir_all(&tools);
+        assert_eq!(name, "GE-Proton99-2");
+        assert!(path.ends_with("GE-Proton99-2-x86_64"));
+    }
 
     #[test]
     fn version_order() {
