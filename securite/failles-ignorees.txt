@@ -12,3 +12,8 @@
 # Exemple :
 # RUSTSEC-2099-0001  2026-11-24  paquet-x : pas de version corrigée ; la fonction touchée
 #                                (lecture de fichiers .xyz) n'est jamais appelée par le launcher.
+RUSTSEC-2026-0543  2026-12-12  chrono non maintenue, sans version corrigée. Jamais compilée : elle n'est
+                               dans Cargo.lock que parce que la feature `std` de serde_with (via
+                               tauri-utils) cite `chrono_0_4?/std`, et Cargo y inscrit alors la dépendance
+                               optionnelle sans l'activer (`cargo tree -i chrono --target all` : rien).
+                               Le launcher utilise `time`. Retirer quand serde_with ne la tire plus.
