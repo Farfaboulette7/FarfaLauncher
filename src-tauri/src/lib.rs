@@ -20,6 +20,7 @@ mod ingame;
 mod install;
 mod language;
 mod links;
+mod net_iface;
 mod launch;
 mod logging;
 #[cfg(target_os = "linux")]
