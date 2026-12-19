@@ -184,6 +184,7 @@ impl InstallJob {
             game_dir,
             pc: None,
             ways: Vec::new(),
+            build_pending: false,
             shared: Some(state::SharedGame {
                 runtime_rom_id: runtime.rom_id,
                 game: def.game.clone(),
@@ -400,6 +401,7 @@ impl InstallJob {
             game_dir: game_dir.clone(),
             pc: None,
             ways: Vec::new(),
+            build_pending: false,
             shared: None,
         };
         // Recomp qui construit le jeu (Hookshot) : son outil d'abord, pour poser la copie du jeu
@@ -441,6 +443,9 @@ impl InstallJob {
                 return Ok(InstallOutcome::NeedsChoice { game: st });
             }
         };
+        // Noté avec l'installation : une construction qui échoue (ou un launcher fermé pendant)
+        // laisse un jeu à reprendre, pas un jeu « installé » qui ne démarre pas (SSBU, 19/12/2026).
+        st.build_pending = builder.is_some();
         let cb = self.on_progress.clone();
         let mut st = finalize_with(&self.config_dir, st, &chosen, &game, move |phase, done, total| {
             cb(Progress { rom_id, phase, done, total, verifying: false })
@@ -487,6 +492,7 @@ impl InstallJob {
         tracing::info!("jeu construit : {game_exe}");
         make_executable(&st.game_dir.join(rel_to_path(&game_exe)));
         st.executable = Some(game_exe);
+        st.build_pending = false;
         state::write_state(&self.config_dir, &st)?;
         Ok(st)
     }
@@ -1188,6 +1194,7 @@ mod tests {
         std::fs::write(old.join("saves/slot.sav"), b"x").unwrap();
         let st = InstalledGame {
             ways: Vec::new(),
+            build_pending: false,
             rom_id: 7,
             name: "Zelda".into(),
             version: None,

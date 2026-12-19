@@ -518,6 +518,7 @@ pub async fn run(job: &InstallJob, game: Game, pc: PcGame) -> AppResult<InstallO
         game_dir: game_dir.clone(),
         shared: None,
         ways: Vec::new(),
+        build_pending: false,
         pc: Some(PcInstall {
             kind: pc.kind,
             os: pc.os,

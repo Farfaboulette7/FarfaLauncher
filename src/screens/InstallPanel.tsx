@@ -260,7 +260,7 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
 
   // Raccourci Steam : le jeu se lance dès qu'il est prêt (installé, ni en cours ni occupé).
   useEffect(() => {
-    if (!autoPlay || !inst?.executable || progress || runningSince !== undefined || launching || dialog !== null) return;
+    if (!autoPlay || !inst?.executable || inst.buildPending || progress || runningSince !== undefined || launching || dialog !== null) return;
     onAutoPlayed?.();
     onPlay();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -465,6 +465,18 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
                 <p className="n-hint">Pour quitter ou voir le temps de jeu : maintenez Select + Start sur la manette.</p>
                 <ForceQuit romId={game.id} />
               </>
+            ) : inst.buildPending ? (
+              <>
+                <p className="n-notice">La construction du jeu s'est arrêtée avant la fin. Les fichiers déjà téléchargés sont gardés.</p>
+                <button
+                  className="n-btn n-btn--primary n-btn--block"
+                  disabled={offline}
+                  title={offline ? OFFLINE_TITLE : undefined}
+                  onClick={() => installs.start(game.id, undefined, null, installedWithEmulator)}
+                >
+                  Reprendre la construction
+                </button>
+              </>
             ) : (
               <button
                 className="n-btn n-btn--primary n-btn--block"
@@ -481,7 +493,7 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
                 )}
               </button>
             )}
-            {(installedWithEmulator ? !!inst.shared : recompMenu) && !busy && runningSince === undefined && !launching && (
+            {(installedWithEmulator ? !!inst.shared : recompMenu) && !inst.buildPending && !busy && runningSince === undefined && !launching && (
               <button
                 className="n-btn n-btn--block gd-launcher"
                 title={
@@ -495,7 +507,7 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
               </button>
             )}
             {last && <p className="n-hint">{sessionSummary(last)}</p>}
-            {update && runningSince === undefined && !busy && !launching && (
+            {update && !inst.buildPending && runningSince === undefined && !busy && !launching && (
               <button className="n-btn n-btn--block gd-update" disabled={offline} title={offline ? OFFLINE_TITLE : undefined} onClick={() => installs.start(game.id, undefined, null, installedWithEmulator)}>
                 Mettre à jour ({inst.versionRaw ? inst.version : "?"} → {installedWithEmulator ? game.emulator?.version : game.serverVersion})
               </button>

@@ -1241,6 +1241,7 @@ mod tests {
         assert_eq!(c.recomp_exe(1), None);
         let st = crate::install::state::InstalledGame {
             ways: Vec::new(),
+            build_pending: false,
             rom_id: 3406,
             name: "TTYD".into(),
             version: None,

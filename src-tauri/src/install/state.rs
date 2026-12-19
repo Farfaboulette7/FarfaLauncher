@@ -72,6 +72,10 @@ pub struct InstalledGame {
     /// jamais écrit dans le dossier du jeu).
     #[serde(skip_deserializing, skip_serializing_if = "Vec::is_empty", default)]
     pub ways: Vec<InstallWay>,
+    /// Recomp construite chez le joueur (OpenSmash, Hookshot) dont la construction n'a pas
+    /// abouti : le jeu n'est pas jouable, l'installation se reprend (données déjà posées gardées).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub build_pending: bool,
 }
 
 /// Une façon de jouer installée : une recomp ou un émulateur.
@@ -575,6 +579,7 @@ mod tests {
         std::fs::create_dir_all(&game_dir).unwrap();
         let st = InstalledGame {
             ways: Vec::new(),
+            build_pending: false,
             rom_id: 3,
             name: "Super Mario 64".into(),
             version: None,
@@ -612,9 +617,29 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[test]
+    fn unfinished_build_is_remembered() {
+        // Garantit : une construction pas finie le reste après relecture (le jeu n'est pas
+        // proposé comme jouable), et un jeu fini n'écrit pas le champ (anciens launchers).
+        let root = std::env::temp_dir().join(format!("farfa-build-{}", uuid::Uuid::new_v4()));
+        let (config, game_dir) = (root.join("config"), root.join("Jeux").join("SSBU"));
+        std::fs::create_dir_all(&game_dir).unwrap();
+        let mut st = installed(192, "ssbu_Linux.zip", game_dir.clone());
+        st.build_pending = true;
+        write_state(&config, &st).unwrap();
+        assert!(find(&config, 192).unwrap().build_pending);
+        st.build_pending = false;
+        write_state(&config, &st).unwrap();
+        assert!(!find(&config, 192).unwrap().build_pending);
+        let file = std::fs::read_to_string(game_dir.join(STATE_FILE)).unwrap();
+        assert!(!file.contains("buildPending"), "{file}");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     fn installed(rom_id: i64, archive: &str, game_dir: PathBuf) -> InstalledGame {
         InstalledGame {
             ways: Vec::new(),
+            build_pending: false,
             rom_id,
             name: "Zelda".into(),
             version: Some("1".into()),
@@ -697,6 +722,7 @@ mod bo3_tests {
         std::fs::create_dir_all(&dir).unwrap();
         let old = InstalledGame {
             ways: Vec::new(),
+            build_pending: false,
             rom_id: 10625,
             name: "Call of Duty: Black Ops III".into(),
             version: Some("v3.0.0".into()),
@@ -749,6 +775,7 @@ mod registry_tests {
         std::fs::create_dir_all(&game_dir).unwrap();
         InstalledGame {
             ways: Vec::new(),
+            build_pending: false,
             rom_id,
             name: format!("Jeu {rom_id}"),
             version: Some("1.0".into()),

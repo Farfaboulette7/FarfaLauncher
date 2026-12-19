@@ -116,6 +116,9 @@ pub struct Started {
 pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: Option<CodChoice>, menu: bool, pads: &[PadInfo]) -> AppResult<Started> {
     let st = state::find(&state.config_dir, rom_id).ok_or(AppError::NotInstalled)?;
     let exe = st.executable.clone().ok_or(AppError::NoExecutable)?;
+    if st.build_pending {
+        return Err(AppError::BuildPending);
+    }
     // Jeu d'émulateur installé sans que sa ROM soit préparée (zip, 3DS) : préparée maintenant.
     let healed = match state.catalog().emulator_for_install(&st) {
         Some(e) => crate::install::emulator::heal_rom(&state.config_dir, e, &st).await?,

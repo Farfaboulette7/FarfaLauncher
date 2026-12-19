@@ -433,6 +433,8 @@ export interface InstalledGame {
   target: Target;
   archiveName: string;
   executable: string | null;
+  /** Recomp construite chez le joueur dont la construction n'a pas abouti : à reprendre, pas jouable. */
+  buildPending?: boolean;
   pendingCandidates: string[];
   roms: string[];
   modsDownloaded: string[];
@@ -1225,6 +1227,7 @@ export function withEffectiveEmulator(game: Game, inst: InstalledGame | undefine
 
 export function hasUpdate(game: Game, inst: InstalledGame | undefined): boolean {
   if (!inst?.executable) return false;
+  if (inst.buildPending) return true;
   // Installé avec l'émulateur : c'est lui qui est suivi, pas la recomp du jeu.
   const offer = effectiveEmulator(game, inst);
   const remote = isEmulatorInstall(inst) ? offer?.gameVersionKey || offer?.versionKey : game.serverVersionRaw;

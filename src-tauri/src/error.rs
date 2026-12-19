@@ -69,6 +69,8 @@ pub enum AppError {
     Decrypt,
     #[error("Aucun exécutable n'a été trouvé dans ce jeu.")]
     NoExecutable,
+    #[error("La construction du jeu n'est pas finie : reprenez-la depuis la page du jeu.")]
+    BuildPending,
     #[error("Ce jeu n'est pas disponible pour votre système.")]
     NotAvailable,
     /// « Installer la version de test » : elle est plus ancienne que le launcher en service
@@ -138,6 +140,7 @@ impl AppError {
             AppError::RomDamaged => "rom_damaged",
             AppError::Decrypt => "decrypt",
             AppError::NoExecutable => "no_executable",
+            AppError::BuildPending => "build_pending",
             AppError::NotAvailable => "not_available",
             AppError::TestVersionTooOld => "test_version_too_old",
             AppError::Busy => "busy",

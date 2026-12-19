@@ -551,6 +551,7 @@ impl InstallJob {
             game_dir: installed.game_dir.clone(),
             pc: None,
             ways: Vec::new(),
+            build_pending: false,
             shared: Some(SharedGame {
                 runtime_rom_id: installed.rom_id,
                 game: emulator.id.clone(),
@@ -658,6 +659,7 @@ impl InstallJob {
         let now = state::now();
         let st = InstalledGame {
             ways: Vec::new(),
+            build_pending: false,
             rom_id: runtime_rom_id,
             name: emulator.name.clone(),
             version: Some(emulator.version.nom.clone()),
@@ -1062,6 +1064,7 @@ mod tests {
         };
         let st = InstalledGame {
             ways: Vec::new(),
+            build_pending: false,
             rom_id: 1, name: "J".into(), version: None, version_raw: None, target: crate::platform::Target::Windows, archive_name: String::new(),
             executable: None, pending_candidates: vec![], roms: vec!["Jeu.gba".into()], rom_sources: vec![], mods_downloaded: vec![], saves: SaveSync::default(),
             direct_launch: None, prefer_launcher: false, players: Vec::new(), installed_at: 0, updated_at: 0, pc: None, shared: Some(shared.clone()), game_dir: root.clone(),
@@ -1105,6 +1108,7 @@ mod tests {
         let zip_arg = zpath.to_string_lossy().into_owned();
         let st = InstalledGame {
             ways: Vec::new(),
+            build_pending: false,
             rom_id: 7, name: "Jeu".into(), version: None, version_raw: None, target: crate::platform::Target::Windows, archive_name: String::new(),
             executable: Some("azahar.exe".into()), pending_candidates: vec![], roms: vec!["Jeu.zip".into()],
             rom_sources: vec![RomSource { rel_path: "Jeu.zip".into(), size: 1, sha1: Some("ab".into()), md5: None, placed: vec!["Jeu.zip".into()] }],
