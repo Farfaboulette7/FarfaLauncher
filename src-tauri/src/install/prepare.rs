@@ -129,6 +129,9 @@ pub fn run(game_dir: &Path, program: &str, args: &[String], env: &[(String, Stri
     let dir = exe.parent().unwrap_or(game_dir).to_path_buf();
     tracing::info!("construction du jeu : {} {args:?}", exe.display());
     let mut cmd = Command::new(&exe);
+    // Avant les variables de la fiche : sans ça, le Python et les bibliothèques de l'AppImage
+    // passent au préparateur et font planter ceux du système (SSBU, 19/12/2026).
+    crate::external::use_system_env(&mut cmd);
     cmd.args(args).envs(env.iter().map(|(k, v)| (k, v))).current_dir(&dir).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     {

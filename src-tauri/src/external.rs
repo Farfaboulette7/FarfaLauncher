@@ -110,6 +110,8 @@ fn clean_env(cmd: &mut std::process::Command, appdir: &str) {
         "GST_PLUGIN_SYSTEM_PATH_1_0",
         "GST_PLUGIN_SCANNER",
         "GST_PLUGIN_SCANNER_1_0",
+        "GST_PTP_HELPER_1_0",
+        "GI_TYPELIB_PATH",
         "PYTHONHOME",
         "PYTHONPATH",
         "PERLLIB",
