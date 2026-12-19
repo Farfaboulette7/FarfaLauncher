@@ -318,7 +318,8 @@ fn named_save_files(game_dir: &Path) -> Option<SaveLocation> {
             && name.starts_with("save")
             && !name.starts_with("saved")
             && !NOT_SAVE_EXTS.contains(&ext.as_str())
-            && !matches!(ext.as_str(), "exe" | "dll" | "so" | "txt" | "json" | "xml")
+            // (le code source d'un dépôt : OpenSmash a tests/…/SaveTabTests.cs, pris pour sa sauvegarde le 19/12/2026)
+            && !matches!(ext.as_str(), "exe" | "dll" | "so" | "txt" | "json" | "xml" | "cs" | "c" | "h" | "cpp" | "hpp" | "rs" | "py" | "js" | "ts" | "md")
     };
     let mut level = vec![game_dir.to_path_buf()];
     for _ in 0..3 {
@@ -863,6 +864,15 @@ mod tests {
 
 #[cfg(test)]
 mod named_files_tests {
+    #[test]
+    fn source_code_named_save_is_not_a_save() {
+        let game = std::env::temp_dir().join(format!("farfa-named-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(game.join("tests/launcher_settings")).unwrap();
+        std::fs::write(game.join("tests/launcher_settings/SaveTabTests.cs"), "class T {}").unwrap();
+        assert!(super::named_save_files(&game).is_none());
+        let _ = std::fs::remove_dir_all(&game);
+    }
+
     #[test]
     fn finds_save_files_next_to_game_data() {
         let game = std::env::temp_dir().join(format!("farfa-named-{}", uuid::Uuid::new_v4()));
