@@ -787,6 +787,11 @@ mod tests {
         // Dans un dossier qui parle de sauvegardes : tout ce dossier.
         fs::create_dir_all(game.join("port/SaveData/slot1")).unwrap();
         fs::write(game.join("port/SaveData/slot1/data.bin"), b"S").unwrap();
+        // Daté après le .gci : sur un disque aux dates peu précises (CI Linux, 19/12/2026), les deux
+        // fichiers avaient la même date et le .gci, vu en premier, restait le plus récent.
+        let newer = fs::File::options().write(true).open(game.join("port/SaveData/slot1/data.bin")).unwrap();
+        newer.set_modified(SystemTime::now() + std::time::Duration::from_secs(1)).unwrap();
+        drop(newer);
         let loc = detect_by_activity(&game, &[], "Zzz Jeu Test", since).unwrap();
         assert_eq!(loc, SaveLocation { dir: game.join("port/SaveData"), patterns: vec![] });
         fs::remove_dir_all(game).unwrap();
