@@ -8,6 +8,23 @@ branche `main` : jamais d'URL de serveur, de jeton ni de clé dans le dépôt. L
 Stack : Tauri 2 (Rust, `src-tauri/`) + React 19 / TypeScript / Vite (`src/`). Feature Cargo `gui`
 par défaut ; le binaire `farfalauncherdeck` (CLI JSON pour NieRDeck) se compile sans elle.
 
+## Avant de commencer : toujours les dernières sources
+
+Ce dépôt est modifié depuis deux PC : le PC Windows de l'utilisateur et son CachyOS. Claude et
+l'utilisateur y travaillent tous les deux. Avant de lire ou de modifier le code, **toujours**
+rattraper `origin`, même pour une petite correction :
+
+```bash
+git fetch origin
+git status -sb                  # « behind N » : la copie a du retard
+git pull --rebase --autostash   # rattrape origin/main et garde les changements locaux
+```
+
+- En cas de conflit au pull : s'arrêter et demander à l'utilisateur. Ne rien écraser.
+- Rester sur `main` : d'autres sessions peuvent travailler dans la même copie.
+- À la fin d'une tâche : commiter, puis proposer de pousser. Un commit resté sur un seul PC fait
+  repartir l'autre PC de vieux code.
+
 Documentation (à lire avant de toucher à une partie) :
 
 | Fichier | Contenu |
