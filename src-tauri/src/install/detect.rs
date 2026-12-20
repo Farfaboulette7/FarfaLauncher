@@ -49,6 +49,9 @@ const WINDOWS_EXCLUDED_WORDS: &[&str] = &[
     "dxsetup", "dxwebsetup", "directx", "dotnet", "dotnetfx", "ndp", "physx", "oalinst", "ue4prereq", "prereq",
     "helper", "elevate", "notification_helper", "cefsharp", "subprocess", "quicksfv", "7z", "7za", "unitycrashhandler",
     "unitycrashhandler64", "createdump",
+    // Portages PlayStation (Spider-Man 2, Ghost of Tsushima…) : crs-handler.exe, crs-video.exe
+    // (Crash Reporting Service de Sony).
+    "crs",
 ];
 
 /// Morceaux de nom collés à d'autres mots (`CrashReport.exe`, `CrashReportClient.exe`,
@@ -219,6 +222,16 @@ mod tests {
         assert_eq!(find_candidates(&g, Target::Windows), [PathBuf::from("re8.exe")]);
         // « crash » seul reste un nom de jeu.
         assert!(!is_annex_name("CrashBandicootNSaneTrilogy"));
+    }
+
+    #[test]
+    fn windows_sony_crash_reporting_service_is_annex() {
+        // Marvel's Spider-Man 2 : crs-handler.exe a été choisi au lieu du jeu.
+        let g = tmp("sm2");
+        for f in ["crs-handler.exe", "crs-video.exe", "Spider-Man2.exe"] {
+            touch(&g, f, b"MZ");
+        }
+        assert_eq!(find_candidates(&g, Target::Windows), [PathBuf::from("Spider-Man2.exe")]);
     }
 
     #[test]

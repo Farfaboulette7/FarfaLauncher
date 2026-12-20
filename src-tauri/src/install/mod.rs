@@ -724,7 +724,9 @@ pub async fn repair_annex_executables(config_dir: &Path) -> usize {
             continue;
         };
         let good = good.clone();
-        let wrong_saves = st.saves.synced_hash.is_none() && st.saves.synced_server.is_none();
+        let wrong_saves = st.saves.synced_hash.is_none()
+            && st.saves.synced_server.is_none()
+            && st.saves.dir.as_deref().is_some_and(|d| saves_from_annex_name(d, &stem));
         let game_name = st.name.clone();
         match change_executable(config_dir, st, &good).await {
             Ok(mut st) => {
@@ -743,6 +745,13 @@ pub async fn repair_annex_executables(config_dir: &Path) -> usize {
         }
     }
     repaired
+}
+
+/// Dossier de sauvegardes deviné à partir du nom du programme annexe
+/// (`CrashReportClient\Saved` pour `CrashReport.exe`). Un dossier choisi par le joueur
+/// (`Bureau\Spider-man 2` pour `crs-handler.exe`) n'en fait pas partie : il est gardé.
+fn saves_from_annex_name(dir: &Path, annex_stem: &str) -> bool {
+    !annex_stem.is_empty() && dir.to_string_lossy().to_lowercase().contains(&annex_stem.to_lowercase())
 }
 
 /// Désinstalle le jeu (launcher et Deck) : toutes les façons dont il est installé partent,
@@ -1192,6 +1201,14 @@ mod queue_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn annex_repair_forgets_only_saves_named_after_the_annex() {
+        // Resident Evil Village : dossier deviné à partir de CrashReport.exe.
+        assert!(saves_from_annex_name(Path::new(r"C:\Users\x\AppData\Local\CrashReportClient\Saved"), "crashreport"));
+        // Spider-Man 2 : dossier choisi par le joueur, gardé.
+        assert!(!saves_from_annex_name(Path::new(r"C:\Users\x\OneDrive\Bureau\Spider-man 2"), "crs-handler"));
+    }
 
     #[test]
     fn built_exe_takes_builder_only_when_named() {
