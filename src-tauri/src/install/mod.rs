@@ -477,14 +477,10 @@ impl InstallJob {
         let gd = st.game_dir.clone();
         let target = self.target;
         let candidates: Vec<String> = blocking(move || Ok(detect::find_candidates(&gd, target).iter().map(|p| path_to_rel(p)).collect())).await?;
-        let hint = self.catalog.recomp_exe(rom_id).map(|h| h.to_string());
-        let game_exe = hint
-            .as_deref()
-            .and_then(|hint| runtimes::pick_exe(&candidates, hint, None))
-            .filter(|e| e != builder)
-            // Sous Linux, l'AppImage de l'outil de construction cache les autres exécutables
-            // (Hookshot : `jeu/bin/hookshot`) : le chemin de la fiche, s'il existe, suffit.
-            .or_else(|| hint.filter(|h| h != builder && st.game_dir.join(rel_to_path(h)).is_file()))
+        let game_exe = self
+            .catalog
+            .recomp_exe(rom_id)
+            .and_then(|hint| built_exe(&candidates, hint, builder, &st.game_dir))
             .ok_or_else(|| {
                 tracing::error!("jeu construit introuvable parmi {candidates:?}");
                 AppError::NoExecutable
@@ -496,6 +492,17 @@ impl InstallJob {
         state::write_state(&self.config_dir, &st)?;
         Ok(st)
     }
+}
+
+/// Jeu construit : l'`exe:` de la fiche, pas l'outil de construction, sauf si la fiche nomme
+/// l'outil lui-même (Longshot 4 : le même programme construit le jeu, puis le lance).
+fn built_exe(candidates: &[String], hint: &str, builder: &str, game_dir: &Path) -> Option<String> {
+    let names_builder = Path::new(builder).file_stem().is_some_and(|s| s.to_string_lossy().eq_ignore_ascii_case(hint));
+    runtimes::pick_exe(candidates, hint, None)
+        .filter(|e| e != builder || names_builder)
+        // Sous Linux, l'AppImage de l'outil de construction cache les autres exécutables
+        // (Hookshot : `jeu/bin/hookshot`) : le chemin de la fiche, s'il existe, suffit.
+        .or_else(|| (hint != builder && game_dir.join(rel_to_path(hint)).is_file()).then(|| hint.to_string()))
 }
 
 /// Même fichier : même taille, et même SHA-1 s'il est connu des deux côtés (sinon même chemin).
@@ -1185,6 +1192,18 @@ mod queue_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn built_exe_takes_builder_only_when_named() {
+        let none = Path::new("/nulle-part");
+        // Longshot 4 : `exe: Longshot` est l'outil lui-même (Windows : Longshot.exe).
+        assert_eq!(built_exe(&["Longshot".into()], "Longshot", "Longshot", none).as_deref(), Some("Longshot"));
+        assert_eq!(built_exe(&["Longshot.exe".into()], "Longshot", "Longshot.exe", none).as_deref(), Some("Longshot.exe"));
+        // Hookshot : l'outil n'est pas le jeu, même si son nom commence comme l'`exe:`.
+        assert_eq!(built_exe(&["HookshotBuilder.exe".into()], "Hookshot", "HookshotBuilder.exe", none), None);
+        let c = vec!["HookshotBuilder.exe".to_string(), "jeu/bin/hookshot.exe".to_string()];
+        assert_eq!(built_exe(&c, "jeu/bin/hookshot", "HookshotBuilder.exe", none).as_deref(), Some("jeu/bin/hookshot.exe"));
+    }
 
     #[tokio::test]
     async fn move_keeps_registry_and_saves() {
