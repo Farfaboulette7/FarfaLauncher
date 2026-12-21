@@ -216,6 +216,35 @@ Le serveur des assets (`assets.<domaine>`, servi par le gestionnaire) ne répond
 l'adresse est fausse (*Paramètres → Sons*). Le launcher reste simplement muet. *Vider le
 cache* reprend les fichiers à neuf.
 
+### L'adaptateur GameCube n'est pas détecté (Linux, Steam Deck)
+
+Adaptateur Nintendo WUP-028, ou un adaptateur qui l'imite (Input Integrity, Mayflash en mode
+Wii U) : USB `057e:0337`. Sous Linux, il n'y a pas de pilote du noyau pour lui : SDL (launcher,
+moteur du Deck), Dolphin et Steam l'ouvrent directement par libusb. Trois choses doivent tenir :
+
+1. **Le système le voit** : `lsusb | grep -i 057e:0337`. Rien : câble, port, ou l'adaptateur est
+   dans un autre mode (XInput/PC : il apparaît alors comme une manette Xbox, et tout marche sans
+   ce qui suit).
+2. **L'utilisateur a le droit de l'ouvrir** : `ls -l /dev/bus/usb/<bus>/<appareil>` (numéros
+   donnés par `lsusb`) doit être lisible et inscriptible par `deck`, et
+   `grep -rl 0337 /usr/lib/udev/rules.d /etc/udev/rules.d` doit trouver une règle. Sinon :
+
+   ```bash
+   echo 'SUBSYSTEM=="usb", ATTRS{idVendor}=="057e", ATTRS{idProduct}=="0337", MODE="0666", TAG+="uaccess"' \
+     | sudo tee /etc/udev/rules.d/51-gcadapter.rules
+   sudo udevadm control --reload-rules && sudo udevadm trigger
+   ```
+
+   (`/etc` n'est pas effacé par les mises à jour de SteamOS.) Débrancher et rebrancher l'adaptateur.
+3. **Le launcher a été compilé avec libusb** (`libusb-1.0-0-dev` dans les workflows) : SDL ne lit
+   l'adaptateur que par libusb (`SDL_libusb_required`), et le moteur du Deck active son pilote
+   (`SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE`) même sans HIDAPI pour le reste.
+
+Dolphin reçoit alors `SIDevice = 12` (« Adaptateur GameCube pour Wii U ») pour ce joueur et lit
+lui-même le port de même numéro (joueur N = port N de l'adaptateur : brancher la manette du
+joueur 1 sur le port 1). Journal du Deck :
+`manettes : joueur …`. Pas de manette GameCube dans la liste : reprendre au point 1.
+
 ## 3. Lancer le smoke test
 
 Il vérifie toute la chaîne (RomM, gestionnaire, puis le vrai code du launcher qui installe et

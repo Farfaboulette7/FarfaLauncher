@@ -208,6 +208,9 @@ fn ini_value<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a str> {
 mod dolphin {
     use super::*;
 
+    /// `SIDevice` de Dolphin pour l'adaptateur GameCube (SIDEVICE_WIIU_ADAPTER).
+    pub const GC_ADAPTER: &str = "12";
+
     /// Nom du périphérique tel que Dolphin l'écrit (`XInput/0/Gamepad`, `SDL/0/PS5 Controller`).
     pub fn device(pad: &PadInfo, all: &[PadInfo]) -> String {
         match pad.xinput {
@@ -343,6 +346,13 @@ mod dolphin {
                 continue;
             }
             match ports.get(i).cloned().flatten() {
+                // Adaptateur GameCube : Dolphin le lit lui-même (« Adaptateur GameCube pour
+                // Wii U », SIDevice 12), port par port, sans passer par SDL. Avec SIDevice 6,
+                // il cherchait une manette SDL qu'il ne voit pas : rien ne répondait.
+                Some(pad) if super::eden::is_gc_adapter(&pad) => {
+                    main_text = set_ini(&main_text, &format!("Core.SIDevice{i}"), GC_ADAPTER);
+                    tracing::info!("manettes : joueur {} sur l'adaptateur GameCube (port {} de l'adaptateur)", i + 1, i + 1);
+                }
                 Some(pad) => {
                     let dev = device(&pad, all);
                     // Même manette qu'avant : les réglages faits dans Dolphin sont gardés,
@@ -1619,6 +1629,28 @@ mod tests {
         let b = pad(2, "PS5 Controller", "g2", "s", None);
         apply("dolphin", &players, &[a, b], &dir, &[]).unwrap();
         assert_eq!(read(&cfg.join("GCPadNew.ini")), tuned);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dolphin_gamecube_adapter() {
+        // Adaptateur GameCube (WUP-028, Input Integrity…) : lu par Dolphin lui-même (SIDevice 12),
+        // sans toucher à la manette SDL réglée pour ce port.
+        let dir = std::env::temp_dir().join(format!("farfa-pads-gc-{}", std::process::id()));
+        let cfg = if cfg!(windows) { dir.join("User/Config") } else { return };
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&cfg).unwrap();
+        std::fs::write(cfg.join("GCPadNew.ini"), "[GCPad1]\r\nDevice = SDL/0/PS5 Controller\r\n").unwrap();
+        let gc = pad(5, "Nintendo GameCube Controller", "0300b0be7e0500003703000010010000", "usb", None);
+        let x = pad(6, "Xbox 360 Controller", "g1", "xinput0", Some(0));
+        let players = vec![Some(PlayerPad { key: gc.key.clone(), name: String::new() }), Some(PlayerPad { key: x.key.clone(), name: String::new() })];
+        apply("dolphin", &players, &[gc, x], &dir, &[]).unwrap();
+        let main = read(&cfg.join("Dolphin.ini"));
+        assert_eq!(ini_value(&main, "Core", "SIDevice0"), Some("12"));
+        assert_eq!(ini_value(&main, "Core", "SIDevice1"), Some("6"));
+        let pads = read(&cfg.join("GCPadNew.ini"));
+        assert_eq!(ini_value(&pads, "GCPad1", "Device"), Some("SDL/0/PS5 Controller"));
+        assert_eq!(ini_value(&pads, "GCPad2", "Device"), Some("XInput/0/Gamepad"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

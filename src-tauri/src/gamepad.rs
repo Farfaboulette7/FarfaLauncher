@@ -191,6 +191,11 @@ pub fn snapshot() -> Vec<PadInfo> {
     unsafe {
         // Pas d'accès exclusif aux manettes (HIDAPI) : le jeu doit les lire ensuite.
         SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, c"0".as_ptr());
+        // Sauf l'adaptateur GameCube (WUP-028, ou un adaptateur qui l'imite comme celui
+        // d'Input Integrity) : sous Linux, SDL ne le voit que par ce pilote (et libusb).
+        // Sans lui, le Deck ne trouvait aucune manette GameCube. SDL le relâche à
+        // SDL_QuitSubSystem, avant que l'émulateur ne l'ouvre.
+        SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE, c"1".as_ptr());
         if !SDL_InitSubSystem(SDL_INIT_GAMEPAD) {
             tracing::warn!("manettes indisponibles: {:?}", text(sdl3_sys::error::SDL_GetError()));
             return pads;
