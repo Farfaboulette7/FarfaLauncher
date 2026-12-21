@@ -7,14 +7,22 @@
 // - `FicheEditor` : texte de la fiche, numéros de ligne, « Vérifier » (validateur du gestionnaire)
 //   et « Enregistrer » (seulement une fois vérifiée, et seulement depuis la maison).
 // - Onglets (`ONGLETS`) : « Fiches » (ce fichier), « Service » (tableau de bord du gestionnaire,
-//   `ServicePanel.tsx`) et « Ajouter un jeu » (Download Station vers RomM, `AddGamePanel.tsx`). Un nouvel onglet : une ligne dans ONGLETS et une ligne dans le rendu.
+//   `ServicePanel.tsx`), « Signalements » (tous les rapports des joueurs, à cocher une fois corrigés,
+//   `AdminReportsPanel.tsx`) et « Ajouter un jeu » (Download Station vers RomM, `AddGamePanel.tsx`).
+//   Un nouvel onglet : une ligne dans ONGLETS et une ligne dans le rendu.
+// - Même écran sur Windows, Linux et Mac, quel que soit le PC : il suit le compte (administrateur de
+//   RomM), pas la machine. Si la première vérification échoue (serveur lent ou en redémarrage au
+//   lancement), elle est refaite au rafraîchissement et toutes les 2 min, au lieu de cacher l'icône
+//   jusqu'au prochain lancement.
 // Le gestionnaire refait tous les contrôles (docs/securite.md des deux dépôts).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { backend, errorMessage, FicheContent, FicheDossier, FicheInfo, FichesList, FicheVerdict } from "../api/backend";
 import { AddGamePanel } from "./AddGamePanel";
+import { AdminReportsPanel } from "./AdminReportsPanel";
 import { Choice } from "./Choice";
 import { Dialog } from "./Dialog";
 import { ServicePanel } from "./ServicePanel";
+import { REFRESH_EVENT } from "../refresh";
 import "./ReportsInbox.css";
 import "./Fiches.css";
 
@@ -32,12 +40,15 @@ const ETATS: Record<FicheInfo["etat"], { label: string; tone: string }> = {
 /** Nom de fichier accepté par le gestionnaire (même règle que `fiches.py`, sans le « _ » des retirées). */
 const NOM_VALIDE = /^[A-Za-z0-9][A-Za-z0-9 _.,'&()+!-]{0,118}$/;
 /** Onglets de la fenêtre, dans l'ordre d'affichage. */
-type Onglet = "fiches" | "service" | "ajout";
+type Onglet = "fiches" | "service" | "signalements" | "ajout";
 const ONGLETS: { id: Onglet; label: string }[] = [
   { id: "fiches", label: "Fiches" },
   { id: "service", label: "Service" },
+  { id: "signalements", label: "Signalements" },
   { id: "ajout", label: "Ajouter un jeu" },
 ];
+/** Sans réponse sûre (erreur ou refus passager), l'administrateur est recherché à nouveau après ce délai. */
+const NOUVEL_ESSAI_MS = 2 * 60 * 1000;
 /** Choix « Autre » de la liste des consoles : un champ texte s'ouvre pour le slug. */
 const OTHER = "__autre__";
 
@@ -97,6 +108,19 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
       load(true);
     }
   }, [load, account]);
+  // Pas (encore) d'écran : on redemande au rafraîchissement et toutes les 2 min. Une erreur au
+  // lancement (gestionnaire qui redémarre, réseau lent, retour du mode hors ligne) ne cache plus
+  // l'icône pour toute la session. Un compte qui n'est pas administrateur coûte un `GET /api/me`.
+  useEffect(() => {
+    if (list) return;
+    const retry = () => load(true);
+    window.addEventListener(REFRESH_EVENT, retry);
+    const timer = window.setInterval(retry, NOUVEL_ESSAI_MS);
+    return () => {
+      window.removeEventListener(REFRESH_EVENT, retry);
+      window.clearInterval(timer);
+    };
+  }, [list, load]);
 
   if (!list) return null;
 
@@ -142,6 +166,7 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
             ))}
           </nav>
           {onglet === "service" && <ServicePanel />}
+          {onglet === "signalements" && <AdminReportsPanel />}
           {onglet === "ajout" && <AddGamePanel />}
           {onglet === "fiches" && (
           <>

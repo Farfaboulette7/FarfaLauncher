@@ -1,0 +1,21 @@
+/* Onglet « Signalements » de l'écran admin (AdminReportsPanel.tsx). Reprend les blocs des messages
+   (inbox-item, inbox-status de ReportsInbox.css et Fiches.css) ; seule la case et le détail sont propres. */
+.sig-filtres { display: flex; gap: 6px; margin-left: auto; }
+.sig-item { padding: 8px 12px; }
+.sig-item.is-regle { opacity: 0.65; }
+.sig-row { display: flex; align-items: flex-start; gap: 12px; }
+.sig-check { display: flex; align-items: center; padding-top: 2px; cursor: pointer; }
+.sig-open {
+  flex: 1 1 auto; min-width: 0; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer;
+}
+.sig-open:focus-visible { outline: var(--nier-line) solid var(--nier-low); outline-offset: 3px; }
+.sig-details { margin: 8px 0 0 34px; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-sm); }
+.sig-details p { margin: 0; }
+.sig-title { margin-top: 6px !important; font-weight: 600; }
+.sig-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; }
+.sig-text.is-quiet { opacity: 0.8; max-height: 260px; overflow-y: auto; }
+.sig-changes { margin: 0; padding-left: 18px; }
+.sig-messages { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sig-messages > li { padding-left: 8px; border-left: var(--nier-line) solid var(--nier-low); }
+.sig-id { margin-top: 6px !important; font-size: var(--fs-xs); }

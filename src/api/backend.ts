@@ -875,8 +875,37 @@ export interface ServiceStatus {
   };
   alertes?: { at: number; titre: string; message: string }[];
   rapports?: { parStatut: Record<string, number>; total: number; plusAncien: number | null; support: { enLigne: boolean; vuA: number | null } };
-  demandes?: { nouvelles: number; acceptees: number };
+  /** `signalements` : rapports des joueurs pas encore réglés (ni corrigés ni clos) ; absent sur un gestionnaire plus ancien. */
+  demandes?: { nouvelles: number; acceptees: number; signalements?: number };
   joueurs?: { enLigne: number; actifs7j: number };
+}
+
+/** Signalement vu par l'administrateur (onglet « Signalements » de l'écran admin, `GET /api/admin/rapports`). */
+export interface AdminReport {
+  id: string;
+  at: number | null;
+  updatedAt: number | null;
+  status: string;
+  /** Corrigé ou clos : la case est cochée. */
+  regle: boolean;
+  /** Coché par l'administrateur (secondes Unix), `null` sinon. */
+  valideParAdmin: number | null;
+  rom: number | null;
+  game: string | null;
+  runner: string | null;
+  os: string | null;
+  description: string | null;
+  reponse: string | null;
+  analyse: string | null;
+  modifications: string[];
+  corrigeDans: string | null;
+  /** Attend l'accord de l'administrateur (valider.bat) avant toute analyse. */
+  aValider: boolean;
+  /** Tout le fil, consignes de l'administrateur (« admin ») comprises. */
+  messages: { de: string; texte: string; at: number | null }[];
+  userId: number | null;
+  username: string | null;
+  avatar: boolean | null;
 }
 
 /** Onglet « Ajouter un jeu » (administrateurs) : Download Station vers RomM, `commands/ajouts.rs`. */
@@ -1073,6 +1102,9 @@ export const backend = {
   ficheRename: (dossier: FicheDossier, nom: string, retirer: boolean) => invoke<FicheSaved>("fiche_rename", { dossier, nom, retirer }),
   /** Tableau de bord du gestionnaire (administrateurs) ; `null` : gestionnaire trop ancien pour cet onglet. */
   serviceStatus: () => invoke<ServiceStatus | null>("service_status"),
+  /** Tous les signalements (administrateur) ; `null` sur un gestionnaire trop ancien. */
+  adminReports: () => invoke<AdminReport[] | null>("admin_reports"),
+  adminReportFixed: (id: string, fixed: boolean) => invoke<{ status: string; regle: boolean }>("admin_report_fixed", { id, fixed }),
   /** Infos de don (section « Soutenir le projet ») ; `null` = section cachée. Ne rejette jamais. */
   supportInfo: () => invoke<SupportInfo | null>("support_info"),
   /** Onglet « Ajouter un jeu » ; `null` : gestionnaire trop ancien (ou compte non administrateur). */

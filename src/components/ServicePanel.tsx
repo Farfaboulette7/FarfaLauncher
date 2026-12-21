@@ -186,6 +186,11 @@ function Tableau({ etat }: { etat: ServiceStatus }) {
                 {demandes.nouvelles}
               </Ligne>
               <Ligne label="Acceptées, pas encore ajoutées">{demandes.acceptees}</Ligne>
+              {demandes.signalements !== undefined && (
+                <Ligne label="Signalements en cours" ton={demandes.signalements > 0 ? "is-warn" : ""}>
+                  {demandes.signalements}
+                </Ligne>
+              )}
             </>
           )}
           {joueurs && (

@@ -183,7 +183,8 @@ bêta, `commands/update.rs`).
   Mes signalements.
 - Fiches (`Fiches.tsx`, administrateurs seulement) : icône à côté des Messages, fiches du
   gestionnaire à lire, vérifier et modifier (`docs/architecture.md`, « Écran Fiches »), et
-  onglet « Ajouter un jeu » (`AddGamePanel.tsx` : Download Station vers RomM, par le PC du propriétaire).
+  onglets « Service », « Signalements » (`AdminReportsPanel.tsx` : tous les rapports des joueurs, case
+  « corrigé ») et « Ajouter un jeu » (`AddGamePanel.tsx` : Download Station vers RomM, par le PC du propriétaire).
 - Un bouton montre toujours qu'il a agi (« Envoyé ✓ »…).
 
 ## Pièges

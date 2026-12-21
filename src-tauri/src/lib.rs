@@ -132,6 +132,8 @@ pub fn run() {
             commands::fiches::fiche_save,
             commands::fiches::fiche_rename,
             commands::service::service_status,
+            commands::service::admin_reports,
+            commands::service::admin_report_fixed,
             commands::support::support_info,
             commands::ajouts::ajouts_list,
             commands::ajouts::ajouts_suivi,
