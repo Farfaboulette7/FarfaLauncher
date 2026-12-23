@@ -1,0 +1,26 @@
+/* Onglet « Screenshots » d'un jeu, import et captures à classer. */
+.shots { display: flex; flex-direction: column; gap: 18px; min-height: 100%; }
+.shots p { margin: 0; }
+.shots--drop { outline: 2px dashed var(--nier-low); outline-offset: 6px; }
+.shots-head { display: flex; flex-direction: column; gap: 10px; }
+.shots-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.shots-empty { max-width: 60ch; line-height: 1.5; }
+.shot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.shot .gd-shot { margin-bottom: 6px; }
+.shot-missing { padding: 12px; font: inherit; font-size: var(--fs-sm); color: var(--nier-ink); }
+.shot-who { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--fs-sm); }
+.shot-name { min-width: 0; overflow-wrap: anywhere; }
+.shot-date { flex: none; color: var(--nier-text-dim); font-variant-numeric: tabular-nums; }
+.shots-pages { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 6px 0 12px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+
+.shot-preview { aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; background: var(--nier-mid); }
+.shot-preview img { width: 100%; height: 100%; object-fit: contain; display: block; }
+
+.shots-import { width: min(760px, 92vw); }
+.shots-import .dialog-body { max-height: 64vh; overflow-y: auto; }
+.shots-import-list { display: flex; flex-direction: column; gap: 14px; margin: 14px 0 0; padding: 0; list-style: none; }
+.shots-import-list > li { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) auto; gap: 16px; align-items: center; }
+
+.shots-sort { width: min(720px, 92vw); }
+.shots-sort .n-field { margin-top: 14px; }
+.shots-sort-games { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; max-height: 22vh; overflow-y: auto; }

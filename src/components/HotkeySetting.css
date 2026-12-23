@@ -1,0 +1,5 @@
+/* Raccourci clavier : combinaison actuelle et bouton « Modifier ». */
+.hotkey { display: flex; flex-direction: column; gap: 8px; }
+.hotkey > p { margin: 0; }
+.hotkey-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.hotkey-line strong { font-weight: 400; color: var(--nier-ink); border-bottom: var(--nier-line) solid var(--nier-low); padding-bottom: 1px; }

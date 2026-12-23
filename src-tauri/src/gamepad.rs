@@ -461,11 +461,19 @@ impl Session {
         let Some(out) = out else { return };
         if self.watch {
             if let PadEvent::Button { pad, button: b @ ("select" | "start"), pressed } = out {
+                // Photo du jeu dès le premier des deux boutons : le jeu n'a pas encore réagi.
+                if pressed && !MENU.load(Ordering::Relaxed) && !self.held.values().any(|&(select, start)| select || start) {
+                    crate::ingame::pre_shot();
+                }
                 let h = self.held.entry(pad).or_default();
                 if b == "select" {
                     h.0 = pressed
                 } else {
                     h.1 = pressed
+                }
+                // Relâchés sans ouvrir le menu : la photo ne sert à rien.
+                if !MENU.load(Ordering::Relaxed) && !self.held.values().any(|&(select, start)| select || start) {
+                    crate::ingame::drop_shot();
                 }
             }
             if !MENU.load(Ordering::Relaxed) {

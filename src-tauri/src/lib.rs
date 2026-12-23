@@ -4,6 +4,8 @@
 mod achievements;
 mod assets;
 mod cache;
+#[cfg(feature = "gui")]
+mod capture;
 mod community;
 #[cfg(feature = "gui")]
 mod commands;
@@ -15,6 +17,8 @@ mod error;
 mod external;
 mod gamepad;
 mod hardware;
+#[cfg(feature = "gui")]
+mod hotkeys;
 #[cfg(feature = "gui")]
 mod ingame;
 mod install;
@@ -34,11 +38,15 @@ mod play;
 mod play_status;
 mod report;
 mod platform;
+#[cfg(all(feature = "gui", target_os = "macos"))]
+mod mac;
+mod pictures;
 mod presence;
 mod romm;
 mod runtimes;
 mod save_store;
 mod save_sync;
+mod shots;
 mod saves;
 mod safe_file;
 #[cfg(feature = "gui")]
@@ -104,7 +112,9 @@ pub fn run() {
             app.manage(state);
             app.manage(commands::update::PendingUpdate::default());
             gamepad::start(app.handle().clone());
+            hotkeys::start(app.handle().clone());
             commands::presence::start(app.handle());
+            commands::shots::start(app.handle());
             commands::steam::on_start(&std::env::args().collect::<Vec<_>>());
             commands::stats::sync_later(app.handle(), 20);
             Ok(())
@@ -254,14 +264,30 @@ pub fn run() {
             ingame::ingame_resume,
             ingame::ingame_state,
             ingame::quit_game,
+            ingame::ingame_shot,
+            hotkeys::hotkeys_active,
+            hotkeys::hotkey_set,
+            hotkeys::hotkey_editing,
+            commands::shots::shots_list,
+            commands::shots::shots_unsorted,
+            commands::shots::shot_assign,
+            commands::shots::shot_delete,
+            commands::shots::shots_send,
+            commands::shots::shots_import,
+            commands::shots::shot_import_bytes,
             commands::launch::set_prefer_launcher,
             commands::launch::flush_play_sessions,
             commands::launch::set_crash_prompt,
             commands::mods::downloaded_mods,
             commands::mods::download_mod,
         ])
-        .run(tauri::generate_context!())
-        .expect("erreur au lancement de FarfaLauncher");
+        .build(tauri::generate_context!())
+        .expect("erreur au lancement de FarfaLauncher")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                hotkeys::stop();
+            }
+        });
 }
 
 /// Taille par défaut de la fenêtre (`tauri.conf.json`, 1440 × 880) : assez large pour que les

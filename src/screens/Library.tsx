@@ -44,6 +44,8 @@ import { RequestGameButton } from "../components/GameRequests";
 import { MusicMenu } from "../components/MusicMenu";
 import { FriendsMenu } from "../components/FriendsMenu";
 import { StatsDialog } from "../components/StatsDialog";
+import { UnsortedShots } from "../components/UnsortedShots";
+import { hotkeyNotice, useHotkeys } from "../components/HotkeySetting";
 import { announceRefresh } from "../refresh";
 
 type Tab = "recent" | "library" | "favorites";
@@ -181,6 +183,14 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
+  /** Dernière capture ratée (image noire…) : le joueur le lit en revenant de son jeu. */
+  const [shotError, setShotError] = useState<string | null>(null);
+  useEffect(() => {
+    const off = listen<{ error: { message: string } | null }>("capture", ({ payload }) => setShotError(payload.error?.message ?? null));
+    return () => void off.then((f) => f());
+  }, []);
+  const hotkeys = useHotkeys();
+  const hotkeyNotices = hotkeys ? [hotkeyNotice("capture", hotkeys.capture), hotkeyNotice("menu", hotkeys.menu)].filter((n) => n !== null) : [];
   const [query, setQuery] = useState("");
   const [tab, setTab] = useState<Tab>("recent");
   const [consoleKey, setConsoleKey] = useState<string | null>(null);
@@ -308,6 +318,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
     if (open !== null) backend.gameDetails(open).then((g) => addExtra([g])).catch(() => undefined);
     backend.flushPlaySessions().catch(() => undefined);
     backend.flushPendingSaves().catch(() => undefined);
+    backend.shotsSend().catch(() => undefined);
     backend.statsSync().catch(() => undefined);
     setRefreshTick((t) => t + 1);
     announceRefresh();
@@ -321,6 +332,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
     if (!session.offline) {
       backend.flushPlaySessions().catch((e) => console.warn("sessions en attente non envoyées", e));
       backend.flushPendingSaves().catch((e) => console.warn("sauvegardes en attente non envoyées", e));
+      backend.shotsSend().catch(() => undefined);
     }
     // Cache d'abord pour un affichage immédiat, puis rafraîchissement auprès
     // du serveur pour faire apparaître les nouveaux jeux.
@@ -897,6 +909,20 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
       {session.offline && <p className="n-notice lib-msg">Serveur injoignable : affichage de la dernière liste connue.</p>}
       {error && <p className="n-alert lib-msg" role="alert">{error}</p>}
       {warning && <p className="n-notice lib-msg">{warning}</p>}
+      {shotError && (
+        <div className="n-notice lib-msg lib-msg--row" role="alert">
+          <span>{shotError}</span>
+          <button className="n-btn n-btn--sm" onClick={() => setShotError(null)}>
+            Fermer
+          </button>
+        </div>
+      )}
+      {hotkeyNotices.map((n) => (
+        <p key={n} className="n-notice lib-msg">
+          {n} Vous pouvez en changer dans les Paramètres.
+        </p>
+      ))}
+      <UnsortedShots />
       {tab === "favorites" && favorites.error && (
         <div className="n-notice lib-msg lib-msg--row">
           <span>{favorites.error}</span>

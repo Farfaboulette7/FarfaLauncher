@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { backend, errorMessage, SessionInfo } from "./api/backend";
 import { Login } from "./screens/Login";
 import { Library } from "./screens/Library";
@@ -8,6 +8,8 @@ import { UpdateDialog } from "./components/UpdateDialog";
 import { useUpdater } from "./hooks/useUpdater";
 import { useConnectionWatch } from "./offline";
 import { PadHints } from "./components/PadHints";
+
+const TestBar = __TEST__ ? lazy(() => import("./components/TestBar")) : null;
 
 export default function App() {
   const [session, setSession] = useState<SessionInfo | null>(null);
@@ -58,6 +60,11 @@ export default function App() {
       <Backdrop />
       {screen}
       <PadHints />
+      {TestBar && (
+        <Suspense>
+          <TestBar />
+        </Suspense>
+      )}
       {intro && <Intro onDone={endIntro} />}
       {updater.available && <UpdateDialog update={updater.available} onClose={updater.dismiss} optional={updater.optional} />}
     </>

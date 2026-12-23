@@ -15,6 +15,8 @@ sont dans l'autre dépôt : FarfaRomManager, `outils\` et `docs/outils.md`.
 | `scripts\smoke-test.bat` | Vérifier que toute la chaîne marche : RomM, gestionnaire, et le vrai code du launcher (connexion, liste, installation, lancement d'un petit jeu SNES) | Après une mise à jour de RomM, avant une publication, ou si les amis disent que rien ne marche | **Ne fait que lire** côté serveurs. Compile le moteur sans interface dans `src-tauri\target-test`, installe et lance un jeu 10 s dans `%TEMP%\farfa-smoke`, puis efface tout | Tableau des 15 étapes dans [`docs/smoke-test.md`](smoke-test.md) |
 | `scripts\publier.bat` | Publier une nouvelle version du launcher pour tous les joueurs | Seulement **après avoir testé soi-même** la version de test | Voir [Publier](#publier-une-version) : main propre et à jour, type de version, `bump-version.mjs`, notes, tsc + cargo test, commit et tag, **« oui »**, push, annonce Discord | Voir [Publier](#en-cas-déchec) |
 
+| `scripts/version-de-test/Version de test` (`.cmd` ou `.desktop`) | Essayer le launcher sans toucher au vrai serveur | Avant de valider une nouveauté | Lance un faux serveur sur ce PC et la version de test (voir [tests.md](tests.md#version-de-test-isolée)) | Journal du faux serveur : `serveur/serveur.log`, dans les réglages de la version de test |
+
 Options utiles (ouvrir une invite de commandes dans `scripts\`) :
 
 - `smoke-test.bat -ApiSeulement` : seulement la partie réseau (30 s, sans compiler) ;

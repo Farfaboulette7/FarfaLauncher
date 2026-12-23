@@ -5,6 +5,7 @@ pub mod music;
 pub mod saves;
 pub mod library;
 pub mod session;
+pub mod shots;
 pub mod sounds;
 pub mod stats;
 pub mod community;

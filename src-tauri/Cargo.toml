@@ -19,7 +19,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 #   compilé avec `--no-default-features --bin farfalauncherdeck`.
 [features]
 default = ["gui"]
-gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-opener", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-process", "dep:tauri-plugin-single-instance", "dep:keyring"]
+gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-opener", "dep:tauri-plugin-dialog", "dep:tauri-plugin-updater", "dep:tauri-plugin-process", "dep:tauri-plugin-single-instance", "dep:keyring", "dep:zbus"]
 
 [[bin]]
 name = "farfalauncher"
@@ -69,6 +69,8 @@ tauri-plugin-updater = { version = "2", optional = true }
 tauri-plugin-process = { version = "2", optional = true }
 # « Ajouter à Steam » : un raccourci relance le launcher déjà ouvert au lieu d'en ouvrir un second.
 tauri-plugin-single-instance = { version = "2", optional = true }
+# Captures d'écran (pictures.rs) : JPEG, réduction, images importées (PNG, WebP).
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 sysinfo = { version = "0.39.6", default-features = false, features = ["system", "disk"] }
 # Manettes : SDL3 compilé en statique, comme la plupart des émulateurs et recomps
 # (mêmes noms et identifiants pour attribuer les joueurs). Voir src/gamepad.rs.
@@ -78,12 +80,17 @@ sdl3-sys = { version = "0.7", features = ["build-from-source-static"] }
 # Interfaces réseau (net_iface.rs : getifaddrs).
 libc = "0.2"
 
+[target."cfg(target_os = \"linux\")".dependencies]
+# KDE : raccourcis globaux et capture de fenêtre (déjà utilisé par les plugins Tauri).
+zbus = { version = "5", optional = true }
+
 [target."cfg(windows)".dependencies]
 # windows-sys, IpHelper : interfaces réseau (net_iface.rs).
 # DirectInput : identifiants des manettes pour puNES (controllers.rs).
 # DXGI : carte graphique et mémoire vidéo (hardware.rs).
-windows = { version = "0.62", features = ["Win32_Devices_HumanInterfaceDevice", "Win32_System_LibraryLoader", "Win32_Graphics_Dxgi"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Com", "Win32_Security", "Win32_System_Threading", "Win32_System_Registry", "Win32_UI_Input", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
+# Graphics_Capture et Direct3D 11 : photo de la fenêtre active (capture.rs).
+windows = { version = "0.62", features = ["Win32_Devices_HumanInterfaceDevice", "Win32_System_LibraryLoader", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Foundation"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_JobObjects", "Win32_System_Com", "Win32_Security", "Win32_System_Threading", "Win32_System_Registry", "Win32_UI_Input", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
 
 [profile.release]
 codegen-units = 1

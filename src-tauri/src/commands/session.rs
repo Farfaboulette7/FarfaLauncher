@@ -62,6 +62,7 @@ pub async fn session_status(state: State<'_, AppState>) -> AppResult<SessionInfo
     let client = RommClient::new(&server_url, Some(token))?;
     match auth::me(&client).await {
         Ok(me) => {
+            crate::shots::set_owner(&state.config_dir, &server_url, me.id);
             state.set_client(Some(client));
             state.set_offline(false);
             Ok(SessionInfo::online(&state, &server_url, me))
@@ -222,6 +223,7 @@ async fn finish_login(state: &AppState, server_url: &str, token: String, check_a
         return Err(AppError::TokenTooPowerful);
     }
     secrets::store_token(&state.config_dir, server_url, &token)?;
+    crate::shots::set_owner(&state.config_dir, server_url, me.id);
     state.set_client(Some(client));
     state.set_offline(false);
     tracing::info!("connecté en tant que {}", me.username);

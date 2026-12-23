@@ -218,9 +218,12 @@ mod image_tests {
     }
 }
 
-/// Chemin local (en cache) d'une image du serveur.
+/// Chemin local (en cache) d'une image du serveur ou d'une capture (`pictures::cached`).
 #[tauri::command]
 pub async fn image_path(state: State<'_, AppState>, url: String) -> AppResult<String> {
+    if let Some(path) = crate::pictures::cached(&state, &url).await {
+        return Ok(path?.to_string_lossy().into_owned());
+    }
     let client = state.client()?;
     // N'accepte que des ressources statiques du serveur configuré, ou l'avatar d'un compte.
     let Some(path) = server_image_path(client.base(), &url) else {

@@ -44,6 +44,18 @@ Autres commandes utiles :
 
 `npm install` et `npm ci` ne sont pas nécessaires pour les tests : `node_modules` existe déjà.
 
+### Version de test isolée
+
+`scripts/version-de-test/` : double-clic sur **Version de test** (`.cmd` sous Windows, `.desktop`
+sous Linux). Elle a ses propres réglages et images (identifiant `fr.farfaboulette.farfalauncher.test`)
+et un faux serveur sur ce PC (`serveur.py`, 127.0.0.1:8791) : le vrai RomM et le vrai gestionnaire ne
+sont jamais contactés. Vos jeux installés y apparaissent, pour essayer dedans.
+
+- Bandeau rouge **TEST** : changer de joueur, couper le serveur, tout remettre à zéro.
+- Installer, désinstaller, déplacer un jeu et mettre à jour y sont bloqués.
+- La reconstruire : `python3 scripts/version-de-test/construire.py` (`py` sous Windows).
+- Le bandeau n'existe que dans cette version (`VITE_TEST=1`, `__TEST__` dans `vite.config.ts`).
+
 ### Tests ignorés
 
 `cargo test` ne lance pas les tests marqués `#[ignore]`. Il y en a de deux sortes :

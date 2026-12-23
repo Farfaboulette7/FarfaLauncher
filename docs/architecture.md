@@ -67,7 +67,9 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `achievements.rs` | Succès RetroAchievements d'un jeu : liste et progression du joueur lues dans RomM (`/api/roms/<id>/simple`, `/api/users/me`), progression des amis lue au gestionnaire (`/api/succes/jeux/<raId>`). Voir `docs/romm-api.md` §8. |
 | `runtimes.rs` | Recomps à plusieurs jeux (Gen1recomp…). |
 | `settings.rs`, `secrets.rs`, `safe_file.rs`, `cache.rs`, `logging.rs`, `state.rs`, `error.rs` | Réglages, jeton, écriture sûre, cache, journaux, état partagé, erreurs. |
-| `dialogs.rs`, `ingame.rs` | Windows seulement : réponse automatique aux fenêtres d'un émulateur, menu en jeu. |
+| `dialogs.rs` | Windows seulement : réponse automatique aux fenêtres d'un émulateur. |
+| `ingame.rs`, `ingame_kwin.js` | Menu en jeu (§10). Le script place la colonne et lui donne le clavier sous KDE Wayland. |
+| `capture.rs`, `pictures.rs`, `shots.rs`, `hotkeys.rs`, `mac.rs` | Captures d'écran et raccourcis globaux (§10). |
 | `deck.rs`, `bin/farfalauncherdeck.rs` | Moteur sans interface pour le Steam Deck (§8). |
 
 ## 3. Les écrans React (`src/`)
@@ -77,14 +79,14 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `App.tsx` | Choisit l'écran : connexion ou bibliothèque. Intro, fenêtre de mise à jour. |
 | `screens/Login.tsx` | Adresse du serveur, puis code appareil (ou code d'appairage, ou jeton collé). |
 | `screens/Library.tsx` | Bibliothèque : en-tête (joueur, actions), onglets, recherche, grille. Ouvre les Paramètres et la fiche d'un jeu. |
-| `screens/GameDetail.tsx` | Fiche d'un jeu, onglets Informations, Médias, Contrôles, Succès, Communauté. L'onglet Succès (`components/AchievementsTab.tsx`, succès RetroAchievements) n'apparaît que si le jeu en a : `GameDetail` les lit à l'ouverture, après chaque partie et à chaque « Rafraîchir ». |
+| `screens/GameDetail.tsx` | Fiche d'un jeu, onglets Informations, Médias, Contrôles, Succès, Screenshots (`components/ScreenshotsTab.tsx`), Communauté. L'onglet Succès (`components/AchievementsTab.tsx`, succès RetroAchievements) n'apparaît que si le jeu en a : `GameDetail` les lit à l'ouverture, après chaque partie et à chaque « Rafraîchir ». |
 | `screens/InstallPanel.tsx` | Installer, Jouer, Mettre à jour, Désinstaller, dossier des sauvegardes. |
 | `screens/ControlsTab.tsx` | Une manette par joueur. |
-| `screens/Settings.tsx`, `PcPanel.tsx` | Paramètres : Compte, RetroAchievements (pseudo lu dans RomM, bouton qui ouvre le profil RomM `<serveur>/user/<id>` où le joueur l'indique ; l'onglet Succès y mène par « Lier mon compte »), Installation, Affichage, Sons, Émulateurs, Cache et dépannage, À propos (mises à jour, canal bêta), puis « Soutenir le projet » (`components/SupportSection.tsx`, infos de don lues dans `soutien.json` du gestionnaire par `commands/support.rs`, cachée si absent ; runbook §4). Informations du PC. |
+| `screens/Settings.tsx`, `PcPanel.tsx` | Paramètres : Compte, RetroAchievements (pseudo lu dans RomM, bouton qui ouvre le profil RomM `<serveur>/user/<id>` où le joueur l'indique ; l'onglet Succès y mène par « Lier mon compte »), Installation, Affichage, Captures et menu en jeu (`components/HotkeySetting.tsx`), Sons, Émulateurs, Cache et dépannage, À propos (mises à jour, canal bêta), puis « Soutenir le projet » (`components/SupportSection.tsx`, infos de don lues dans `soutien.json` du gestionnaire par `commands/support.rs`, cachée si absent ; runbook §4). Informations du PC. |
 | `components/` | Éléments communs : `Choice` (listes YoRHa, jamais de `<select>`), `MusicMenu`, `ReportsInbox` (Messages), `Fiches` (fiches du gestionnaire, administrateurs) et son onglet `ServicePanel`, `UpdateDialog`, `Downloads`, `BoxArt` (boîte 3D)… |
 | `api/backend.ts` | Toutes les commandes Rust, typées. |
 | `offline.ts`, `refresh.ts`, `music.ts`, `sounds.ts`, `audioGuard.ts` | Hors ligne, rafraîchissement, musique, bruitages, filet audio (Linux). |
-| `ingame/Overlay.tsx` | Menu en jeu (Select + Start maintenus). |
+| `ingame/Overlay.tsx` | Menu en jeu (Select + Start maintenus, ou Ctrl + Maj + F6) : Reprendre, Prendre un screenshot, Quitter le jeu. |
 | `theme/` | Thème NieR (CSS, police). Toutes les couleurs sont des variables de `nier.css` ; le mode sombre les redéfinit sous `:root[data-theme="dark"]`, posé par `display.ts` (clé `farfa.theme`, bouton `components/ThemeButton.tsx` en haut à droite). |
 
 L'apparence est voulue par le propriétaire : voir la section « Interface » de `CLAUDE.md`.
@@ -252,6 +254,7 @@ Routes du gestionnaire : [README du gestionnaire, « Pour le launcher »](https:
 | Jeton | Gestionnaire d'identification Windows | Secret Service (KWallet, GNOME Keyring), sinon `~/.config/<id>/token.json` (droits 0600) |
 | Journaux (un fichier par jour) | `%LOCALAPPDATA%\<id>\logs\` | `~/.local/share/<id>/logs/` |
 | Cache (liste des jeux, jaquettes, livrets, sons) | `%LOCALAPPDATA%\<id>\cache\` | `~/.cache/<id>/cache/` |
+| Captures en attente d'envoi | `%APPDATA%\<id>\captures\` | `~/.config/<id>/captures/` (§10) |
 | Préfixes Proton | — | dans le dossier de réglages |
 | Jeux (par défaut) | `Jeux\` à côté du launcher installé (`%LOCALAPPDATA%\FarfaLauncher\Jeux`) | `Jeux/` à côté de l'AppImage, sinon `~/FarfaLauncher/Jeux` |
 
@@ -332,6 +335,11 @@ chaque release.
   `Range`) et rend `{ "status": "paused" }`. La file (un jeu à la fois, pause, reprise, en
   premier) est tenue par NieRDeck (`catalogue.py`), gardée sur le disque.
 
+- Captures : `captures <id>`, `captures-importer <id> <image…>`, `capture-supprimer <n>`. Sur le Deck,
+  la photo est celle de Steam (STEAM + R1) : à la fin de la partie, le moteur reprend les captures
+  faites depuis le lancement (`userdata/<compte>/760/remote/<raccourci>/screenshots`) et les range sur
+  le jeu. Les originaux restent dans Steam. `synchroniser` renvoie celles qui attendent.
+
 Conséquence : toucher à `play.rs`, `save_sync.rs`, `install/` ou `pc/`, c'est aussi toucher
 au Deck. La CI compile le moteur à chaque push (`ci.yml`, job `deck`). Le smoke test utilise
 aussi ce moteur (commande `essai`, qui n'envoie rien au serveur).
@@ -341,3 +349,36 @@ aussi ce moteur (commande `essai`, qui n'envoie rien au serveur).
 Voir `docs/audit-2026-11.md` §3. En bref : sous Linux, un jeu qui se détache de son groupe de
 processus termine la session trop tôt (L8) ; deux jeux PC du même nom partagent un préfixe
 Proton (L14) ; des erreurs de l'interface sont encore avalées sans trace (L15).
+
+## 10. Captures d'écran et menu en jeu
+
+**Raccourcis** (`hotkeys.rs`) : capture Ctrl + Maj + F7 (secours F8), menu Ctrl + Maj + F6 (secours
+F9). Réglages `hotkey_capture` et `hotkey_menu` de `settings.json`, propres à chaque PC, absents = par
+défaut. Windows : `RegisterHotKey`. Linux : KGlobalAccel, donc **KDE seulement**. Mac : raccourcis Carbon,
+touches F1 à F20. Le secours ne sert que si le raccourci par défaut est pris ; le joueur est prévenu.
+
+**Photo** (`capture.rs`) : la fenêtre active seulement. Windows : Windows Graphics Capture. Linux : KWin
+(`ScreenShot2`), donc KDE seulement. Mac : `screencapture`, avec l'autorisation « Enregistrement de
+l'écran ». Une image toute noire est refusée, avec le conseil de passer en « fenêtré sans bordure ».
+JPEG, 1440 pixels de haut au plus (`pictures.rs`).
+
+**Rangement** (`shots.rs`), dans `<réglages>/captures/` :
+
+| Dossier | Contenu |
+|---|---|
+| `<romId>/` | Attend l'envoi. Effacée d'ici une fois reçue et rendue publique par RomM. |
+| `a-classer/` | Fenêtre qui n'est pas un jeu du launcher : ne part jamais seule, le joueur choisit le jeu. |
+| `import/` | Image choisie, pas encore confirmée. Vidé au démarrage. |
+
+`compte` retient le joueur connecté : si un autre se connecte sur ce PC, les captures en attente sont
+mises de côté (`compte-…`) au lieu de partir sous son nom, et reviennent avec leur joueur.
+
+Envoi : tout de suite, puis toutes les 2 minutes tant qu'il en reste, et à l'ouverture de l'onglet.
+
+**Menu** (`ingame.rs`) : seulement pour un jeu lancé par le launcher. Le jeu **n'est plus mis en pause**.
+Au clavier, la colonne prend la main (rien n'arrive au jeu) puis la rend. À la manette, la manette agit
+aussi dans le jeu ; sous Windows et Mac la colonne ne prend alors pas non plus le clavier (un jeu en
+plein écran exclusif se réduirait), sous KDE elle le prend toujours. La photo date du premier des deux boutons
+Start / Select ; elle reste en mémoire et n'est écrite que si le joueur choisit « Prendre un screenshot ».
+
+**Version de test** : voir [tests.md §1](tests.md#version-de-test-isolée).

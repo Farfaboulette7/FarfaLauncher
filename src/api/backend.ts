@@ -25,6 +25,38 @@ export function errorMessage(e: unknown): string {
   return "Une erreur inattendue est survenue. Les détails sont dans les logs.";
 }
 
+/** Raccourci clavier global (src-tauri/src/hotkeys.rs), écrit « Ctrl+Shift+F7 ». */
+export interface Hotkey {
+  /** En service ; `null` : aucun n'a pu être posé. */
+  keys: string | null;
+  wanted: string;
+  default: string;
+  /** `unsupported` : ce bureau (Linux hors KDE) n'a pas de raccourcis globaux pour nous. */
+  status: "pending" | "ready" | "unsupported";
+}
+
+/** Capture d'un joueur (src-tauri/src/shots.rs). */
+export interface GameShot {
+  /** Identifiant RomM ; `null` : pas encore envoyée. */
+  id: number | null;
+  /** Capture en attente sur ce PC. */
+  file: string | null;
+  /** Pour `imagePath` ; suivie de `#mini`, sa miniature. */
+  url: string;
+  userId: number | null;
+  username: string | null;
+  avatar: boolean;
+  mine: boolean;
+  date: string;
+}
+
+/** Image préparée pour l'import. */
+export interface ImportedShot {
+  name: string;
+  shot: GameShot | null;
+  error: AppError | null;
+}
+
 export interface SessionInfo {
   serverUrl: string | null;
   connected: boolean;
@@ -1190,9 +1222,31 @@ export const backend = {
   statsSync: () => invoke<void>("stats_sync"),
   /** Envoie les sauvegardes gardées hors ligne ; rend le nombre encore en attente. */
   flushPendingSaves: () => invoke<number>("flush_pending_saves"),
+  hotkeysActive: () => invoke<[Hotkey, Hotkey]>("hotkeys_active"),
+  /** Refusé avec une explication si la combinaison est prise. `null` : raccourci par défaut. */
+  hotkeySet: (action: "capture" | "menu", keys: string | null) => invoke<void>("hotkey_set", { action, keys }),
+  hotkeyEditing: (on: boolean) => invoke<void>("hotkey_editing", { on }),
+  shotsList: (romId: number) => invoke<{ shots: GameShot[]; offline: boolean }>("shots_list", { romId }),
+  shotsUnsorted: () => invoke<GameShot[]>("shots_unsorted"),
+  /** Range une capture en attente sur un jeu et l'envoie ; `date` en secondes, `null` : inchangée. */
+  shotAssign: (file: string, romId: number, date: number | null) => invoke<void>("shot_assign", { file, romId, date }),
+  shotDelete: (id: number | null, file: string | null) => invoke<void>("shot_delete", { id, file }),
+  /** Envoie les captures gardées hors ligne. */
+  shotsSend: () => invoke<void>("shots_send"),
+  shotsImport: (paths: string[]) => invoke<ImportedShot[]>("shots_import", { paths }),
+  shotImportBytes: (bytes: Uint8Array) => invoke<GameShot>("shot_import_bytes", bytes),
   downloadedMods: (romId: number) => invoke<string[]>("downloaded_mods", { romId }),
   downloadMod: (romId: number, fileId: number) => invoke<void>("download_mod", { romId, fileId }),
 };
+
+/** Version de test (scripts/version-de-test/construire.py) : données fictives, mais vrais jeux
+ * installés. Ce qui pourrait les changer est refusé, et rien n'est téléchargé. */
+if (__TEST__) {
+  const blocked = ["installGame", "installUpdate", "installTestVersion", "chooseExecutable", "uninstallGame", "useInstall", "moveGame", "addToSteam", "setSaveLocation", "restoreSaveVersion", "downloadMod"] as const;
+  const refuse = () => Promise.reject({ code: "refused", message: "Bloqué dans la version de test, pour ne pas toucher à vos vrais jeux." });
+  for (const name of blocked) Object.assign(backend, { [name]: refuse });
+  Object.assign(backend, { checkUpdate: () => Promise.resolve(null) });
+}
 
 export function formatSize(bytes: number): string {
   const units = ["o", "Ko", "Mo", "Go", "To"];

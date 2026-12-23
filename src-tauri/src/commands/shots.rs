@@ -1,0 +1,125 @@
+//! Onglet « Screenshots » d'un jeu, captures à classer et import d'images. Le cœur est dans
+//! `shots.rs`, partagé avec le moteur du Steam Deck.
+
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use time::OffsetDateTime;
+
+use crate::error::{AppError, AppResult};
+use crate::pictures;
+use crate::shots::{self, Shot, ShotList};
+use crate::state::AppState;
+
+/// Captures changées (envoyées, classées) : les écrans ouverts se relisent.
+const CHANGED: &str = "shots-changed";
+/// Temps entre deux essais d'envoi des captures en attente.
+const RETRY: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Envoie les captures en attente, sans bloquer.
+pub fn send_later(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let state = app.state::<AppState>();
+        match shots::send_pending(&state, std::time::Duration::MAX).await {
+            Ok(sent) if sent.is_empty() => {}
+            Ok(_) => drop(app.emit(CHANGED, ())),
+            Err(e) => tracing::info!("captures gardées ici ({})", e.code()),
+        }
+    });
+}
+
+/// Au démarrage : oublie les images préparées mais jamais confirmées, puis renvoie régulièrement
+/// ce qui attend (serveur éteint la nuit, coupure). Sans capture en attente, rien n'est demandé.
+// shortcut: une capture refusée par RomM est renvoyée à chaque tour ; la mettre de côté si cela arrive.
+pub fn start(app: &AppHandle) {
+    let _ = std::fs::remove_dir_all(shots::root(&app.state::<AppState>().config_dir).join(shots::IMPORT));
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(RETRY).await;
+            send_later(&app);
+        }
+    });
+}
+
+/// Au démarrage et à chaque retour du serveur.
+#[tauri::command]
+pub fn shots_send(app: AppHandle) {
+    send_later(&app);
+}
+
+#[tauri::command]
+pub async fn shots_list(app: AppHandle, state: State<'_, AppState>, rom_id: i64) -> AppResult<ShotList> {
+    let list = shots::list(&state, rom_id).await?;
+    // Le serveur répond : ce qui attendait part tout de suite.
+    if !list.offline && list.shots.iter().any(|s| s.file.is_some()) {
+        send_later(&app);
+    }
+    Ok(list)
+}
+
+/// Captures dont la fenêtre n'était pas un jeu du launcher.
+#[tauri::command]
+pub fn shots_unsorted(state: State<'_, AppState>) -> Vec<Shot> {
+    shots::local(&state.config_dir, shots::UNSORTED)
+}
+
+/// Range une capture (à classer, ou importée) sur un jeu et l'envoie.
+#[tauri::command]
+pub fn shot_assign(app: AppHandle, state: State<'_, AppState>, file: String, rom_id: i64, date: Option<i64>) -> AppResult<()> {
+    shots::assign(&state.config_dir, &file, rom_id, date)?;
+    let _ = app.emit(CHANGED, ());
+    send_later(&app);
+    Ok(())
+}
+
+/// Supprime une capture : de RomM (`id`) ou en attente ici (`file`).
+#[tauri::command]
+pub async fn shot_delete(app: AppHandle, state: State<'_, AppState>, id: Option<i64>, file: Option<String>) -> AppResult<()> {
+    match (id, file) {
+        (Some(id), _) => shots::delete(&state, id).await?,
+        (None, Some(file)) => shots::delete_local(&state, &file).await?,
+        (None, None) => return Err(AppError::Internal),
+    }
+    let _ = app.emit(CHANGED, ());
+    Ok(())
+}
+
+/// Image prête à être confirmée par le joueur.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Imported {
+    /// Nom du fichier d'origine.
+    pub name: String,
+    pub shot: Option<Shot>,
+    pub error: Option<AppError>,
+}
+
+/// Fiche d'une image qui vient d'être préparée.
+fn prepared(state: &AppState, key: AppResult<String>) -> AppResult<Shot> {
+    let key = key?;
+    shots::local(&state.config_dir, shots::IMPORT).into_iter().find(|s| s.file.as_ref() == Some(&key)).ok_or(AppError::Internal)
+}
+
+/// Prépare des images choisies ou déposées. Date proposée : celle du fichier.
+#[tauri::command(async)]
+pub fn shots_import(state: State<'_, AppState>, paths: Vec<std::path::PathBuf>) -> Vec<Imported> {
+    paths
+        .iter()
+        .map(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            match prepared(&state, pictures::keep_file(&state.config_dir, shots::IMPORT, path)) {
+                Ok(shot) => Imported { name, shot: Some(shot), error: None },
+                Err(e) => Imported { name, shot: None, error: Some(e) },
+            }
+        })
+        .collect()
+}
+
+/// Prépare une image collée (contenu brut du presse-papiers).
+#[tauri::command(async)]
+pub fn shot_import_bytes(state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> AppResult<Shot> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err(AppError::Internal) };
+    let name = shots::new_name(OffsetDateTime::now_utc());
+    prepared(&state, pictures::keep(&state.config_dir, shots::IMPORT, &name, bytes.clone()))
+}

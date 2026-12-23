@@ -119,6 +119,31 @@ export function play(name: SoundName) {
   node.start();
 }
 
+/**
+ * Déclic d'appareil photo : confirme une capture d'écran pendant un jeu. Fabriqué ici (deux
+ * petits claquements de bruit blanc), donc entendu même sans le serveur des sons.
+ */
+export function playShutter() {
+  if (!settings.enabled) return;
+  ctx ??= new AudioContext();
+  const c = ctx;
+  const buffer = c.createBuffer(1, Math.ceil(c.sampleRate * 0.16), c.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (const start of [0, 0.09]) {
+    for (let i = 0; i < c.sampleRate * 0.05; i++) {
+      data[Math.floor(start * c.sampleRate) + i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * 0.008));
+    }
+  }
+  const gain = c.createGain();
+  gain.gain.value = settings.volume;
+  gain.connect(c.destination);
+  const node = c.createBufferSource();
+  node.buffer = buffer;
+  node.connect(gain);
+  node.onended = () => gain.disconnect();
+  c.resume().then(() => node.start()).catch(() => undefined);
+}
+
 /** Le moteur peut démarrer l'audio en pause : reprise au premier geste. */
 function resumeOnGesture(c: AudioContext) {
   if (c.state !== "suspended") return;

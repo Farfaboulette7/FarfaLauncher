@@ -357,6 +357,25 @@ onglet « Succès » de la page du jeu, commande `succes` du moteur du Deck.
   sur le PC du propriétaire) qui l'appelle avec son propre jeton, **jamais** le jeton du launcher
   (le launcher ne demande pas `tasks.run`).
 
+## 10. Captures des joueurs (onglet « Screenshots », RomM 5.5.2)
+
+Droits `assets.read` et `assets.write`, déjà demandés à la connexion. Code du launcher : `shots.rs`.
+
+| Appel | Rôle |
+|---|---|
+| `POST /api/screenshots?rom_id=<id>` | Envoi, formulaire multipart, champ `screenshotFile`. Répond la capture (`id` à la racine), **privée** (`is_public: false`). |
+| `PUT /api/screenshots/<id>` `{"is_public": true}` | La rend visible par tous les joueurs. Le launcher le fait juste après l'envoi. |
+| `DELETE /api/screenshots/<id>` | Suppression. 403 pour la capture d'un autre joueur. |
+| `GET /api/screenshots/<id>/content` | L'image, avec le jeton du joueur. |
+| `GET /api/roms/<id>` | Champ `all_user_screenshots` : captures publiques de tous et privées du joueur. |
+
+- **Même nom, même capture** : pour un joueur et un jeu, RomM remplace l'image du même nom. Le nom
+  `farfa-AAAAMMJJ-HHMMSS-xxxxxxxx.jpg` (heure UTC) est unique et porte la date de la capture ; un
+  envoi recommencé après une coupure ne fait donc pas de doublon.
+- Le launcher ne rend publiques que les captures qu'il vient d'envoyer, jamais celles qui étaient
+  déjà dans RomM.
+- Capture coupée entre `POST` et `PUT` : elle reste sur le PC et l'envoi complet recommence.
+
 ---
 
 ## Points à vérifier sur ton serveur (pendant les tests)

@@ -38,6 +38,9 @@ pub struct Settings {
     pub beta_channel: bool,
     /// « Apparaître hors ligne » : aucun signal de présence aux amis.
     pub presence_hidden: bool,
+    /// Raccourcis choisis par le joueur (« Ctrl+Shift+F7 ») ; `None` : ceux par défaut.
+    pub hotkey_capture: Option<String>,
+    pub hotkey_menu: Option<String>,
 }
 
 impl Default for Settings {
@@ -56,6 +59,8 @@ impl Default for Settings {
             download_limit_mb: 0,
             beta_channel: false,
             presence_hidden: false,
+            hotkey_capture: None,
+            hotkey_menu: None,
         }
     }
 }

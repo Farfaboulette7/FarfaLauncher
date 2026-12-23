@@ -1,10 +1,11 @@
 // Colonne du menu en jeu (fenêtre « ingame », voir src-tauri/src/ingame.rs) :
 // en haut la durée de la partie, l'heure et le jeu ; en dessous les actions,
-// pilotées à la manette (seule cette fenêtre reçoit la manette tant qu'elle est ouverte).
-import { useEffect, useRef, useState } from "react";
+// pilotées à la manette, au clavier ou à la souris (seule cette fenêtre les reçoit tant
+// qu'elle est ouverte).
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { GAMEPAD_EVENT, PadEvent, PadLayout } from "../api/backend";
+import { errorMessage, GAMEPAD_EVENT, PadEvent, PadLayout } from "../api/backend";
 import { confirmButtons, padLabel } from "../padLayouts";
 import "./Overlay.css";
 
@@ -16,9 +17,10 @@ interface MenuInfo {
   quitting: boolean;
 }
 
-type Action = "resume" | "quit";
+type Action = "resume" | "shot" | "quit";
 const ACTIONS: { id: Action; label: string }[] = [
   { id: "resume", label: "Reprendre" },
+  { id: "shot", label: "Prendre un screenshot" },
   { id: "quit", label: "Quitter le jeu" },
 ];
 
@@ -36,12 +38,24 @@ export function Overlay() {
   const [now, setNow] = useState(() => new Date());
   const [layout, setLayout] = useState<PadLayout>("xbox");
   const [failed, setFailed] = useState<string | null>(null);
+  /** Photo déjà enregistrée : il n'y en a qu'une par ouverture du menu. */
+  const [shotSaved, setShotSaved] = useState(false);
+  /** Photo demandée : un second appui, même avant la réponse, ne la redemande pas. */
+  const shotAsked = useRef(false);
+  /** Dernière place de la souris. Immobile là où le menu s'ouvre, elle ne choisit rien. */
+  const mouse = useRef("");
   const stickDir = useRef(0);
 
   useEffect(() => {
     const show = (info: MenuInfo | null) => {
       setMenu((m) => (info ? { ...info, at: m && m.romId === info.romId && info.quitting ? m.at : Date.now() } : null));
-      if (info && !info.quitting) setSelected(0);
+      if (info && !info.quitting) {
+        setSelected(0);
+        setShotSaved(false);
+        shotAsked.current = false;
+        mouse.current = "";
+        setFailed(null);
+      }
     };
     invoke<MenuInfo | null>("ingame_state").then(show).catch(() => undefined);
     const off = listen<MenuInfo | null>("ingame-menu", ({ payload }) => show(payload));
@@ -54,16 +68,30 @@ export function Overlay() {
 
   const run = (action: Action) => {
     if (!menu || menu.quitting) return;
+    if (action === "shot" && shotAsked.current) return;
     setFailed(null);
     if (action === "resume") invoke("ingame_resume").catch(() => setFailed("Impossible de reprendre le jeu."));
-    else invoke("quit_game", { romId: menu.romId }).catch(() => setFailed("Impossible de fermer le jeu."));
+    else if (action === "shot") {
+      shotAsked.current = true;
+      invoke("ingame_shot").then(() => setShotSaved(true)).catch((e) => setFailed(errorMessage(e)));
+    } else invoke("quit_game", { romId: menu.romId }).catch(() => setFailed("Impossible de fermer le jeu."));
   };
 
   // Manette : haut/bas pour choisir, validation pour agir, retour ou Start pour reprendre.
   const state = useRef({ menu, selected, layout, run });
   state.current = { menu, selected, layout, run };
+  /** Retenu tout de suite : une validation très rapide n'attend pas le prochain affichage. */
+  const select = (i: number) => {
+    state.current.selected = i;
+    setSelected(i);
+  };
+  const hover = (e: MouseEvent, i: number) => {
+    const at = `${e.screenX},${e.screenY}`;
+    if (mouse.current && mouse.current !== at) select(i);
+    mouse.current = at;
+  };
   useEffect(() => {
-    const move = (step: number) => setSelected((i) => (i + step + ACTIONS.length) % ACTIONS.length);
+    const move = (step: number) => select((state.current.selected + step + ACTIONS.length) % ACTIONS.length);
     const off = listen<PadEvent>(GAMEPAD_EVENT, ({ payload: e }) => {
       const { menu, selected, layout, run } = state.current;
       if (e.kind === "layout") {
@@ -84,8 +112,28 @@ export function Overlay() {
       else if (e.button === confirm) run(ACTIONS[selected].id);
       else if (e.button === back || e.button === "start") run("resume");
     });
+    // Entrée et Échap agissent au relâchement : sinon le jeu reprendrait la main touche enfoncée,
+    // et la recevrait à son tour.
+    let held = "";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowUp") move(-1);
+      else if (e.key === "ArrowDown") move(1);
+      else if (e.key === "Enter" || e.key === "Escape") held = e.key;
+      else return;
+      e.preventDefault();
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== held) return;
+      held = "";
+      const { selected, run } = state.current;
+      run(e.key === "Enter" ? ACTIONS[selected].id : "resume");
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
     return () => {
       off.then((f) => f());
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
     };
   }, []);
 
@@ -115,8 +163,8 @@ export function Overlay() {
         <ul className="igo-actions">
           {ACTIONS.map((a, i) => (
             <li key={a.id}>
-              <button className={`igo-action${i === selected ? " igo-action--on" : ""}`} onMouseEnter={() => setSelected(i)} onClick={() => run(a.id)}>
-                {a.label}
+              <button className={`igo-action${i === selected ? " igo-action--on" : ""}`} onMouseMove={(e) => hover(e, i)} onFocus={() => select(i)} onClick={() => run(a.id)}>
+                {a.id === "shot" && shotSaved ? "Screenshot enregistré" : a.label}
               </button>
             </li>
           ))}

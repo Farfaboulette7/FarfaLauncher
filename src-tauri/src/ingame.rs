@@ -1,9 +1,14 @@
 //! Menu en jeu : un appui maintenu sur Select + Start (lu par gamepad.rs pendant
 //! la partie) fait glisser une colonne sur la gauche de l'écran, par-dessus le
-//! jeu : durée de la partie, heure, nom du jeu, puis « Reprendre » et « Quitter
-//! le jeu ». La colonne est une petite fenêtre à part, qui ne prend pas la main
-//! au jeu ; le launcher, lui, reste où il est. Elle ne dépend ni de l'émulateur
-//! ni de la recomp : le launcher ferme lui-même le jeu (voir launch::RunningGame).
+//! jeu : durée de la partie, heure, nom du jeu, puis « Reprendre », « Prendre un
+//! screenshot » et « Quitter le jeu ». Un raccourci clavier l'ouvre aussi (hotkeys.rs).
+//! La colonne est une petite fenêtre à part, qui prend le clavier et la souris au jeu ; le
+//! launcher, lui, reste où il est. Le jeu n'est jamais gelé : une partie en ligne continue.
+//! Elle ne dépend ni de l'émulateur ni de la recomp : le launcher ferme lui-même le jeu
+//! (voir launch::RunningGame).
+//!
+//! La photo est prise avant l'ouverture et gardée en mémoire : elle n'est enregistrée que si
+//! le joueur la demande, sinon elle disparaît avec le menu.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -12,6 +17,7 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
+use crate::capture::{self, Shot};
 use crate::error::{AppError, AppResult};
 use crate::gamepad;
 use crate::state::AppState;
@@ -22,13 +28,14 @@ pub const LABEL: &str = "ingame";
 pub const EVENT: &str = "ingame-menu";
 /// Largeur de la colonne (pixels logiques).
 const WIDTH: f64 = 420.0;
+const TITLE: &str = "Menu en jeu";
 
 /// Partie en cours.
 pub struct Playing {
     pub started: Instant,
     /// Levé pour fermer le jeu (voir `RunningGame::stop_flag`).
     pub stop: Arc<AtomicBool>,
-    /// Pause du jeu tant que le menu est ouvert.
+    /// Reconnaît les processus du jeu (captures).
     pub control: crate::launch::GameControl,
 }
 
@@ -64,15 +71,223 @@ pub fn prepare(app: &AppHandle) {
     if let Err(e) = column(app) {
         tracing::warn!("menu en jeu non préparé: {e}");
     }
+    #[cfg(target_os = "linux")]
+    {
+        let (dir, name) = (app.state::<AppState>().config_dir.clone(), format!("{}-menu", instance(app)));
+        std::thread::spawn(move || {
+            let loaded = kwin::load(&dir, &name);
+            if let Err(e) = &loaded {
+                tracing::info!("menu en jeu placé sans KWin: {e}");
+            }
+            KWIN.store(loaded.is_ok(), Ordering::SeqCst);
+        });
+    }
 }
 
-/// Ouvre le menu sur la partie la plus récente (appelé par le fil des manettes).
-pub fn open(app: &AppHandle) {
+/// Nom de ce launcher auprès du système : la version de test, au même moment, a le sien.
+#[cfg(target_os = "linux")]
+pub fn instance(app: &AppHandle) -> String {
+    app.config().identifier.rsplit("farfaboulette.").next().unwrap_or_default().replace('.', "-")
+}
+
+/// KWin place la colonne et lui donne le clavier (KDE) : rien à déplacer nous-mêmes.
+static KWIN: AtomicBool = AtomicBool::new(false);
+
+#[cfg(target_os = "linux")]
+mod kwin {
+    use zbus::blocking::{Connection, Proxy};
+
+    /// Charge `ingame_kwin.js` dans KWin, à la place de celui d'un lancement précédent.
+    pub fn load(dir: &std::path::Path, name: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let script = include_str!("ingame_kwin.js")
+            .replace("__PID__", &std::process::id().to_string())
+            .replace("__TITRE__", super::TITLE)
+            .replace("__LARGEUR__", &super::WIDTH.to_string());
+        let file = dir.join("menu-kwin.js");
+        std::fs::write(&file, script)?;
+        let bus = Connection::session()?;
+        let scripting = Proxy::new(&bus, "org.kde.KWin", "/Scripting", "org.kde.kwin.Scripting")?;
+        let _: bool = scripting.call("unloadScript", &(name,))?;
+        let id: i32 = scripting.call("loadScript", &(file.to_string_lossy().as_ref(), name))?;
+        if id < 0 {
+            return Err("script refusé par KWin".into());
+        }
+        Proxy::new(&bus, "org.kde.KWin", format!("/Scripting/Script{id}"), "org.kde.kwin.Script")?.call_method("run", &())?;
+        Ok(())
+    }
+}
+
+/// Photo du jeu prise juste avant le menu.
+struct Pending {
+    /// `None` : en cours, déjà enregistrée ou oubliée.
+    shot: Option<AppResult<Shot>>,
+    /// Le menu peut encore s'ouvrir : la photo en cours sera gardée.
+    wanted: bool,
+    /// Photo en cours : jamais deux à la fois, même si le joueur martèle Start.
+    busy: bool,
+}
+static SHOT: Mutex<Pending> = Mutex::new(Pending { shot: None, wanted: false, busy: false });
+
+/// Photographie le jeu sans attendre (manette : l'appui sur Select + Start commence).
+pub fn pre_shot() {
+    {
+        let mut slot = SHOT.lock_or_recover();
+        (slot.shot, slot.wanted) = (None, true);
+        if std::mem::replace(&mut slot.busy, true) {
+            return;
+        }
+    }
+    std::thread::spawn(|| {
+        // Simple appui sur Start : ce n'est pas le moment de demander une autorisation.
+        let shot = capture::active_window(false);
+        let mut slot = SHOT.lock_or_recover();
+        slot.busy = false;
+        if slot.wanted {
+            slot.shot = Some(shot);
+        }
+    });
+}
+
+/// Oublie la photo gardée en mémoire.
+pub fn drop_shot() {
+    let mut slot = SHOT.lock_or_recover();
+    (slot.shot, slot.wanted) = (None, false);
+}
+
+/// Raccourci clavier : ouvre le menu, ou le ferme s'il est ouvert. Passé derrière le jeu ou un
+/// autre programme (KDE), il est ramené devant.
+pub fn toggle(app: &AppHandle) {
+    let shown = SHOWN.lock_or_recover().as_ref().map(|i| i.quitting);
+    if let Some(quitting) = shown {
+        let behind = app.get_webview_window(LABEL).filter(|w| KWIN.load(Ordering::SeqCst) && !quitting && w.is_focused().is_ok_and(|f| !f));
+        let Some(w) = behind else { return close(app) };
+        // Réaffiché, il est de nouveau placé et activé par KWin.
+        hide(&w);
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    if app.state::<AppState>().playing.lock_or_recover().is_empty() {
+        return;
+    }
+    // Quelques millisecondes : prise avant que le menu ne soit à l'écran.
+    #[cfg(any(windows, target_os = "macos"))]
+    front::remember();
+    let shot = capture::active_window(true);
+    drop_shot();
+    SHOT.lock_or_recover().shot = Some(shot);
+    // Le jeu a pu se fermer entre-temps.
+    if !open(app) {
+        return;
+    }
+    // Ouvert au clavier : la colonne prend le clavier et la souris au jeu. À la manette, elle ne
+    // prend rien : un jeu en plein écran exclusif se réduirait.
+    #[cfg(any(windows, target_os = "macos"))]
+    if let Some(w) = app.get_webview_window(LABEL) {
+        front::take(&w);
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod front {
+    //! Programme au premier plan : la colonne prend le clavier au jeu, puis le lui rend.
+
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use tauri::WebviewWindow;
+
+    /// Processus du jeu à qui rendre la main (0 : la colonne n'a rien pris).
+    static GAME: AtomicU32 = AtomicU32::new(0);
+
+    pub fn remember() {
+        GAME.store(crate::mac::front_window().map_or(0, |(_, pid)| pid), Ordering::SeqCst);
+    }
+
+    pub fn take(w: &WebviewWindow) {
+        let _ = w.set_focus();
+    }
+
+    pub fn give_back() {
+        match GAME.swap(0, Ordering::SeqCst) {
+            0 => {}
+            pid => crate::mac::activate(pid),
+        }
+    }
+}
+
+#[cfg(windows)]
+mod front {
+    //! Fenêtre au premier plan : la colonne la prend au jeu, puis la lui rend.
+
+    use std::sync::atomic::{AtomicIsize, Ordering};
+
+    use tauri::WebviewWindow;
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        ClipCursor, GetForegroundWindow, GetWindowLongPtrW, SetForegroundWindow, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE,
+    };
+
+    /// Fenêtre du jeu à qui rendre la main (0 : la colonne n'a rien pris).
+    static GAME: AtomicIsize = AtomicIsize::new(0);
+
+    pub fn remember() {
+        // SAFETY : appel sans argument.
+        GAME.store(unsafe { GetForegroundWindow() } as isize, Ordering::SeqCst);
+    }
+
+    /// La colonne accepte ou non d'être activée par un clic. Ouverte à la manette : non, elle
+    /// laisse la main au jeu. Au clavier : oui, sinon un clic lui faisait perdre le clavier.
+    pub fn set_clickable(hwnd: HWND, on: bool) {
+        // SAFETY : fenêtre de la colonne, ou disparue (Windows refuse alors).
+        unsafe {
+            let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let flag = WS_EX_NOACTIVATE as isize;
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, if on { style & !flag } else { style | flag });
+        }
+    }
+
+    /// Permis par Windows : le launcher vient de recevoir le raccourci.
+    pub fn take(w: &WebviewWindow) {
+        let Ok(hwnd) = w.hwnd() else { return };
+        set_clickable(hwnd.0 as _, true);
+        // SAFETY : fenêtre de la colonne ; ClipCursor(null) libère la souris retenue par le jeu.
+        unsafe {
+            if SetForegroundWindow(hwnd.0 as _) == 0 {
+                tracing::warn!("le menu en jeu n'a pas pu prendre le clavier");
+            }
+            ClipCursor(std::ptr::null());
+        }
+        // Le clavier va à la page, pas seulement à la fenêtre.
+        let webview: &tauri::Webview = w.as_ref();
+        let _ = webview.set_focus();
+    }
+
+    /// Rend la main au jeu. Fenêtre fermée entre-temps : sans effet.
+    pub fn give_back() {
+        let game = GAME.swap(0, Ordering::SeqCst);
+        if game != 0 {
+            // SAFETY : Windows refuse une fenêtre qui n'existe plus.
+            unsafe { SetForegroundWindow(game as _) };
+        }
+    }
+}
+
+/// Bouton « Prendre un screenshot » : enregistre la photo prise avant l'ouverture du menu.
+#[tauri::command(async)]
+pub fn ingame_shot(app: AppHandle) -> AppResult<()> {
+    let shot = SHOT.lock_or_recover().shot.take().ok_or(AppError::CaptureFailed)?;
+    #[cfg(target_os = "macos")]
+    if matches!(shot, Err(AppError::CapturePermission)) {
+        // Le joueur veut une photo : c'est le moment de demander l'autorisation.
+        crate::mac::capture_allowed(true);
+    }
+    capture::keep(&app, shot?)
+}
+
+/// Ouvre le menu sur la partie la plus récente (appelé aussi par le fil des manettes). Faux :
+/// rien d'ouvert.
+pub fn open(app: &AppHandle) -> bool {
     let state = app.state::<AppState>();
-    let latest = state.playing.lock_or_recover().iter().max_by_key(|(_, p)| p.started).map(|(id, p)| (*id, p.started.elapsed(), p.control.clone()));
-    let Some((rom_id, elapsed, control)) = latest else { return };
-    // Le jeu ne reçoit plus rien (manette, clavier) tant que le joueur choisit.
-    control.pause();
+    let latest = state.playing.lock_or_recover().iter().max_by_key(|(_, p)| p.started).map(|(id, p)| (*id, p.started.elapsed()));
+    let Some((rom_id, elapsed)) = latest else { return false };
     let (name, platform) = describe(&state, rom_id);
     tracing::info!("menu en jeu ouvert ({name})");
     let info = MenuInfo { rom_id, name, platform, session_ms: elapsed.as_millis() as u64, quitting: false };
@@ -82,23 +297,48 @@ pub fn open(app: &AppHandle) {
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let w = match column(app) {
         Ok(w) => w,
-        Err(e) => return tracing::error!("menu en jeu indisponible: {e}"),
+        Err(e) => {
+            tracing::error!("menu en jeu indisponible: {e}");
+            return false;
+        }
     };
-    let Some(rect) = screen_rect(app) else { return };
+    if KWIN.load(Ordering::SeqCst) {
+        let _ = w.show();
+        return true;
+    }
+    let Some(rect) = screen_rect(app) else { return false };
     // Hors de l'écran à gauche, puis glisse jusqu'au bord.
     show_at(&w, rect, rect.x - rect.w);
     std::thread::spawn(move || slide(&w, rect, generation, true));
+    true
 }
 
 /// Referme le menu : la colonne repart vers la gauche, la manette retourne au jeu.
 pub fn close(app: &AppHandle) {
     gamepad::set_menu(false);
-    for p in app.state::<AppState>().playing.lock_or_recover().values() {
-        p.control.resume();
-    }
+    drop_shot();
     *SHOWN.lock_or_recover() = None;
+    #[cfg(any(windows, target_os = "macos"))]
+    front::give_back();
     let generation = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
     let Some(w) = app.get_webview_window(LABEL) else { return };
+    #[cfg(windows)]
+    if let Ok(hwnd) = w.hwnd() {
+        front::set_clickable(hwnd.0 as _, false);
+    }
+    if KWIN.load(Ordering::SeqCst) {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            // Cachée pendant qu'elle reçoit encore les touches du raccourci, la colonne
+            // (WebKitGTK) perdait la première touche de l'ouverture suivante.
+            std::thread::sleep(Duration::from_millis(60));
+            if GENERATION.load(Ordering::SeqCst) == generation {
+                hide(&w);
+                let _ = app.emit_to(LABEL, EVENT, None::<MenuInfo>);
+            }
+        });
+        return;
+    }
     let Some(rect) = *RECT.lock_or_recover() else { return };
     let app = app.clone();
     std::thread::spawn(move || {
@@ -209,10 +449,11 @@ fn column(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         return Ok(w);
     }
     let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-        .title("Menu en jeu")
+        .title(TITLE)
         .decorations(false)
         .shadow(false)
-        .resizable(false)
+        // KWin l'agrandit à la hauteur de l'écran.
+        .resizable(cfg!(target_os = "linux"))
         .skip_taskbar(true)
         .always_on_top(true)
         .focused(false)
@@ -222,7 +463,7 @@ fn column(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     #[cfg(windows)]
     if let Ok(hwnd) = w.hwnd() {
         use windows_sys::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW};
-        // SAFETY : fenêtre que l'on vient de créer. Jamais activée, même au clic : le jeu garde la main.
+        // SAFETY : fenêtre que l'on vient de créer. Pas activée par un clic : ouverte à la manette, elle laisse la main au jeu (voir `front`).
         unsafe {
             let h = hwnd.0 as _;
             let style = GetWindowLongPtrW(h, GWL_EXSTYLE);
@@ -248,9 +489,7 @@ pub fn ingame_resume(app: AppHandle) {
 /// La colonne reste affichée (« Fermeture du jeu… ») jusqu'à la fin du jeu.
 #[tauri::command]
 pub fn quit_game(app: AppHandle, state: State<'_, AppState>, rom_id: i64) -> AppResult<()> {
-    let (stop, control) = state.playing.lock_or_recover().get(&rom_id).map(|p| (p.stop.clone(), p.control.clone())).ok_or(AppError::NotInstalled)?;
-    // Relancé pour qu'il puisse se fermer proprement.
-    control.resume();
+    let stop = state.playing.lock_or_recover().get(&rom_id).map(|p| p.stop.clone()).ok_or(AppError::NotInstalled)?;
     tracing::info!("quitter le jeu {rom_id} depuis le menu en jeu");
     gamepad::set_menu(false);
     stop.store(true, Ordering::Relaxed);

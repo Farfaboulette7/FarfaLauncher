@@ -7,6 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 // https://vite.dev/config/
 export default defineConfig(() => ({
   plugins: [react()],
+  // Version de test (scripts/version-de-test) : faux, le code de test disparaît de la vraie version.
+  define: { __TEST__: JSON.stringify(process.env.VITE_TEST === "1") },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

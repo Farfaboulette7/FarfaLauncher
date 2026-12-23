@@ -103,6 +103,18 @@ pub enum AppError {
     /// modification hors de la maison…) : son message est montré tel quel.
     #[error("{message}")]
     Refused { message: String },
+    #[error("L'image de la capture est noire : ce jeu bloque les captures en plein écran exclusif. Dans ses options d'affichage, choisissez « fenêtré sans bordure ».")]
+    CaptureBlack,
+    #[error("macOS bloque les captures. Autorisez FaRFa project dans Réglages Système › Confidentialité et sécurité › Enregistrement de l'écran, puis relancez le launcher. En attendant, vous pouvez importer une image.")]
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    CapturePermission,
+    #[error("La capture a échoué. Vous pouvez importer une image à la place.")]
+    CaptureFailed,
+    #[error("Cette image est illisible. Formats acceptés : JPEG, PNG et WebP.")]
+    ImageUnreadable,
+    #[error("Les captures ne marchent pas sur ce système. Vous pouvez importer une image à la place.")]
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    CaptureUnsupported,
     #[error("Le serveur a renvoyé une erreur inattendue. Réessayez plus tard.")]
     Server,
     #[error("Une erreur inattendue est survenue. Les détails sont dans les logs.")]
@@ -155,6 +167,11 @@ impl AppError {
             AppError::PlutoniumMissing => "plutonium_missing",
             AppError::ModeRequired => "mode_required",
             AppError::Refused { .. } => "refused",
+            AppError::CaptureBlack => "capture_black",
+            AppError::CapturePermission => "capture_permission",
+            AppError::CaptureFailed => "capture_failed",
+            AppError::CaptureUnsupported => "capture_unsupported",
+            AppError::ImageUnreadable => "image_unreadable",
             AppError::Server => "server",
             AppError::Internal => "internal",
         }

@@ -12,6 +12,8 @@ import { ThemeButton } from "../components/ThemeButton";
 import { MusicMenu } from "../components/MusicMenu";
 import { ReportsInbox } from "../components/ReportsInbox";
 import { CommunityTab } from "../components/CommunityTab";
+import { Lightbox } from "../components/Lightbox";
+import { ScreenshotsTab } from "../components/ScreenshotsTab";
 import { AchievementsTab } from "../components/AchievementsTab";
 import { SubTabs } from "../components/SubTabs";
 import { useReveal } from "../reveal";
@@ -20,7 +22,7 @@ import "./GameDetail.css";
 // pdf.js est lourd : chargé seulement à l'ouverture d'un livret.
 const PdfViewer = lazy(() => import("../components/PdfViewer").then((m) => ({ default: m.PdfViewer })));
 
-type Tab = "infos" | "medias" | "controles" | "succes" | "communautaire";
+type Tab = "infos" | "medias" | "controles" | "succes" | "screenshots" | "communautaire";
 
 interface Props {
   game: Game;
@@ -98,6 +100,7 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
     { id: "medias", label: "Médias", count: game.screenshotUrls.length + game.manuals.length },
     { id: "controles", label: "Contrôles" },
     ...(achievements ? [{ id: "succes" as Tab, label: "Succès", count: achievements.total }] : []),
+    { id: "screenshots", label: "Screenshots" },
     { id: "communautaire", label: "Communauté" },
   ];
 
@@ -191,6 +194,7 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
             {tab === "medias" && <MediaTab game={game} onError={onError} />}
             {tab === "controles" && <ControlsTab game={game} installs={installs} onError={onError} />}
             {tab === "succes" && achievements && <AchievementsTab data={achievements} onLink={onLinkRetroAchievements} />}
+            {tab === "screenshots" && <ScreenshotsTab key={game.id} romId={game.id} />}
             {tab === "communautaire" && <CommunityTab romId={game.id} refreshKey={installs.lastSession.get(game.id)} />}
           </div>
         </section>
@@ -374,28 +378,6 @@ function Shot({ url, label, onClick }: { url: string; label: string; onClick: ()
     <button className="gd-shot" aria-label={label} onClick={onClick}>
       {src ? <img src={src} alt="" /> : <span className="n-spinner" />}
     </button>
-  );
-}
-
-function Lightbox({ urls, index, onIndex, onClose }: { urls: string[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
-  const { src } = useCachedImage(urls[index]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight") onIndex((index + 1) % urls.length);
-      if (e.key === "ArrowLeft") onIndex((index - 1 + urls.length) % urls.length);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [index, urls.length, onIndex, onClose]);
-
-  return (
-    <div className="lightbox" onClick={onClose} role="dialog" aria-modal="true">
-      {src && <img src={src} alt="" onClick={(e) => e.stopPropagation()} />}
-      <span className="lightbox-count">
-        {index + 1} / {urls.length} · ← → pour naviguer · Retour pour fermer
-      </span>
-    </div>
   );
 }
 

@@ -10,6 +10,7 @@ import { play as playSound, reloadSounds, setSoundSettings, soundSettings } from
 import { musicSettings, reloadMusic, setMusicSettings } from "../music";
 import { PcPanel } from "./PcPanel";
 import { SupportSection } from "../components/SupportSection";
+import { HotkeySetting } from "../components/HotkeySetting";
 import { useReveal } from "../reveal";
 import { backdropMotion, setBackdropMotion } from "../display";
 import { audioAutoDisabled, clearAudioNotice } from "../audioGuard";
@@ -290,6 +291,18 @@ export function Settings({ session, installs, onBack, onLogout, onCacheCleared, 
                 Fond animé (cercles et lignes en mouvement)
               </label>
               <p className="n-hint">À décocher si l'application manque de fluidité sur cet ordinateur.</p>
+            </div>
+          </section>
+
+          <section className="n-panel">
+            <div className="n-panel-header">Captures et menu en jeu</div>
+            <div className="n-panel-body settings-section">
+              <HotkeySetting action="capture" label="Capture" />
+              <HotkeySetting action="menu" label="Menu en jeu" />
+              <p className="n-hint">
+                Les captures sont visibles par tous les joueurs. Ces raccourcis valent pour tous les jeux, sur cet ordinateur.
+                À la manette, maintenez Start et Select une seconde pour ouvrir le menu.
+              </p>
             </div>
           </section>
 

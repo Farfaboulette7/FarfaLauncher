@@ -210,6 +210,21 @@ désinstallation s'est arrêtée.
 - **Version de test d'un rapport** : si « Installer la version de test » n'apparaît pas
   (launcher trop ancien), le joueur la télécharge depuis le lien donné dans son signalement.
 
+### Une capture d'écran ne marche pas
+
+| Ce que voit le joueur | Cause et solution |
+|---|---|
+| « image noire » | Jeu en plein écran exclusif : choisir « fenêtré sans bordure » dans le jeu. |
+| Rien, aucun son | Raccourci pris par un autre logiciel : *Paramètres → Captures et menu en jeu*. Sous Linux, les raccourcis demandent KDE. |
+| La capture n'est pas chez les autres | Serveur éteint (NAS de 2 h à 6 h) : elle attend et part seule. Elle est dans `captures/<numéro du jeu>/`, à côté des réglages. |
+| Linux : le menu en jeu passe derrière le jeu | Jeu Proton qui redemande le premier plan (vu dans Black Ops III pendant le chargement). Le menu se remet devant tout seul ; sinon, refaire le raccourci. Réglé dans `ingame_kwin.js`. |
+| « Captures à classer » | La fenêtre n'était pas un jeu du launcher : choisir le jeu, ou supprimer. |
+| Mac : autorisation demandée | *Réglages Système → Confidentialité → Enregistrement de l'écran*, cocher FaRFa project, puis le relancer. |
+| Steam Deck | STEAM + R1 pendant un jeu lancé depuis l'onglet Farfa project ; elle arrive à la fin de la partie. |
+
+Secours partout : **Importer** dans l'onglet Screenshots du jeu. Dans le journal, chercher `capture`
+et `raccourci`.
+
 ### Plus de musique ni de bruitages
 
 Le serveur des assets (`assets.<domaine>`, servi par le gestionnaire) ne répond pas, ou

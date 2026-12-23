@@ -43,6 +43,10 @@ Commandes (réponses en JSON, une ligne par message) :
   favori <id> oui|non           ajoute ou retire un jeu des favoris
   jeu <id>                      fiche complète d'un jeu
   image <url> [<url>...]        télécharge des images du serveur en cache, renvoie leurs chemins
+  captures <id>                 captures des joueurs sur ce jeu (images : commande `image`)
+  captures-importer <id> <image> [<image>...]
+                                ajoute des images du Deck, datées du fichier, et les envoie
+  capture-supprimer <n>         supprime une de ses captures (son id, ou « dossier/nom » en attente)
   installer <id> [--emulateur <id>] [--recomp [<id>]]
                                 avec l'émulateur ou la recomp choisis (sinon ceux conseillés) ;
                                 la façon de jouer d'avant reste installée, en réserve
@@ -394,6 +398,32 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
         }
         "jeu" => game(&open_state(), rom_id(rest.first())?).await,
         "image" => images(&open_state(), rest).await,
+        "captures" => {
+            let (state, id) = (open_state(), rom_id(rest.first())?);
+            let mut list = crate::shots::list(&state, id).await?;
+            // Le serveur répond : ce qui attendait part tout de suite.
+            if !list.offline && list.shots.iter().any(|s| s.file.is_some()) {
+                send_shots(&state).await;
+                list = crate::shots::list(&state, id).await?;
+            }
+            Ok(serde_json::to_value(list).unwrap_or(Value::Null))
+        }
+        "captures-importer" => {
+            let (state, id) = (open_state(), rom_id(rest.first())?);
+            for path in &rest[1..] {
+                crate::pictures::keep_file(&state.config_dir, &id.to_string(), Path::new(path))?;
+            }
+            send_shots(&state).await;
+            Ok(Value::Null)
+        }
+        "capture-supprimer" => {
+            let (state, key) = (open_state(), rest.first().ok_or(AppError::Internal)?);
+            match key.parse() {
+                Ok(id) => crate::shots::delete(&state, id).await?,
+                Err(_) => crate::shots::delete_local(&state, key).await?,
+            }
+            Ok(Value::Null)
+        }
         "installer" => {
             // `--recomp` seul force la recomp ; suivi d'un identifiant, il la choisit.
             let recomp = option(rest, "--recomp").filter(|v| !v.starts_with("--")).cloned();
@@ -589,7 +619,9 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
             let pid = rest.first().and_then(|a| a.parse().ok()).ok_or(AppError::Internal)?;
             let id = rom_id(rest.get(1))?;
             let started = rest.get(2).and_then(|a| a.parse().ok()).ok_or(AppError::Internal)?;
-            after_game(&open_state(), pid, id, started).await
+            // Absent si le jeu n'a pas été lancé par Steam.
+            let shortcut = rest.get(3).and_then(|a| a.parse().ok());
+            after_game(&open_state(), pid, id, started, shortcut).await
         }
         "synchroniser" => sync(&open_state(), rest.first().and_then(|a| a.parse().ok()), false).await,
         "veille" => suspend(&open_state(), rest.first().and_then(|a| a.parse().ok()).unwrap_or(8)).await,
@@ -628,7 +660,10 @@ async fn info(state: &AppState) -> AppResult<Value> {
     let settings = state.settings();
     let (connected, username) = match state.client() {
         Ok(client) => match crate::romm::auth::me(&client).await {
-            Ok(me) => (json!(true), Some(me.username)),
+            Ok(me) => {
+                crate::shots::set_owner(&state.config_dir, client.base(), me.id);
+                (json!(true), Some(me.username))
+            }
             Err(AppError::ServerUnreachable | AppError::Server) => (json!("offline"), None),
             Err(_) => (json!(false), None),
         },
@@ -682,6 +717,7 @@ async fn config(state: &AppState, args: &[String]) -> AppResult<Value> {
             return Err(AppError::TokenTooPowerful);
         }
         store_token(&state.config_dir, token)?;
+        crate::shots::set_owner(&state.config_dir, &url, me.id);
         state.set_client(Some(client));
     } else if let (Some(url), Some(token)) = (server, load_token(&state.config_dir)) {
         // Serveur changé avec un jeton déjà connu (fichier ou FARFALAUNCHERDECK_JETON) : connecté tout de suite.
@@ -861,6 +897,10 @@ async fn images(state: &AppState, urls: &[String]) -> AppResult<Value> {
     let prefix = format!("{}/assets/", client.base());
     let mut out = serde_json::Map::new();
     for url in urls {
+        if let Some(path) = crate::pictures::cached(state, url).await {
+            out.insert(url.clone(), json!(path.ok()));
+            continue;
+        }
         // N'accepte que des ressources statiques du serveur configuré.
         let Some(rest) = url.strip_prefix(&prefix) else {
             out.insert(url.clone(), Value::Null);
@@ -870,6 +910,34 @@ async fn images(state: &AppState, urls: &[String]) -> AppResult<Value> {
         out.insert(url.clone(), json!(path));
     }
     Ok(Value::Object(out))
+}
+
+/// Numéro du raccourci Steam qui a lancé ce programme : Steam le donne dans la moitié haute de
+/// `SteamGameId`.
+fn steam_shortcut() -> Option<u32> {
+    let id = std::env::var("SteamGameId").ok()?.parse::<u64>().ok()?;
+    u32::try_from(id >> 32).ok().filter(|n| *n != 0)
+}
+
+/// Range sur le jeu les captures prises avec STEAM + R1 pendant la partie (envoyées par `sync`).
+fn take_shots(state: &AppState, shortcut: Option<u32>, id: i64, started: time::OffsetDateTime) {
+    let (Some(steam), Some(shortcut)) = (crate::steam::steam_root(), shortcut) else {
+        tracing::info!("captures Steam non reprises : raccourci du jeu inconnu");
+        return;
+    };
+    let taken = crate::shots::take_from_steam(&state.config_dir, &steam, shortcut, id, started.into());
+    if taken > 0 {
+        tracing::info!("{taken} capture(s) Steam rangée(s) (jeu {id})");
+    }
+}
+
+/// Envoie les captures en attente ; après 25 s, le reste attend la fois suivante (NieRDeck
+/// n'attend pas sans fin). Un seul programme à la fois (verrou d'un jeu qui n'existe pas).
+async fn send_shots(state: &AppState) {
+    let Ok(_lock) = lock(state, 0) else { return };
+    if let Err(e) = crate::shots::send_pending(state, std::time::Duration::from_secs(25)).await {
+        tracing::info!("captures gardées ici ({})", e.code());
+    }
 }
 
 /// Verrou d'un jeu entre les programmes lancés en même temps (installation et partie).
@@ -1451,6 +1519,8 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
         wait_for_server(state, 3).await;
     }
     let finished = crate::play::finish(state, id, started, learned, shader_job).await;
+    // Avant l'annonce de la fin : NieRDeck relit alors les captures.
+    take_shots(state, steam_shortcut(), id, started);
     write_end_result(state, id, "fin", &finished.save, finished.save_error.as_ref(), crash.as_ref());
     let _ = std::fs::remove_file(&running_marker);
     // Statistiques entre amis : la session part aussi au gestionnaire (sans retenir plus de 10 s).
@@ -1550,6 +1620,7 @@ fn spawn_watcher(id: i64, started: i64) {
             cmd.arg(format!("--setenv=FARFALAUNCHERDECK_CONFIG={}", dir.to_string_lossy()));
         }
         cmd.arg("--").arg(exe).args(["apres", &std::process::id().to_string(), &id.to_string(), &started.to_string()]);
+        cmd.args(steam_shortcut().map(|n| n.to_string()));
         cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
         match cmd.status() {
             Ok(s) if s.success() => tracing::info!("veilleur de fin de partie lancé"),
@@ -1562,7 +1633,7 @@ fn spawn_watcher(id: i64, started: i64) {
 
 /// Veilleur : attend la fin du programme `pid` (la partie), puis enregistre le
 /// temps de jeu s'il ne l'a pas fait et envoie la sauvegarde.
-async fn after_game(state: &AppState, pid: u32, id: i64, started: i64) -> AppResult<Value> {
+async fn after_game(state: &AppState, pid: u32, id: i64, started: i64, shortcut: Option<u32>) -> AppResult<Value> {
     let proc_dir = PathBuf::from(format!("/proc/{pid}"));
     let limit = std::time::Instant::now() + std::time::Duration::from_secs(24 * 3600);
     while proc_dir.exists() && std::time::Instant::now() < limit {
@@ -1578,6 +1649,7 @@ async fn after_game(state: &AppState, pid: u32, id: i64, started: i64) -> AppRes
         let _ = std::fs::remove_file(&marker);
     } else if let Ok(start) = time::OffsetDateTime::from_unix_timestamp(started) {
         let end = time::OffsetDateTime::now_utc();
+        take_shots(state, shortcut, id, start);
         tracing::info!("partie arrêtée avant sa fin normale : temps de jeu et sauvegarde repris par le veilleur");
         if (end - start).whole_seconds() >= crate::play::MIN_SESSION_SECS {
             if let Err(e) = crate::romm::playtime::enqueue(&state.config_dir, crate::romm::playtime::PendingSession::new(id, start, end)) {
@@ -1610,6 +1682,8 @@ async fn sync(state: &AppState, only: Option<i64>, report: bool) -> AppResult<Va
         out.push(json!({ "romId": st.rom_id, "save": save, "error": error }));
     }
     let pending = crate::romm::playtime::flush(&client, &state.config_dir).await.unwrap_or_else(|_| crate::romm::playtime::pending_count(&state.config_dir));
+    // En dernier : les images sont plus longues à envoyer que le reste.
+    send_shots(state).await;
     Ok(json!({ "games": out, "pendingSessions": pending }))
 }
 
