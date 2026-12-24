@@ -42,7 +42,9 @@ export function PadCursor() {
         return;
       }
       // Couleur lue sur l'élément : la visionneuse et la notice gardent celles du mode clair, et le thème peut changer.
-      cursor.style.setProperty("--cursor-ink", getComputedStyle(el).getPropertyValue("--nier-low"));
+      const colors = getComputedStyle(el);
+      cursor.style.setProperty("--cursor-ink", colors.getPropertyValue("--nier-low"));
+      cursor.style.setProperty("--arrow-ink", colors.getPropertyValue("--nier-ink"));
       const goal = [r.left, r.top, r.width, r.height];
       const pull = now - since > GLIDE_MS ? 1 : 1 - Math.exp(-(now - prev) / GLIDE_TAU);
       prev = now;

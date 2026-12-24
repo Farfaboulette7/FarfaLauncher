@@ -1,6 +1,8 @@
 /* Au-dessus des fenêtres (150) et des vues en plein écran (200), sous l'écran de lancement (300). */
 .pad-cursor {
   --arrow: clamp(16px, 1.25vw, 24px);
+  /* Le même dessin que sur le Steam Deck (SELECTOR, layoutStyles.ts de NieRDeck). */
+  --arrow-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 367.705 234.894'%3E%3Cpath d='m0 117.447 90.7 90.7 272.151-90.7L90.7 26.747Zm105.983 0a17.3 17.3 0 1 1-17.3-17.3 17.3 17.3 0 0 1 17.3 17.3m234.676 117.448v-27.046h27.046v27.046zm0-207.848V.001h27.046v27.046z'/%3E%3C/svg%3E");
   position: fixed;
   left: 0;
   top: 0;
@@ -27,10 +29,10 @@
   left: calc(-5px - var(--arrow));
   top: 50%;
   width: var(--arrow);
-  height: 17px;
-  background-color: var(--cursor-ink);
-  -webkit-mask: var(--pict-cursor) no-repeat center / contain;
-  mask: var(--pict-cursor) no-repeat center / contain;
+  height: 22px;
+  background-color: var(--arrow-ink);
+  -webkit-mask: var(--arrow-mask) no-repeat center / contain;
+  mask: var(--arrow-mask) no-repeat center / contain;
   animation: n-cursor 1.4s ease-in-out infinite;
 }
 .pad-cursor[data-arrow="false"] .pad-cursor-arrow { display: none; }
