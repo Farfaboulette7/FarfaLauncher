@@ -51,6 +51,7 @@ export function Versions({ before, after, labels }: { before: TrophyText; after:
       <div className="trophy-version">
         <span className="n-label">{labels[side]}</span>
         <strong>{pair(mine.title, other.title)}</strong>
+        {mine.rom !== other.rom && <span>Jeu : {pair(mine.game, other.game)}</span>}
         {mine.description && <p className="trophy-full">{pair(mine.description, other.description)}</p>}
         {mine.steps.some((s) => s.text) && (
           <ol>

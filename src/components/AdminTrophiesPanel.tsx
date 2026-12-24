@@ -101,16 +101,16 @@ function Requests({ data, requests, proposals, server, locked, run }: { data: Tr
 /** Trophée proposé, ou modification demandée par l'auteur : publier, corriger puis publier, refuser. */
 function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; proposal: TrophyProposal; locked: boolean; run: Run }) {
   const [message, setMessage] = useState("");
-  /** Formulaire ouvert, avec l'empreinte du trophée comparé à ce moment. */
-  const [editing, setEditing] = useState<{ seen?: string } | null>(null);
+  /** Formulaire ouvert, avec le trophée comparé à ce moment (aucun : nouveau trophée). */
+  const [editing, setEditing] = useState<{ trophy?: Trophy } | null>(null);
   const trophy = proposal.edit ? data.trophies.find((t) => t.id === proposal.trophy) : undefined;
   const author = data.players.find((p) => p.id === proposal.author);
   const lost = losses(data, trophy, proposal.steps);
   const decide = (accept: boolean) => void run(() => backend.trophyProposalDecide(proposal.id, { accept, version: proposal.print, seen: trophy?.print, message }));
+  // Le jeu a pu être corrigé depuis par un administrateur : celui du trophée, pas celui de la proposition.
+  const text = { ...proposal, ...(trophy && { rom: trophy.rom, game: trophy.game }) };
   if (editing) {
-    // Le jeu a pu être corrigé depuis par un administrateur : celui du trophée, pas celui de la proposition.
-    const text = { ...proposal, ...(trophy && { rom: trophy.rom, game: trophy.game }) };
-    const moved = !!trophy && trophy.print !== editing.seen;
+    const moved = trophy?.print !== editing.trophy?.print;
     return (
       <li className="inbox-item">
         <TrophyForm
@@ -121,15 +121,15 @@ function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; pr
           latest={text}
           known={data.trophies}
           warn={(steps) => losses(data, trophy, steps)}
-          onSave={(edit, version) => run(() => backend.trophyProposalDecide(proposal.id, { accept: true, version: version ?? "", seen: editing.seen, message, edit }))}
+          onSave={(edit, version) => run(() => backend.trophyProposalDecide(proposal.id, { accept: true, version: version ?? "", seen: editing.trophy?.print, message, edit }))}
           onClose={() => setEditing(null)}
         />
-        {moved && (
+        {moved && trophy && editing.trophy && (
           <div className="n-notice trophy-moved" role="alert">
-            <p>Le trophée a changé entre-temps. Voici sa version actuelle.</p>
-            <Versions before={trophy} after={proposal} labels={["Version actuelle", "Version demandée"]} />
+            <p>Le trophée a changé entre-temps. Voici ce qui a changé.</p>
+            <Versions before={editing.trophy} after={trophy} labels={["À l'ouverture", "Version actuelle"]} />
             <div className="fiches-toolbar">
-              <button className="n-btn n-btn--sm" onClick={() => setEditing({ seen: trophy.print })}>
+              <button className="n-btn n-btn--sm" onClick={() => setEditing({ trophy })}>
                 Garder mon texte
               </button>
             </div>
@@ -148,7 +148,7 @@ function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; pr
       </div>
       <p className="n-hint">{trophy?.game ?? proposal.game}</p>
       {trophy ? (
-        <Versions before={trophy} after={proposal} labels={["Version actuelle", "Version demandée"]} />
+        <Versions before={trophy} after={text} labels={["Version actuelle", "Version demandée"]} />
       ) : (
         <>
           <strong>{proposal.title}</strong>
@@ -171,7 +171,7 @@ function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; pr
         <button className="n-btn n-btn--sm" disabled={locked} onClick={() => decide(true)}>
           {proposal.edit ? "Accepter" : "Publier"}
         </button>
-        <button className="n-btn n-btn--sm" disabled={locked} onClick={() => setEditing({ seen: trophy?.print })}>
+        <button className="n-btn n-btn--sm" disabled={locked} onClick={() => setEditing({ trophy })}>
           {proposal.edit ? "Modifier puis accepter" : "Modifier puis publier"}
         </button>
         <button className="n-btn n-btn--sm" disabled={locked} onClick={() => decide(false)}>
