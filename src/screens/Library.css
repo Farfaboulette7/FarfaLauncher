@@ -50,6 +50,7 @@
 }
 .lib-tab[aria-selected="true"]::after,
 .lib-tab:focus-visible::after { transform: scaleX(1); }
+.lib-tab-new { margin-left: 8px; vertical-align: middle; }
 .lib-view-title { margin: 0; }
 .lib-msg--row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 

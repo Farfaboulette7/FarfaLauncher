@@ -195,7 +195,7 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
             {tab === "controles" && <ControlsTab game={game} installs={installs} onError={onError} />}
             {tab === "succes" && achievements && <AchievementsTab data={achievements} onLink={onLinkRetroAchievements} />}
             {tab === "screenshots" && <ScreenshotsTab key={game.id} romId={game.id} />}
-            {tab === "communautaire" && <CommunityTab romId={game.id} refreshKey={installs.lastSession.get(game.id)} />}
+            {tab === "communautaire" && <CommunityTab romId={game.id} name={game.name} refreshKey={installs.lastSession.get(game.id)} />}
           </div>
         </section>
       </div>

@@ -22,7 +22,7 @@ import {
   Target,
 } from "../api/backend";
 import { useCachedImage, useFirstImage } from "../hooks/useCachedImage";
-import { useTrophies } from "../hooks/useTrophies";
+import { myReviews, useTrophies } from "../hooks/useTrophies";
 import { BoxArt, InkImage } from "../components/BoxArt";
 import { Marquee } from "../components/Marquee";
 import { loadSounds, play as playSound } from "../sounds";
@@ -46,8 +46,8 @@ import { MusicMenu } from "../components/MusicMenu";
 import { FriendsMenu } from "../components/FriendsMenu";
 import { StatsDialog } from "../components/StatsDialog";
 import { UnsortedShots } from "../components/UnsortedShots";
-import { ActivitySection } from "../components/Activity";
-import { TrophiesTab, TrophyNews } from "../components/Trophies";
+import { TrophyNews } from "../components/Trophies";
+import { TrophiesTab, TrophySub } from "../components/TrophiesTab";
 import { hotkeyNotice, useHotkeys } from "../components/HotkeySetting";
 import { announceRefresh } from "../refresh";
 
@@ -624,8 +624,14 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   const shownGames = useMemo(() => (letter ? games.filter((g) => letterOf(g.name) === letter) : games), [games, letter]);
   const page = consoleKey ? consolePages.get(consoleKey) : undefined;
 
-  function openTab(t: Tab) {
+  const [trophySub, setTrophySub] = useState<TrophySub>("tous");
+  function openTrophies(sub: TrophySub) {
     listScroll.current = 0;
+    if (grid.current) grid.current.scrollTop = 0;
+    setTrophySub(sub);
+  }
+  function openTab(t: Tab) {
+    openTrophies("tous");
     setTab(t);
     setConsoleKey(null);
     setQuery("");
@@ -656,7 +662,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   /** Ouvre la fiche d'un jeu en zoomant vers sa jaquette. */
   const listScroll = useRef(0);
   // Gardés en mémoire pendant qu'une fiche est ouverte : au retour, l'onglet Trophées reprend sa place.
-  useTrophies();
+  const toReview = myReviews(useTrophies().view).length;
   useLayoutEffect(() => {
     if (tab === "trophies" && selectedId === null && grid.current) grid.current.scrollTop = listScroll.current;
   }, [tab, selectedId]);
@@ -853,6 +859,11 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
                 onClick={() => openTab(t.id)}
               >
                 {t.label}
+                {t.id === "trophies" && toReview > 0 && (
+                  <span className="n-new lib-tab-new" title="Demandes à valider">
+                    {toReview}
+                  </span>
+                )}
               </button>
             ))}
           </nav>
@@ -932,7 +943,12 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
         </p>
       ))}
       <UnsortedShots />
-      <TrophyNews />
+      <TrophyNews
+        onCreations={() => {
+          openTab("trophies");
+          setTrophySub("creations");
+        }}
+      />
       {tab === "favorites" && favorites.error && (
         <div className="n-notice lib-msg lib-msg--row">
           <span>{favorites.error}</span>
@@ -953,8 +969,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
       <div className="lib-body">
       {tab === "trophies" ? (
       <main className="lib-grid-wrap n-appear" ref={grid}>
-        <TrophiesTab query={q} />
-        {!q && <ActivitySection known={known} addGames={addExtra} onOpenGame={openGame} />}
+        <TrophiesTab query={q} sub={trophySub} onSub={openTrophies} />
       </main>
       ) : (
       <main className="lib-grid-wrap n-appear" key={`${tab}:${consoleKey}:${letter ?? ""}`} ref={grid}>

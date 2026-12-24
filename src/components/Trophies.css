@@ -1,4 +1,4 @@
-/* Trophées (Trophies.tsx, TrophyRequest.tsx, AdminTrophiesPanel.tsx). Le cadre est la seule pièce
+/* Trophées (Trophies.tsx, TrophiesTab.tsx, Trophy*.tsx, AdminTrophiesPanel.tsx). Le cadre est la seule pièce
    décorée : quatre équerres autour de la photo, comme les coins d'un album. */
 .trophies { display: flex; flex-direction: column; gap: 28px; padding-bottom: 24px; }
 .trophies p { margin: 0; }
@@ -90,3 +90,16 @@
 .trophy-stage { width: min(440px, 100%); align-self: center; cursor: grab; touch-action: none; }
 .trophy-stage:active { cursor: grabbing; }
 .trophy-moves { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+
+/* ---------- Formulaire et versions côte à côte ---------- */
+.trophies > .gd-subtabs { margin-bottom: 0; }
+.trophy-empty { justify-content: center; }
+.trophy-known { display: flex; flex-direction: column; gap: 4px; margin: 0; padding-left: 1.2em; font-size: var(--fs-sm); max-height: 9.5em; overflow-y: auto; }
+.trophy-versions { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px 24px; }
+.trophy-version { display: flex; flex-direction: column; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.trophy-version ol, .trophy-plain-steps { margin: 0; padding-left: 1.6em; }
+.trophy-version mark { color: var(--nier-high); background: var(--nier-low); padding: 0 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.trophies .trophy-decide-fields { max-width: 640px; }
+.trophy-moved { display: flex; flex-direction: column; gap: 10px; }
+.trophy-proposal { gap: 8px; }
+.trophy-proposal .friend-avatar { width: 30px; height: 30px; flex: none; }

@@ -93,12 +93,13 @@ function PickThumb({ shot, chosen, onClick }: { shot: GameShot; chosen: boolean;
   );
 }
 
-function Comment({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+/** `trophy` : dit qui lira le commentaire. */
+function Comment({ trophy, value, onChange }: { trophy?: Trophy; value: string; onChange: (v: string) => void }) {
   return (
     <label className="n-field">
       <span className="n-label">Commentaire (facultatif)</span>
       <textarea className="n-input" rows={2} maxLength={COMMENT_MAX} value={value} onChange={(e) => onChange(e.target.value)} />
-      <span className="n-hint">Lu seulement par vous et l'administrateur.</span>
+      <span className="n-hint">{trophy?.origin === "player" ? "Lu seulement par vous, l'auteur du trophée et les administrateurs." : "Lu seulement par vous et les administrateurs."}</span>
     </label>
   );
 }
@@ -165,7 +166,7 @@ export function RequestDialog({ view, trophy, onClose }: { view: TrophiesView; t
                 <>
                   {myStep(view, trophy, s.id).pending && <p className="n-notice">Une demande attend déjà : celle-ci la remplacera.</p>}
                   <ShotPicker romId={trophy.rom} mine value={shots[s.id]?.url ?? null} onChange={(shot) => setShots((all) => ({ ...all, [s.id]: shot }))} />
-                  <Comment value={comments[s.id] ?? ""} onChange={(v) => setComments({ ...comments, [s.id]: v })} />
+                  <Comment trophy={trophy} value={comments[s.id] ?? ""} onChange={(v) => setComments({ ...comments, [s.id]: v })} />
                 </>
               )}
             </li>
@@ -215,7 +216,7 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
           </button>
         }
       >
-        <p>Vous la retrouverez dans l'onglet Trophées, avec la réponse de l'administrateur.</p>
+        <p>Vous la retrouverez dans l'onglet Trophées, partie « Mes trophées », avec la réponse.</p>
       </Dialog>
     );
   }
@@ -265,7 +266,7 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
         </fieldset>
       )}
       {waiting && <p className="n-notice">Une demande attend déjà : cette photo remplacera l'autre.</p>}
-      <Comment value={comment} onChange={setComment} />
+      <Comment trophy={trophy} value={comment} onChange={setComment} />
       {error && <p className="n-alert">{error}</p>}
     </Dialog>
   );

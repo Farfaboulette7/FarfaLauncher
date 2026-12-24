@@ -50,16 +50,51 @@ export interface GameShot {
   date: string;
 }
 
-/** Trophée : défi créé par l'administrateur (src-tauri/src/trophies.rs). Dates en secondes. */
-export interface Trophy {
-  id: string;
+/** Texte d'un trophée : ce qu'on écrit dans le formulaire. Étape sans `id` : nouvelle. */
+export interface TrophyText {
   rom: number;
   game: string;
   title: string;
   description: string;
   /** Une seule étape : ni liste à cocher, ni choix d'étape. */
+  steps: { id?: string; text: string }[];
+}
+
+/** Trophée : défi d'un administrateur ou d'un joueur (src-tauri/src/trophies.rs). Dates en secondes.
+ *  Les champs facultatifs manquent aux trophées d'avant la 1.5.2. */
+export interface Trophy extends TrophyText {
+  id: string;
   steps: { id: string; text: string }[];
   archived: boolean;
+  /** Empreinte du texte, renvoyée à l'enregistrement : changé entre-temps, le serveur refuse. */
+  print?: string;
+  author?: number | null;
+  /** `player` : proposé par un joueur, « Proposé par » s'affiche. */
+  origin?: "admin" | "player";
+  archivedBy?: "admin" | "author";
+  updatedAt?: number;
+}
+
+/** Trophée proposé, ou modification d'un trophée (`trophy`, `edit`), vu par son auteur et les administrateurs. */
+export interface TrophyProposal extends TrophyText {
+  id: string;
+  author: number;
+  trophy: string | null;
+  edit: boolean;
+  status: "pending" | "refused" | "published";
+  sentAt: number;
+  print: string;
+  message?: string;
+  by?: number;
+  decidedAt?: number;
+}
+
+/** Demande d'un joueur à valider. `at` : date de l'étape déjà validée (nouvelle photo). */
+export interface TrophyReview extends TrophyAsked {
+  trophy: string;
+  account: number;
+  step: string;
+  at: number | null;
 }
 
 export interface TrophyValid {
@@ -68,6 +103,7 @@ export interface TrophyValid {
   comment: string;
   decidedAt: number;
   message?: string;
+  by?: number;
 }
 
 export interface TrophyAsked {
@@ -78,6 +114,8 @@ export interface TrophyAsked {
   sentAt: number;
   decidedAt?: number;
   message?: string;
+  /** Compte qui a refusé. */
+  by?: number;
 }
 
 export interface TrophyStepState {
@@ -125,12 +163,6 @@ export interface TrophyRequestStep {
   comment: string;
 }
 
-/** Bas de l'onglet Trophées : derniers avis (notes RomM) et derniers jeux de chaque joueur. */
-export interface Activity {
-  reviews: { key: number; romId: number; id: number; username: string; avatar: boolean; title: string; at: string; tags: string[]; content: string }[];
-  players: { id: number; username: string; avatar: boolean; games: StatsGame[] }[];
-}
-
 export interface TrophiesView {
   data: {
     me: number;
@@ -140,22 +172,36 @@ export interface TrophiesView {
     players: TrophyPlayer[];
     /** Administrateur : étapes à valider. */
     pending?: number;
-    /** Absent : gestionnaire d'avant l'activité. */
-    activity?: Activity;
+    /** Administrateur : trophées proposés et modifications à décider. */
+    pendingProposals?: number;
+    admin: boolean;
+    /** Trophées de « Mes créations ». */
+    created: string[];
+    /** Demandes sur ces trophées (sur tous, pour un administrateur). */
+    toReview: TrophyReview[];
+    /** Dernières réponses données sur ces trophées, par ce compte ou un autre. */
+    reviewed: { at: number; by: number; account: number; trophy: string; step: string; action: string; message: string }[];
+    /** Étapes demandées ou validées, disparues avec une modification du défi. */
+    lost: { at: number; trophy: string; title: string; step: string }[];
+    /** Absent : gestionnaire d'avant les propositions, ou fichier abîmé. */
+    proposals?: TrophyProposal[];
   } | null;
   offline: boolean;
   /** Demandes pas encore reçues par le serveur ; `error` : refusée, elle ne repartira pas. */
   waiting: { key: string; trophy: string; steps: TrophyRequestStep[]; error: string | null }[];
+  /** Propositions pas encore reçues par le serveur. */
+  waitingProposals: (TrophyText & { id: string; trophy: string | null; error: string | null })[];
   server: string;
 }
 
-/** Gestion des trophées (administrateur). `modification` : faux hors de la maison. */
+/** Gestion des trophées (administrateur). */
 export interface TrophiesAdmin {
-  modification: boolean;
-  adresse: string;
+  /** Absent : ancien gestionnaire. */
+  proposals?: TrophyProposal[];
   trophies: Trophy[];
   players: (TrophyPlayer & { progress: Record<string, TrophyProgress> })[];
-  history: { at: number; account: number; trophy: string; step: string; action: string; message: string }[];
+  /** `by` : qui a décidé ; `title` : trophée proposé (décision sur une proposition). */
+  history: { at: number; by?: number; account: number; trophy: string; step: string; action: string; message: string; title?: string }[];
 }
 
 /** Image préparée pour l'import. */
@@ -973,9 +1019,6 @@ export interface FicheInfo {
 }
 
 export interface FichesList {
-  /** L'adresse vue par le gestionnaire permet d'écrire (maison seulement). */
-  modification: boolean;
-  adresse: string;
   fiches: FicheInfo[];
 }
 
@@ -1102,9 +1145,6 @@ export interface AjoutsSuivi {
 }
 
 export interface AjoutsList extends AjoutsSuivi {
-  /** L'adresse vue par le gestionnaire permet de demander (maison seulement). */
-  modification: boolean;
-  adresse: string;
   /** `null` : le PC n'a pas encore publié la liste. */
   liste: DownloadStationList | null;
 }
@@ -1344,12 +1384,19 @@ export const backend = {
   trophyRequest: (trophy: string, steps: TrophyRequestStep[]) => invoke<void>("trophy_request", { request: { trophy, steps } }),
   trophyRequestForget: (key: string) => invoke<void>("trophy_request_forget", { key }),
   trophyDisplay: (id: string, body: TrophyDisplay) => invoke<void>("trophy_display", { id, body }),
+  /** Propose un trophée (ou, avec `trophy`, une modification) ; `id` vide : nouvelle proposition. */
+  trophyPropose: (proposal: TrophyText & { id: string; trophy: string | null; seen: string | null }) => invoke<void>("trophy_propose", { proposal }),
+  /** `sent` : le serveur l'a reçue, il faut la retirer là-bas aussi. */
+  trophyWithdraw: (id: string, sent: boolean) => invoke<void>("trophy_withdraw", { id, sent }),
+  /** `version` : `print` de la proposition lue ; `seen` : celui du trophée comparé ; `edit` : texte corrigé. */
+  trophyProposalDecide: (id: string, body: { accept: boolean; version: string; seen?: string; message: string; edit?: TrophyText }) => invoke<void>("trophy_proposal_decide", { id, body }),
   trophiesAdmin: () => invoke<TrophiesAdmin>("trophies_admin"),
   trophiesOrder: (ids: string[]) => invoke<void>("trophies_order", { ids }),
   /** `id` null : nouveau trophée. Une étape sans `id` est nouvelle. */
-  trophySave: (id: string | null, body: { rom: number; game: string; title: string; description: string; steps: { id?: string; text: string }[] }) => invoke<void>("trophy_save", { id, body }),
-  trophyArchive: (id: string, archived: boolean) => invoke<void>("trophy_archive", { id, archived }),
-  trophyDecide: (id: string, body: { account: number; step: string; key: string; shot: number | null; accept: boolean; message: string; date: number }) => invoke<void>("trophy_decide", { id, body }),
+  trophySave: (id: string | null, body: TrophyText & { seen?: string }) => invoke<void>("trophy_save", { id, body }),
+  /** `admin` : par la route de l'administrateur, sinon par celle de l'auteur. */
+  trophyArchive: (id: string, archived: boolean, admin: boolean) => invoke<void>("trophy_archive", { id, archived, admin }),
+  trophyDecide: (id: string, body: { account: number; step: string; key: string; shot: number | null; accept: boolean; message: string; date: number }, admin: boolean) => invoke<void>("trophy_decide", { id, body, admin }),
   trophyGrant: (id: string, body: { accounts: number[]; step: string; shot: number | null; date: number }) => invoke<void>("trophy_grant", { id, body }),
   trophyCancel: (id: string, account: number, step: string) => invoke<void>("trophy_cancel", { id, account, step }),
   /** Envoie les captures gardées hors ligne. */

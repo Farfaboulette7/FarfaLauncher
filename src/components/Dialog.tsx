@@ -4,7 +4,8 @@ import "./Dialog.css";
 interface Props {
   title: string;
   children: ReactNode;
-  actions: ReactNode;
+  /** Absent : les boutons sont dans le contenu (formulaire). */
+  actions?: ReactNode;
   onClose?: () => void;
   /** Classe en plus sur la fenêtre (taille propre à une fenêtre). */
   className?: string;
@@ -54,7 +55,7 @@ export function Dialog({ title, children, actions, onClose, className }: Props) 
       <div ref={box} className={`dialog n-panel n-appear${className ? ` ${className}` : ""}`}>
         <div className="n-panel-header">{title}</div>
         <div className="n-panel-body dialog-body">{children}</div>
-        <div className="dialog-actions">{actions}</div>
+        {actions && <div className="dialog-actions">{actions}</div>}
       </div>
     </div>
   );

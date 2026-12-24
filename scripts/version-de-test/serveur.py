@@ -3,8 +3,9 @@
 
 RomM : il tient les captures d'écran (images et propriétaires) dans son dossier de données, et
 propose les jeux donnés dans `jeux.json` (écrit par lancer.py).
-FarfaRomManager : les trophées, l'activité et le masquage des statistiques. C'est le vrai code du
-gestionnaire (`trophees.py`, `activite.py`, `stats.py`, dépôt voisin), sur des données à part ; absent, l'onglet Trophées dit seulement qu'il est indisponible.
+FarfaRomManager : les trophées et le masquage des statistiques. C'est le vrai code du gestionnaire
+(`trophees.py`, `stats.py`, dépôt voisin), sur des données à part ; absent, l'onglet Trophées dit
+seulement qu'il est indisponible. Rien ne part jamais sur Discord : ce code-là n'est pas repris.
 Bibliothèque standard de Python seulement.
 
     python3 serveur.py <dossier de données> <port>
@@ -17,6 +18,7 @@ import sys
 import shutil
 import threading
 import time
+import uuid
 import zlib
 from datetime import datetime, timedelta, timezone
 from email.parser import BytesParser
@@ -31,13 +33,12 @@ ETAT = DONNEES / "etat.json"
 VERROU = threading.RLock()
 # Dépôt voisin, ou copie dans le dossier de la version de test (autre PC).
 for dossier in (Path(__file__).resolve().parents[3], Path(__file__).resolve().parents[2]):
-    if (dossier / "FarfaRomManager" / "app" / "farfa_manager" / "activite.py").exists():
+    if (dossier / "FarfaRomManager" / "app" / "farfa_manager" / "trophees.py").exists():
         sys.path.insert(0, str(dossier / "FarfaRomManager" / "app"))
         break
 try:
-    from farfa_manager.activite import AVIS, derniers_avis, derniers_jeux
     from farfa_manager.stats import Stats
-    from farfa_manager.trophees import ErreurTrophee, Trophees
+    from farfa_manager.trophees import ErreurTrophee, Trophees, empreinte
     TROPHEES = Trophees(DONNEES / "trophees")
 except ImportError:
     TROPHEES = None
@@ -79,7 +80,7 @@ def etat_neuf():
             date = datetime(2026, 11, 30, 20, tzinfo=timezone.utc) - timedelta(days=i, hours=rang)
             captures.append({"id": numero, "rom_id": jeu["id"], "user_id": 2 + i % 5, "file_name": f"factice-{numero}.png",
                              "is_public": True, "created_at": date.isoformat()})
-    etat = {"joueur": 2, "coupe": False, "maison": True, "trophees": "tous", "suivant": numero + 1, "captures": captures}
+    etat = {"joueur": 2, "coupe": False, "trophees": "tous", "suivant": numero + 1, "captures": captures}
     if TROPHEES:
         trophees_neufs(etat)
         activite_neuve(etat)
@@ -92,7 +93,7 @@ def activite_neuve(etat):
     textes = [(2, "Le meilleur mode zombies, surtout à quatre.", ["note:9", "difficulte:7", "completion:50"]), (4, "", ["note:6"]),
               (5, "<b>Texte</b> avec des <balises> & des signes. " + "Une longue phrase pour voir où l'avis est coupé. " * 9, []),
               (6, "Fini en une soirée.", ["completion:100"]), (3, "Un avis reste visible même quand les statistiques sont masquées.", ["note:8"]),
-              (2, "Sixième avis : trop ancien, invisible.", [])]
+              (2, "Un sixième avis.", [])]
     etat["avis"] = [{"id": i + 1, "rom_id": tous[i % len(tous)]["id"], "user_id": qui, "title": "Avis", "content": texte, "tags": notes,
                      "is_public": True, "updated_at": datetime.fromtimestamp(maintenant - i * jour, timezone.utc).isoformat()} for i, (qui, texte, notes) in enumerate(textes)]
     etat["avis"].append({**etat["avis"][0], "id": 99, "user_id": 6, "content": "Avis privé : personne d'autre ne doit le voir.", "is_public": False})
@@ -122,8 +123,19 @@ def trophees_neufs(etat):
                                  "is_public": True, "created_at": date.isoformat()})
         return numero
 
-    def creer(jeu, titre, description, etapes=("",)):
-        return TROPHEES.creer({"rom": jeu["id"], "game": jeu["name"], "title": titre, "description": description, "steps": [{"text": e} for e in etapes]})
+    def texte(jeu, titre, description, etapes=("",)):
+        return {"rom": jeu["id"], "game": jeu["name"], "title": titre, "description": description, "steps": [{"text": e} for e in etapes]}
+
+    def creer(*quoi):
+        return TROPHEES.creer(texte(*quoi))
+
+    def proposer(compte, contenu, trophee=None, accepte=None, message=""):
+        """Un trophée proposé, ou la modification d'un des siens ; publié ou refusé si `accepte` est donné."""
+        ident = uuid.uuid4().hex
+        seen = empreinte(trophee) if trophee else None
+        p = TROPHEES.proposer(compte, ident, {**contenu, "key": ident, "trophy": trophee and trophee["id"], "seen": seen})
+        if accepte is not None:
+            return TROPHEES.trancher(1, ident, {"accept": accepte, "version": p["print"], "seen": seen, "message": message})[0]
 
     def demander(compte, jeu, trophee, i, etape=0, commentaire="", accepte=None, message=""):
         cle, ident = f"factice-{etat['suivant']:06}", trophee["steps"][etape]["id"]
@@ -149,6 +161,23 @@ def trophees_neufs(etat):
     for etape in range(3):
         demander(6, autres[0], grand, 4 + etape, etape=etape, commentaire="Commentaire privé d'Eglantine.", accepte=True)
     creer(autres[1], "Sans tomber une seule fois", "Traversez le premier niveau sans jamais tomber.")
+    # Trophées des joueurs : publiés (avec des demandes à valider), en attente, refusés, modifiés, archivés.
+    chute = proposer(2, texte(autres[1], "La grande chute", "Tombez du plus haut point de la carte et survivez."), accepte=True)
+    demander(3, autres[1], chute, 6, accepte=True)
+    demander(4, autres[1], chute, 12, commentaire="Il me restait un point de vie.")
+    demander(5, autres[1], chute, 13)
+    duo = proposer(2, texte(autres[0], "Le duo parfait", "À deux, sans perdre une seule vie.", ("Le premier monde", "Le dernier monde")), accepte=True)
+    demander(4, autres[0], duo, 14, etape=1)
+    proposer(2, {**duo, "description": "À deux, sans perdre une seule vie ni prendre de bonus.", "steps": [duo["steps"][0], {"text": "Le boss final"}]}, trophee=duo)
+    vite = proposer(3, texte(bo3, "Plus vite que la lumière", "Atteignez la manche 20 en moins de trente minutes."), accepte=True)
+    demander(2, bo3, vite, 15, commentaire="28 minutes et 12 secondes.")
+    demander(6, bo3, vite, 16, accepte=True)
+    vieux = proposer(2, texte(autres[2], "Un défi oublié", "Personne ne l'a jamais réussi."), accepte=True)
+    TROPHEES.archiver(vieux["id"], True, auteur=2)
+    proposer(2, texte(autres[2], "Le tour du monde", "Visitez les douze villes en une seule partie."))
+    proposer(2, texte(bo3, "Être très fort", "Jouez vraiment bien."), accepte=False, message="Trop vague : comment le voir sur une photo ?")
+    proposer(4, texte(bo3, "Sans <b>recharger</b>", "Une manche complète sans recharger une seule arme. @everyone"))
+    proposer(5, texte(autres[0], "Collection complète", "Montrez l'écran des objets.", ("Les armes", "Les armures", "Les reliques")))
 
 
 def jeux():
@@ -161,9 +190,12 @@ def lire():
     etat = json.loads(ETAT.read_text(encoding="utf-8"))
     if "trophees" not in etat:
         # Données d'une version de test d'avant les trophées : ils s'ajoutent, les captures restent.
-        etat.update(maison=True, trophees="tous")
+        etat.update(trophees="tous")
         if TROPHEES:
             trophees_neufs(etat)
+        ecrire(etat)
+    if TROPHEES and not (TROPHEES.racine / "propositions.json").exists():  # données d'avant les propositions
+        trophees_neufs(etat)
         ecrire(etat)
     if TROPHEES and "avis" not in etat:  # données d'avant l'activité
         activite_neuve(etat)
@@ -225,9 +257,9 @@ class Serveur(BaseHTTPRequestHandler):
                 demande = json.loads(corps or b"{}")
                 if demande.get("raz"):
                     etat = etat_neuf()
-                etat.update({k: demande[k] for k in ("joueur", "coupe", "maison", "trophees") if k in demande})
+                etat.update({k: demande[k] for k in ("joueur", "coupe", "trophees") if k in demande})
                 ecrire(etat)
-                return self.rendre(200, {**{k: etat[k] for k in ("joueur", "coupe", "maison", "trophees")}, "joueurs": JOUEURS})
+                return self.rendre(200, {**{k: etat[k] for k in ("joueur", "coupe", "trophees")}, "joueurs": JOUEURS})
             if etat["coupe"]:
                 # Serveur éteint : la connexion se ferme sans réponse.
                 self.close_connection = True
@@ -236,14 +268,14 @@ class Serveur(BaseHTTPRequestHandler):
             if chemin == "/api/me":
                 return self.rendre(200, {"id": self.moi, "admin": self.moi == 1})
             if chemin == "/api/fiches" and self.moi == 1:
-                return self.rendre(200, {"modification": etat["maison"], "adresse": "192.0.2.1", "fiches": []})
+                return self.rendre(200, {"modification": True, "adresse": "192.0.2.1", "fiches": []})
             if TROPHEES and chemin == "/api/stats/prefs":
                 Stats(DONNEES / "stats").masquer(self.moi, json.loads(corps)["hidden"])
                 return self.rendre(200, {"hidden": json.loads(corps)["hidden"]})
             if TROPHEES and chemin == f"/api/stats/players/{self.moi}":
                 profil = Stats(DONNEES / "stats").profil(self.moi, self.moi, dates=True)
                 return self.rendre(200, {"id": self.moi, "username": JOUEURS[self.moi - 1], "avatar": False, **profil})
-            if TROPHEES and re.match(r"/api/(admin/)?trophies(/|$)", chemin):
+            if TROPHEES and re.match(r"/api/(admin/)?troph(ies|y-proposals)(/|$)", chemin):
                 try:
                     return self.rendre(200, self.trophees(etat, chemin, corps))
                 except ErreurTrophee as e:
@@ -259,33 +291,37 @@ class Serveur(BaseHTTPRequestHandler):
         route = [self.command, *chemin.removeprefix("/api/").split("/")]
         match route:
             case ["GET", "trophies"]:
-                vue = TROPHEES.vue(moi, comptes)
-                # Boutons de test : l'onglet avec un seul trophée, ou aucun.
-                vue["trophies"] = vue["trophies"][:{"tous": None, "un": 1, "aucun": 0}[etat["trophees"]]]
-                def lire_romm(route, **params):
-                    """Ce que le gestionnaire lirait dans RomM (`activite.py`)."""
-                    if route == "/api/roms":
-                        return {"items": [{"id": i, "has_notes": True} for i in sorted({a["rom_id"] for a in etat["avis"]})]}
-                    return [a for a in etat["avis"] if a["rom_id"] == int(route.split("/")[3])]
-
-                nommer = lambda lignes: [{**l, "username": JOUEURS[l["id"] - 1], "avatar": False} for l in lignes]
-                vue["activity"] = {"reviews": nommer(derniers_avis(lire_romm))[:AVIS], "players": nommer(derniers_jeux(Stats(DONNEES / "stats"), lambda _: False))}
-                return {**vue, **({"pending": TROPHEES.en_attente()} if moi == 1 else {})}
+                vue = TROPHEES.vue(moi, comptes, moi == 1)
+                # Boutons de test : l'onglet avec un seul trophée, ou aucun (ni création, ni demande).
+                gardes = {"tous": None, "un": 1, "aucun": 0}[etat["trophees"]]
+                if gardes is not None:
+                    vue["trophies"] = vue["trophies"][:gardes]
+                    vues = {t["id"] for t in vue["trophies"]}
+                    vue.update(created=[i for i in vue["created"] if i in vues], toReview=[d for d in vue["toReview"] if d["trophy"] in vues], proposals=[], reviewed=[])
+                return {**vue, **({"pending": TROPHEES.en_attente(), "pendingProposals": TROPHEES.propositions_en_attente()} if moi == 1 else {})}
             case ["GET", "trophies", "shots", capture]:
                 return {"linked": TROPHEES.capture_liee(moi, int(capture))}
             case ["POST", "trophies", ident, "request"]:
                 return TROPHEES.demander(moi, ident, corps)
             case ["PUT", "trophies", ident, "display"]:
                 return TROPHEES.afficher(moi, ident, corps)
+            case ["PUT", "trophy-proposals", ident]:
+                return TROPHEES.proposer(moi, ident, corps)
+            case ["DELETE", "trophy-proposals", ident]:
+                return TROPHEES.retirer(moi, ident)
+            case ["POST", "trophies", ident, "archive"]:
+                return TROPHEES.archiver(ident, corps.get("archived"), auteur=moi)
+            case ["POST", "trophies", ident, "decision"]:
+                return {"obtained": TROPHEES.decider_en_auteur(moi, ident, corps)}
         if moi != 1:
             raise ErreurTrophee(403, "Réservé à l'administrateur.")
         if route == ["GET", "admin", "trophies"]:
-            return {"modification": etat["maison"], "adresse": "192.0.2.1", **TROPHEES.vue_admin(comptes)}
-        if not etat["maison"]:
-            raise ErreurTrophee(403, "Modification possible seulement depuis la maison")
+            return {"modification": True, "adresse": "192.0.2.1", **TROPHEES.vue_admin(comptes)}
         match route:
             case ["POST", "admin", "trophies"]:
-                return TROPHEES.creer(corps)
+                return TROPHEES.creer(corps, moi)
+            case ["POST", "admin", "trophy-proposals", ident, "decision"]:
+                return {"trophy": TROPHEES.trancher(moi, ident, corps)[0]}
             case ["PUT", "admin", "trophies", "order"]:
                 return TROPHEES.ordonner(corps.get("ids"))
             case ["PUT", "admin", "trophies", ident]:

@@ -3,7 +3,7 @@
 // chaque changement.
 import { useSyncExternalStore } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { backend, errorMessage, Trophy, TrophiesView, TrophyAsked, TrophyProgress, TrophyStepState, TrophyValid } from "../api/backend";
+import { backend, errorMessage, Trophy, TrophiesView, TrophyAsked, TrophyProposal, TrophyProgress, TrophyStepState, TrophyValid } from "../api/backend";
 import { REFRESH_EVENT } from "../refresh";
 
 const REFRESH_MS = 2 * 60 * 1000;
@@ -24,16 +24,19 @@ function publish(next: Store) {
   readers.forEach((r) => r());
 }
 
-function reload() {
+/** Champs absents d'un ancien gestionnaire, ou des dernières données gardées avant la 1.5.2. */
+const OLDER = { admin: false, created: [], toReview: [], reviewed: [], lost: [] };
+
+export function reloadTrophies() {
   // Une réponse plus ancienne arrivée en retard n'écrase pas la dernière.
   const mine = ++asked;
   backend
     .trophiesView()
     .then((view) => {
       if (mine !== asked) return;
-      publish({ view, error: null });
+      publish({ view: { ...view, data: view.data && { ...OLDER, ...view.data } }, error: null });
       // Le gestionnaire seul a été coupé : la demande gardée repart (sinon : au retour en ligne).
-      if (!view.offline && view.waiting.some((w) => !w.error)) backend.shotsSend().catch(() => undefined);
+      if (!view.offline && [...view.waiting, ...view.waitingProposals].some((w) => !w.error)) backend.shotsSend().catch(() => undefined);
     })
     .catch((e) => mine === asked && publish({ ...store, error: errorMessage(e) }));
 }
@@ -41,15 +44,15 @@ function reload() {
 function subscribe(reader: () => void) {
   readers.add(reader);
   if (!stop) {
-    const off = listen("trophies-changed", reload);
-    const timer = window.setInterval(reload, REFRESH_MS);
-    window.addEventListener(REFRESH_EVENT, reload);
+    const off = listen("trophies-changed", reloadTrophies);
+    const timer = window.setInterval(reloadTrophies, REFRESH_MS);
+    window.addEventListener(REFRESH_EVENT, reloadTrophies);
     stop = () => {
       void off.then((f) => f());
       window.clearInterval(timer);
-      window.removeEventListener(REFRESH_EVENT, reload);
+      window.removeEventListener(REFRESH_EVENT, reloadTrophies);
     };
-    reload();
+    reloadTrophies();
   }
   return () => {
     readers.delete(reader);
@@ -102,4 +105,22 @@ export function decidedAt(s: TrophyStepState): number {
 
 export function lastDecision(mine: Record<string, TrophyProgress>): number {
   return Math.max(0, ...Object.values(mine).flatMap((p) => Object.values(p.steps).map(decidedAt)));
+}
+
+/** Demandes qui attendent la réponse de ce compte sur ses créations : la pastille. */
+export function myReviews(view: TrophiesView | null) {
+  const data = view?.data;
+  return data ? data.toReview.filter((r) => data.created.includes(r.trophy)) : [];
+}
+
+/** Proposition du joueur en attente ou refusée. `local` : pas encore reçue par le serveur ; `sent` : une version y est déjà. */
+export type MyProposal = Pick<TrophyProposal, "id" | "trophy" | "rom" | "game" | "title" | "description" | "steps" | "status" | "message" | "by"> & {
+  sent: boolean;
+  local?: { error: string | null };
+};
+
+export function myProposals(view: TrophiesView): MyProposal[] {
+  const sent = (view.data?.proposals ?? []).filter((p) => p.status !== "published");
+  const local = view.waitingProposals.map((p) => ({ ...p, status: "pending" as const, sent: sent.some((s) => s.id === p.id), local: { error: p.error } }));
+  return [...local, ...sent.filter((s) => !local.some((l) => l.id === s.id)).map((s) => ({ ...s, sent: true }))];
 }

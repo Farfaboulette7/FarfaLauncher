@@ -18,13 +18,13 @@ const SUBS: { id: Sub; label: string }[] = [
   { id: "signalements", label: "Signalements" },
 ];
 
-export function CommunityTab({ romId, refreshKey }: { romId: number; refreshKey?: unknown }) {
+export function CommunityTab({ romId, name, refreshKey }: { romId: number; name: string; refreshKey?: unknown }) {
   const [sub, setSub] = useState<Sub>("classement");
   return (
     <div className="comm">
       <SubTabs tabs={SUBS} value={sub} onChange={setSub} label="Communauté" />
       {sub === "classement" && <GameRanking romId={romId} refreshKey={refreshKey} empty="Personne n'a encore joué à ce jeu avec le launcher." />}
-      {sub === "trophees" && <GameTrophies romId={romId} />}
+      {sub === "trophees" && <GameTrophies romId={romId} name={name} />}
       {sub === "avis" && <Reviews romId={romId} />}
       {sub === "signalements" && <Reports romId={romId} />}
     </div>
@@ -34,7 +34,7 @@ export function CommunityTab({ romId, refreshKey }: { romId: number; refreshKey?
 // ---------------------------------------------------------------- avis
 
 /** Titre des avis écrits par le launcher (une note RomM par joueur). */
-export const REVIEW_TITLE = "Avis";
+const REVIEW_TITLE = "Avis";
 
 interface Scores {
   rating: number | null;
@@ -43,7 +43,7 @@ interface Scores {
 }
 
 /** Notes d'un avis, rangées dans ses étiquettes (`note:8`, `difficulte:4`, `completion:100`). */
-export function scoresOf(note: Pick<RommNote, "tags">): Scores {
+function scoresOf(note: Pick<RommNote, "tags">): Scores {
   const tag = (key: string) => {
     const t = note.tags?.find((x) => x.startsWith(`${key}:`));
     const v = t ? Number(t.slice(key.length + 1)) : NaN;
@@ -52,12 +52,12 @@ export function scoresOf(note: Pick<RommNote, "tags">): Scores {
   return { rating: tag("note"), difficulty: tag("difficulte"), completion: tag("completion") };
 }
 
-export function dateOf(iso: string): string {
+function dateOf(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 }
 
-export function ScoreLine({ s }: { s: Scores }) {
+function ScoreLine({ s }: { s: Scores }) {
   const parts = [
     s.rating !== null && `Note ${s.rating}/10`,
     s.difficulty !== null && `Difficulté ${s.difficulty}/10`,

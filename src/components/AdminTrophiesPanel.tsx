@@ -1,62 +1,41 @@
-// Onglet « Trophées » de l'écran admin (`Fiches.tsx`) : demandes à valider, trophées (créer,
+// Onglet « Trophées » de l'écran admin (`Fiches.tsx`) : captures à valider, trophées proposés
+// par les joueurs, trophées (créer,
 // modifier, dupliquer, ranger, archiver) et progression de chaque joueur. Mode d'emploi :
-// docs/trophees.md. Le gestionnaire revérifie tout ; hors de la maison, lecture seulement.
+// docs/trophees.md. Le gestionnaire revérifie tout.
 import { ReactNode, useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
-import { backend, errorMessage, Game, TrophiesAdmin, Trophy, TrophyAsked, TrophyStepState } from "../api/backend";
+import { backend, errorMessage, TrophiesAdmin, Trophy, TrophyProposal, TrophyStepState } from "../api/backend";
 import { shotUrl, useTrophies } from "../hooks/useTrophies";
 import { Choice } from "./Choice";
 import { Dialog } from "./Dialog";
 import { PlayerAvatar } from "./FriendsMenu";
-import { Lightbox } from "./Lightbox";
-import { localInput, Thumb } from "./ScreenshotsTab";
 import { SubTabs } from "./SubTabs";
-import { trophyDate } from "./Trophies";
+import { Draft, NEW, TrophyForm, Versions } from "./TrophyForm";
 import { ShotPicker } from "./TrophyRequest";
+import { PendingStep, RequestCard, Run, stepName, toInput, toSeconds, trophyDate, useRun } from "./TrophyReview";
 import "./Trophies.css";
 import "./AdminTrophiesPanel.css";
 
 type Sub = "demandes" | "trophees" | "joueurs";
-type Player = TrophiesAdmin["players"][number];
-/** Lance une action, puis relit tout ; l'erreur s'affiche en haut. Vrai si elle a réussi. */
-type Run = (job: () => Promise<unknown>) => Promise<boolean>;
 
-const toInput = (secs: number) => localInput(new Date(secs * 1000).toISOString());
-const toSeconds = (local: string) => Math.floor(new Date(local).getTime() / 1000);
-/** Nom d'une étape ; vide pour un trophée d'une seule étape. */
-const stepName = (t: Trophy, step: string) => (t.steps.length > 1 ? (t.steps.find((s) => s.id === step)?.text ?? "Étape retirée") : "");
+const authorName = (data: TrophiesAdmin, id: number | null | undefined) => data.players.find((p) => p.id === id)?.username ?? "joueur supprimé";
 
 export function AdminTrophiesPanel() {
   const { view } = useTrophies();
   const server = view?.server ?? "";
   const [data, setData] = useState<TrophiesAdmin | null>(null);
   const [sub, setSub] = useState<Sub>("demandes");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const load = useCallback(() => backend.trophiesAdmin().then(setData), []);
+  const { run, busy, error, setError } = useRun(() => void load().catch(() => undefined));
   useEffect(() => {
     const read = () => void load().catch((e) => setError(errorMessage(e)));
     read();
     const off = listen("trophies-changed", read);
     return () => void off.then((f) => f());
-  }, [load]);
-  const run: Run = async (job) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await job();
-      return true;
-    } catch (e) {
-      setError(errorMessage(e));
-      // Demande remplacée entre-temps… : la liste montrée n'est plus à jour.
-      void load().catch(() => undefined);
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
+  }, [load, setError]);
   const requests = data ? pendingOf(data) : [];
+  const proposals = data?.proposals ?? [];
 
   return (
     <div className="svc-panel trophy-admin" role="tabpanel">
@@ -65,36 +44,21 @@ export function AdminTrophiesPanel() {
         value={sub}
         onChange={setSub}
         tabs={[
-          { id: "demandes", label: "Demandes", count: requests.length },
+          { id: "demandes", label: "Demandes", count: requests.length + proposals.length },
           { id: "trophees", label: "Trophées", count: data?.trophies.filter((t) => !t.archived).length },
           { id: "joueurs", label: "Joueurs" },
         ]}
       />
       {error && <p className="n-alert">{error}</p>}
       {!data && !error && <p className="n-hint">Lecture des trophées…</p>}
-      {data && !data.modification && (
-        <p className="n-notice fiches-away">Modification possible seulement depuis la maison (adresse vue : {data.adresse}). Vous pouvez tout consulter.</p>
-      )}
-      {/* Hors de la maison ou pendant un envoi : tous les boutons d'action sont désactivés. */}
-      {data && sub === "demandes" && <Requests data={data} requests={requests} server={server} locked={busy || !data.modification} run={run} />}
-      {data && sub === "trophees" && <TrophyList data={data} locked={busy || !data.modification} run={run} />}
-      {data && sub === "joueurs" && <Players data={data} server={server} locked={busy || !data.modification} run={run} />}
+      {data && sub === "demandes" && <Requests data={data} requests={requests} proposals={proposals} server={server} locked={busy} run={run} />}
+      {data && sub === "trophees" && <TrophyList data={data} locked={busy} run={run} />}
+      {data && sub === "joueurs" && <Players data={data} server={server} locked={busy} run={run} />}
     </div>
   );
 }
 
 // ---------------------------------------------------------------- demandes
-
-interface PendingStep {
-  player: Player;
-  trophy: Trophy;
-  step: string;
-  asked: TrophyAsked;
-  /** Date de réussite proposée. Nouvelle photo d'une étape validée : la date déjà validée. */
-  date: number;
-  /** Étape déjà validée : le joueur propose une autre photo. */
-  photoOnly: boolean;
-}
 
 /** Étapes en attente, la plus ancienne demande d'abord. */
 function pendingOf(data: TrophiesAdmin): PendingStep[] {
@@ -110,73 +74,105 @@ function pendingOf(data: TrophiesAdmin): PendingStep[] {
     .sort((a, b) => a.asked.sentAt - b.asked.sentAt);
 }
 
-function Requests({ data, requests, server, locked, run }: { data: TrophiesAdmin; requests: PendingStep[]; server: string; locked: boolean; run: Run }) {
+function Requests({ data, requests, proposals, server, locked, run }: { data: TrophiesAdmin; requests: PendingStep[]; proposals: TrophyProposal[]; server: string; locked: boolean; run: Run }) {
   return (
     <>
-      {requests.length === 0 && <p>Aucune demande en attente.</p>}
+      {requests.length + proposals.length === 0 && <p>Aucune demande en attente.</p>}
       <ul className="inbox-list">
         {requests.map((r) => (
-          <RequestCard key={`${r.player.id}-${r.asked.key}-${r.step}`} request={r} server={server} locked={locked} run={run} />
+          <RequestCard key={`${r.player.id}-${r.asked.key}-${r.step}`} request={r} server={server} locked={locked} run={run} admin />
         ))}
       </ul>
+      {proposals.length > 0 && (
+        <section>
+          <h3 className="n-section-title">Trophées proposés</h3>
+          <ul className="inbox-list">
+            {proposals.map((p) => (
+              <ProposalCard key={p.id} data={data} proposal={p} locked={locked} run={run} />
+            ))}
+          </ul>
+        </section>
+      )}
       {data.history.length > 0 && <History data={data} />}
     </>
   );
 }
 
-function RequestCard({ request, server, locked, run }: { request: PendingStep; server: string; locked: boolean; run: Run }) {
-  const { player, trophy, step, asked, photoOnly } = request;
+/** Demandes et validations qui disparaîtraient avec les étapes retirées. */
+function losses(data: TrophiesAdmin, trophy: Trophy | undefined, steps: { id?: string }[]): string | null {
+  const gone = trophy?.steps.filter((s) => !steps.some((x) => x.id === s.id)) ?? [];
+  const states = data.players.flatMap((p) => gone.map((s) => p.progress[trophy!.id]?.steps[s.id] ?? {}));
+  const [asked, valid] = [states.filter((s) => s.pending).length, states.filter((s) => s.valid).length];
+  if (!asked && !valid) return null;
+  const count = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+  return `Étape retirée : ${[asked && count(asked, "demande en attente"), valid && count(valid, "validation")].filter(Boolean).join(" et ")} ${asked + valid > 1 ? "seront perdues" : "sera perdue"}. Les joueurs concernés seront prévenus.`;
+}
+
+/** Trophée proposé, ou modification demandée par l'auteur : publier, corriger puis publier, refuser. */
+function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; proposal: TrophyProposal; locked: boolean; run: Run }) {
   const [message, setMessage] = useState("");
-  const [date, setDate] = useState(toInput(request.date));
-  const [zoom, setZoom] = useState(false);
-  const url = shotUrl(server, asked.shot) ?? "";
-  const decide = (accept: boolean) =>
-    void run(() =>
-      backend.trophyDecide(trophy.id, {
-        account: player.id,
-        step,
-        key: asked.key ?? "",
-        shot: asked.shot,
-        accept,
-        message,
-        date: date === toInput(request.date) ? request.date : toSeconds(date),
-      }),
+  /** Formulaire ouvert, avec l'empreinte du trophée comparé à ce moment. */
+  const [editing, setEditing] = useState<{ seen?: string } | null>(null);
+  const trophy = proposal.edit ? data.trophies.find((t) => t.id === proposal.trophy) : undefined;
+  const author = data.players.find((p) => p.id === proposal.author);
+  const lost = losses(data, trophy, proposal.steps);
+  const decide = (accept: boolean) => void run(() => backend.trophyProposalDecide(proposal.id, { accept, version: proposal.print, seen: trophy?.print, message }));
+  if (editing)
+    return (
+      <li className="inbox-item">
+        <TrophyForm
+          draft={{ ...proposal, id: proposal.trophy }}
+          heading={proposal.edit ? "Modifier puis accepter" : "Modifier puis publier"}
+          save={proposal.edit ? "Accepter" : "Publier"}
+          locked={locked}
+          latest={proposal}
+          known={data.trophies}
+          warn={(steps) => losses(data, trophy, steps)}
+          onSave={(edit, version) => run(() => backend.trophyProposalDecide(proposal.id, { accept: true, version: version ?? "", seen: editing.seen, message, edit }))}
+          onClose={() => setEditing(null)}
+        />
+      </li>
     );
   return (
-    <li className="inbox-item trophy-decide">
-      <Thumb url={url} label={`Photo de ${player.username}`} onClick={() => setZoom(true)} />
-      <div className="trophy-text">
-        <div className="inbox-head">
-          <PlayerAvatar player={player} />
-          <strong>{player.username}</strong>
-          {photoOnly && <span className="inbox-status">Nouvelle photo</span>}
-        </div>
-        <p>
-          {trophy.title}
-          {trophy.game && <span className="n-hint"> {trophy.game}</span>}
-        </p>
-        {stepName(trophy, step) && <p>Étape : {stepName(trophy, step)}</p>}
-        {asked.comment && <p className="trophy-comment">{asked.comment}</p>}
-        <div className="trophy-decide-fields">
-          <label className="n-field">
-            <span className="n-label">Réussi le</span>
-            <input className="n-input" type="datetime-local" value={date} disabled={locked} onChange={(e) => setDate(e.target.value)} />
-          </label>
-          <label className="n-field">
-            <span className="n-label">Message au joueur (facultatif)</span>
-            <input className="n-input" maxLength={500} value={message} disabled={locked} onChange={(e) => setMessage(e.target.value)} />
-          </label>
-        </div>
-        <div className="fiches-toolbar">
-          <button className="n-btn n-btn--sm" disabled={locked || !date} onClick={() => decide(true)}>
-            Valider
-          </button>
-          <button className="n-btn n-btn--sm" disabled={locked || !date} onClick={() => decide(false)}>
-            Refuser
-          </button>
-        </div>
+    <li className="inbox-item trophy-text trophy-proposal">
+      <div className="inbox-head">
+        {author && <PlayerAvatar player={author} />}
+        <strong>{author?.username ?? "Joueur supprimé"}</strong>
+        <span className="inbox-status">{proposal.edit ? "Modification" : "Nouveau trophée"}</span>
+        <span className="n-hint">{trophyDate(proposal.sentAt)}</span>
       </div>
-      {zoom && <Lightbox urls={[url]} index={0} onIndex={() => undefined} onClose={() => setZoom(false)} />}
+      <p className="n-hint">{trophy?.game ?? proposal.game}</p>
+      {trophy ? (
+        <Versions before={trophy} after={proposal} labels={["Version actuelle", "Version demandée"]} />
+      ) : (
+        <>
+          <strong>{proposal.title}</strong>
+          {proposal.description && <p className="trophy-full">{proposal.description}</p>}
+          {proposal.steps.length > 1 && (
+            <ol className="trophy-plain-steps">
+              {proposal.steps.map((s, i) => (
+                <li key={s.id ?? i}>{s.text}</li>
+              ))}
+            </ol>
+          )}
+        </>
+      )}
+      {lost && <p className="n-alert">{lost}</p>}
+      <label className="n-field">
+        <span className="n-label">Message au joueur (facultatif)</span>
+        <input className="n-input" maxLength={500} value={message} disabled={locked} onChange={(e) => setMessage(e.target.value)} />
+      </label>
+      <div className="fiches-toolbar">
+        <button className="n-btn n-btn--sm" disabled={locked} onClick={() => decide(true)}>
+          {proposal.edit ? "Accepter" : "Publier"}
+        </button>
+        <button className="n-btn n-btn--sm" disabled={locked} onClick={() => setEditing({ seen: trophy?.print })}>
+          {proposal.edit ? "Modifier puis accepter" : "Modifier puis publier"}
+        </button>
+        <button className="n-btn n-btn--sm" disabled={locked} onClick={() => decide(false)}>
+          Refuser
+        </button>
+      </div>
     </li>
   );
 }
@@ -190,13 +186,14 @@ function History({ data }: { data: TrophiesAdmin }) {
       <ul className="trophy-history">
         {rows.map((d, i) => {
           const trophy = data.trophies.find((t) => t.id === d.trophy);
-          const step = trophy && stepName(trophy, d.step);
+          const step = trophy && d.step && stepName(trophy, d.step);
           return (
             <li key={i}>
               <span className="n-hint">{trophyDate(d.at)}</span>
               <span>
-                {data.players.find((p) => p.id === d.account)?.username ?? "Compte supprimé"}, {trophy?.title ?? "trophée retiré"}
+                {data.players.find((p) => p.id === d.account)?.username ?? "Compte supprimé"}, {d.title ?? trophy?.title ?? "trophée retiré"}
                 {step && ` (${step})`} : {d.action}
+                {d.by !== undefined && d.by !== d.account && ` par ${authorName(data, d.by)}`}
                 {d.message && `. « ${d.message} »`}
               </span>
             </li>
@@ -214,24 +211,24 @@ function History({ data }: { data: TrophiesAdmin }) {
 
 // ---------------------------------------------------------------- trophées
 
-interface Draft {
-  /** `null` : nouveau trophée. */
-  id: string | null;
-  rom: number | null;
-  game: string;
-  title: string;
-  description: string;
-  steps: { id?: string; text: string }[];
-}
-
-const NEW: Draft = { id: null, rom: null, game: "", title: "", description: "", steps: [{ text: "" }] };
-
 function TrophyList({ data, locked, run }: { data: TrophiesAdmin; locked: boolean; run: Run }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [archived, setArchived] = useState(false);
   const shown = data.trophies.filter((t) => t.archived === archived);
   const count = data.trophies.filter((t) => t.archived).length;
-  if (draft) return <TrophyForm draft={draft} locked={locked} run={run} onClose={() => setDraft(null)} />;
+  const edited = data.trophies.find((t) => t.id === draft?.id);
+  if (draft)
+    return (
+      <TrophyForm
+        draft={draft}
+        heading={draft.id ? "Modifier le trophée" : "Nouveau trophée"}
+        locked={locked}
+        latest={edited}
+        warn={(steps) => losses(data, edited, steps)}
+        onSave={(text, seen) => run(() => backend.trophySave(draft.id, { ...text, seen }))}
+        onClose={() => setDraft(null)}
+      />
+    );
 
   /** Échange avec le voisin montré ; les archivés gardent leur place. */
   function move(index: number, by: number) {
@@ -262,6 +259,7 @@ function TrophyList({ data, locked, run }: { data: TrophiesAdmin; locked: boolea
               <span className="n-hint">
                 {t.game}
                 {t.steps.length > 1 && `, ${t.steps.length} étapes`}
+                {t.author ? `. ${t.origin === "player" ? "Proposé" : "Créé"} par ${authorName(data, t.author)}` : ". Créé par un administrateur"}
               </span>
             </div>
             <div className="trophy-line-actions">
@@ -282,11 +280,11 @@ function TrophyList({ data, locked, run }: { data: TrophiesAdmin; locked: boolea
                 className="n-btn n-btn--sm"
                 disabled={locked}
                 // Sans identifiants : les validations restent sur l'original.
-                onClick={() => setDraft({ ...t, id: null, title: `${t.title} (copie)`, steps: t.steps.map((s) => ({ text: s.text })) })}
+                onClick={() => setDraft({ ...t, id: null, print: undefined, title: `${t.title} (copie)`, steps: t.steps.map((s) => ({ text: s.text })) })}
               >
                 Dupliquer
               </button>
-              <button className="n-btn n-btn--sm" disabled={locked} onClick={() => void run(() => backend.trophyArchive(t.id, !archived))}>
+              <button className="n-btn n-btn--sm" disabled={locked} onClick={() => void run(() => backend.trophyArchive(t.id, !archived, true))}>
                 {archived ? "Remettre" : "Archiver"}
               </button>
             </div>
@@ -294,106 +292,6 @@ function TrophyList({ data, locked, run }: { data: TrophiesAdmin; locked: boolea
         ))}
       </ul>
     </>
-  );
-}
-
-function TrophyForm({ draft, locked, run, onClose }: { draft: Draft; locked: boolean; run: Run; onClose: () => void }) {
-  const [form, setForm] = useState(draft);
-  const single = form.steps.length === 1;
-  const ready = form.rom !== null && form.title.trim() && (single || form.steps.every((s) => s.text.trim()));
-  const setSteps = (steps: Draft["steps"]) => setForm({ ...form, steps });
-  async function save() {
-    const { id, rom, game, title, description, steps } = form;
-    if (rom !== null && (await run(() => backend.trophySave(id, { rom, game, title, description, steps })))) onClose();
-  }
-  return (
-    <div className="fiches-form">
-      <h3 className="n-section-title">{draft.id ? "Modifier le trophée" : "Nouveau trophée"}</h3>
-      <GamePicker rom={form.rom} name={form.game} onChange={(rom, game) => setForm({ ...form, rom, game })} />
-      <label className="n-field">
-        <span className="n-label">Titre</span>
-        <input className="n-input" maxLength={100} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
-      </label>
-      <label className="n-field">
-        <span className="n-label">Description</span>
-        <textarea className="n-input" rows={3} maxLength={1000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-      </label>
-      {!single && (
-        <fieldset className="trophy-choice">
-          <legend className="n-label">Étapes</legend>
-          <ol className="trophy-form-steps">
-            {form.steps.map((s, i) => (
-              <li key={s.id ?? `n${i}`}>
-                <input className="n-input" aria-label={`Étape ${i + 1}`} maxLength={200} value={s.text} onChange={(e) => setSteps(form.steps.map((x, n) => (n === i ? { ...x, text: e.target.value } : x)))} />
-                <button className="n-link" onClick={() => setSteps(form.steps.filter((_, n) => n !== i))}>
-                  Retirer
-                </button>
-              </li>
-            ))}
-          </ol>
-          {draft.id && <p className="n-hint">Une étape retirée disparaît aussi des albums. Ceux qui ont le trophée le gardent.</p>}
-        </fieldset>
-      )}
-      <div className="fiches-toolbar">
-        <button className="n-btn n-btn--sm" disabled={form.steps.length >= 30} onClick={() => setSteps([...form.steps, { text: "" }])}>
-          {single ? "Découper en étapes" : "Ajouter une étape"}
-        </button>
-      </div>
-      <div className="fiches-toolbar">
-        <button className="n-btn" disabled={locked || !ready} onClick={() => void save()}>
-          Enregistrer
-        </button>
-        <button className="n-btn" onClick={onClose}>
-          Annuler
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function GamePicker({ rom, name, onChange }: { rom: number | null; name: string; onChange: (rom: number | null, name: string) => void }) {
-  const [term, setTerm] = useState("");
-  const [games, setGames] = useState<Game[]>([]);
-  useEffect(() => {
-    if (term.trim().length < 2) return setGames([]);
-    let alive = true;
-    const later = window.setTimeout(() => {
-      backend
-        .searchGames(term.trim())
-        .then((g) => alive && setGames(g.slice(0, 12)))
-        .catch(() => alive && setGames([]));
-    }, 250);
-    return () => {
-      alive = false;
-      window.clearTimeout(later);
-    };
-  }, [term]);
-  if (rom !== null)
-    return (
-      <div className="n-field">
-        <span className="n-label">Jeu</span>
-        <div className="fiches-toolbar trophy-picked">
-          <strong>{name}</strong>
-          <button className="n-link" onClick={() => onChange(null, "")}>
-            Changer de jeu
-          </button>
-        </div>
-      </div>
-    );
-  return (
-    <div className="n-field">
-      <label className="n-field">
-        <span className="n-label">Jeu</span>
-        <input className="n-input" type="search" value={term} placeholder="Nom du jeu" onChange={(e) => setTerm(e.target.value)} />
-      </label>
-      <div className="fiches-toolbar">
-        {games.map((g) => (
-          <button key={g.id} className="n-btn n-btn--sm" onClick={() => onChange(g.id, g.name)}>
-            {g.name}
-          </button>
-        ))}
-      </div>
-    </div>
   );
 }
 

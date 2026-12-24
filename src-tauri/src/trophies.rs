@@ -1,4 +1,4 @@
-//! Trophées : les défis de l'administrateur, gardés par FarfaRomManager (`/api/trophies`, son
+//! Trophées : les défis des administrateurs et des joueurs, gardés par FarfaRomManager (`/api/trophies`, son
 //! `docs/architecture.md` §6.10). Rien à voir avec RetroAchievements (`achievements.rs`).
 //! Partagé avec le moteur du Steam Deck.
 //!
@@ -6,11 +6,12 @@
 //!
 //! Une demande de validation passe toujours par le fichier `<config>/demandes-trophees.json`, puis
 //! part dès que possible : serveur éteint ou capture pas encore envoyée, elle attend. Sa clé
-//! (`key`) la suit : le gestionnaire ignore une demande déjà reçue, donc pas de doublon.
+//! (`key`) la suit : le gestionnaire ignore une demande déjà reçue, donc pas de doublon. Un trophée
+//! proposé, ou la modification d'un des siens, suit le même chemin (`propositions-trophees.json`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::error::{log_err, AppError, AppResult};
@@ -49,6 +50,64 @@ pub struct Request {
     pub error: Option<String>,
 }
 
+/// Trophée proposé, ou modification d'un trophée du joueur (`trophy`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Proposal {
+    /// Gardé quand le joueur corrige sa proposition ; vide : nouvelle, donné par `propose`.
+    #[serde(default)]
+    pub id: String,
+    /// Change à chaque envoi ; donnée par `propose`.
+    #[serde(default)]
+    pub key: String,
+    #[serde(default)]
+    pub owner: String,
+    #[serde(default)]
+    pub trophy: Option<String>,
+    /// Empreinte de la version modifiée (`print` du trophée) : changé entre-temps, le serveur refuse.
+    #[serde(default)]
+    pub seen: Option<String>,
+    pub rom: i64,
+    pub game: String,
+    pub title: String,
+    pub description: String,
+    pub steps: Vec<Value>,
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+/// Élément d'une file gardée ici jusqu'à sa réception par le serveur.
+trait Queued: Serialize + DeserializeOwned {
+    const FILE: &'static str;
+    fn key(&self) -> &str;
+    fn owner(&self) -> &str;
+    fn error(&mut self) -> &mut Option<String>;
+    /// L'envoie au serveur. Faux : pas encore prêt (une capture n'est pas partie).
+    fn send(&self, state: &AppState) -> impl std::future::Future<Output = AppResult<bool>> + Send;
+}
+
+macro_rules! queued {
+    ($t:ty, $file:literal, $send:ident) => {
+        impl Queued for $t {
+            const FILE: &'static str = $file;
+            fn key(&self) -> &str {
+                &self.key
+            }
+            fn owner(&self) -> &str {
+                &self.owner
+            }
+            fn error(&mut self) -> &mut Option<String> {
+                &mut self.error
+            }
+            fn send(&self, state: &AppState) -> impl std::future::Future<Output = AppResult<bool>> + Send {
+                $send(state, self)
+            }
+        }
+    };
+}
+queued!(Request, "demandes-trophees.json", send_request);
+queued!(Proposal, "propositions-trophees.json", send_proposal);
+
 /// Ce que montre l'onglet Trophées.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -59,6 +118,8 @@ pub struct View {
     pub offline: bool,
     /// Demandes du joueur pas encore reçues par le serveur.
     pub waiting: Vec<Request>,
+    /// Ses propositions pas encore reçues.
+    pub waiting_proposals: Vec<Proposal>,
     /// Adresse de RomM : l'image d'une capture est `<server>/api/screenshots/<id>/content`.
     pub server: String,
 }
@@ -102,18 +163,14 @@ pub async fn view(state: &AppState) -> AppResult<View> {
         }
         Err(e) => return Err(e),
     };
-    let waiting = read_queue(&state.config_dir)?.into_iter().filter(|r| Some(&r.owner) == owner.as_ref()).collect();
-    Ok(View { data, offline, waiting, server })
+    let (waiting, waiting_proposals) = (mine(state, &owner)?, mine(state, &owner)?);
+    Ok(View { data, offline, waiting, waiting_proposals, server })
 }
 
 // ---------- Demandes ----------
 
-fn queue_file(config_dir: &Path) -> PathBuf {
-    config_dir.join("demandes-trophees.json")
-}
-
-fn read_queue(config_dir: &Path) -> AppResult<Vec<Request>> {
-    let file = queue_file(config_dir);
+fn read_queue<T: Queued>(config_dir: &Path) -> AppResult<Vec<T>> {
+    let file = config_dir.join(T::FILE);
     match std::fs::read(&file) {
         // Abîmé (coupure de courant) : mis de côté, sinon plus aucune demande ni suppression ne passe.
         Ok(text) => Ok(serde_json::from_slice(&text).unwrap_or_else(|e| {
@@ -125,14 +182,19 @@ fn read_queue(config_dir: &Path) -> AppResult<Vec<Request>> {
     }
 }
 
-/// Change la file des demandes, un programme à la fois (plusieurs moteurs tournent sur le Deck).
-fn edit_queue(config_dir: &Path, change: impl FnOnce(&mut Vec<Request>)) -> AppResult<()> {
+/// Ce que le joueur connecté a en attente ici.
+fn mine<T: Queued>(state: &AppState, owner: &Option<String>) -> AppResult<Vec<T>> {
+    Ok(read_queue::<T>(&state.config_dir)?.into_iter().filter(|x| Some(x.owner()) == owner.as_deref()).collect())
+}
+
+/// Change une file, un programme à la fois (plusieurs moteurs tournent sur le Deck).
+fn edit_queue<T: Queued>(config_dir: &Path, change: impl FnOnce(&mut Vec<T>)) -> AppResult<()> {
     let failed = |e: std::io::Error| log_err(AppError::Disk, "écriture des demandes de trophées", e);
     let lock = std::fs::create_dir_all(config_dir).and_then(|_| std::fs::File::create(config_dir.join("demandes-trophees.lock"))).map_err(failed)?;
     lock.lock().map_err(failed)?;
     let mut queue = read_queue(config_dir)?;
     change(&mut queue);
-    crate::safe_file::write_atomic(&queue_file(config_dir), json!(queue).to_string()).map_err(failed)
+    crate::safe_file::write_atomic(&config_dir.join(T::FILE), json!(queue).to_string()).map_err(failed)
 }
 
 /// Garde une demande, à envoyer ensuite avec `send_requests`. Elle remplace celle qui attendait
@@ -146,7 +208,7 @@ pub fn request(state: &AppState, mut new: Request) -> AppResult<()> {
     new.key = uuid::Uuid::new_v4().to_string();
     new.owner = shots::current_owner(&state.config_dir).ok_or(AppError::AuthInvalid)?;
     new.error = None;
-    edit_queue(&state.config_dir, |queue| {
+    edit_queue(&state.config_dir, |queue: &mut Vec<Request>| {
         for old in queue.iter_mut().filter(|r| r.trophy == new.trophy && r.owner == new.owner) {
             old.steps.retain(|s| !new.steps.iter().any(|n| n.step == s.step));
         }
@@ -157,36 +219,84 @@ pub fn request(state: &AppState, mut new: Request) -> AppResult<()> {
 
 /// Oublie une demande pas encore reçue par le serveur.
 pub fn forget(state: &AppState, key: &str) -> AppResult<()> {
-    edit_queue(&state.config_dir, |queue| queue.retain(|r| r.key != key))
+    edit_queue(&state.config_dir, |queue: &mut Vec<Request>| queue.retain(|r| r.key != key))
+}
+
+/// Garde une proposition, à envoyer ensuite avec `send_requests`. Elle remplace celle de même `id`.
+pub fn propose(state: &AppState, mut new: Proposal) -> AppResult<()> {
+    if new.id.is_empty() {
+        new.id = uuid::Uuid::new_v4().simple().to_string();
+    }
+    path("", &new.id, "")?;
+    new.key = uuid::Uuid::new_v4().to_string();
+    new.owner = shots::current_owner(&state.config_dir).ok_or(AppError::AuthInvalid)?;
+    new.error = None;
+    edit_queue(&state.config_dir, |queue: &mut Vec<Proposal>| {
+        // Une seule modification en attente par trophée.
+        queue.retain(|p| p.id != new.id && !(p.owner == new.owner && new.trophy.is_some() && p.trophy == new.trophy));
+        queue.push(new);
+    })
+}
+
+/// Retire une proposition : d'ici et, si le serveur l'a reçue (`sent`), du serveur d'abord.
+pub async fn withdraw(state: &AppState, id: &str, sent: bool) -> AppResult<()> {
+    if sent {
+        let client = manager(state)?;
+        send_explained(&client, client.delete(&path("api/trophy-proposals", id, "")?, &json!({}))).await?;
+    }
+    edit_queue(&state.config_dir, |queue: &mut Vec<Proposal>| queue.retain(|p| p.id != id))
+}
+
+/// Action sur un trophée (`/archive`, `/decision`) : route de l'administrateur, ou de l'auteur.
+pub async fn act(state: &AppState, admin: bool, id: &str, action: &str, body: &Value) -> AppResult<()> {
+    let client = manager(state)?;
+    let route = path(if admin { "api/admin/trophies" } else { "api/trophies" }, id, action)?;
+    send_explained(&client, client.post(&route, body)).await?;
+    Ok(())
+}
+
+/// Crée un trophée, publié aussitôt (administrateur).
+pub async fn create(state: &AppState, body: &Value) -> AppResult<()> {
+    let client = manager(state)?;
+    send_explained(&client, client.post("api/admin/trophies", body)).await?;
+    Ok(())
 }
 
 /// Un seul envoi à la fois.
 static SENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-/// Envoie les demandes en attente dont les captures sont sur RomM. Vrai si quelque chose a changé.
-/// Sans demande, rien n'est demandé au serveur.
+/// Envoie les propositions et les demandes en attente dont les captures sont sur RomM. Vrai si
+/// quelque chose a changé. Sans rien en attente, rien n'est demandé au serveur.
 pub async fn send_requests(state: &AppState) -> bool {
     let _one = SENDING.lock().await;
+    let proposals = send_all::<Proposal>(state).await;
+    send_all::<Request>(state).await | proposals
+}
+
+/// Envoie une file ; ce qui est reçu en sort.
+async fn send_all<T: Queued + Send + Sync>(state: &AppState) -> bool {
     let owner = shots::current_owner(&state.config_dir);
-    let queue = read_queue(&state.config_dir).unwrap_or_default();
-    let mine: Vec<Request> = queue.into_iter().filter(|r| r.error.is_none() && Some(&r.owner) == owner.as_ref()).collect();
     let mut changed = false;
-    for request in mine {
+    for mut item in mine::<T>(state, &owner).unwrap_or_default() {
+        if item.error().is_some() {
+            continue;
+        }
         if !shots::is_owner(state).await {
             return changed;
         }
-        let result = match send(state, &request).await {
+        let key = item.key().to_string();
+        let result = match item.send(state).await {
             Ok(false) => continue,
             Ok(true) => {
-                tracing::info!("demande de trophée envoyée");
-                edit_queue(&state.config_dir, |q| q.retain(|r| r.key != request.key))
+                tracing::info!("trophées : demande envoyée");
+                edit_queue(&state.config_dir, |q: &mut Vec<T>| q.retain(|x| x.key() != key))
             }
             // Refusée pour de bon : dite au joueur, qui choisira quoi en faire.
-            Err(AppError::Refused { message }) => edit_queue(&state.config_dir, |q| {
-                q.iter_mut().filter(|r| r.key == request.key).for_each(|r| r.error = Some(message.clone()));
+            Err(AppError::Refused { message }) => edit_queue(&state.config_dir, |q: &mut Vec<T>| {
+                q.iter_mut().filter(|x| x.key() == key).for_each(|x| *x.error() = Some(message.clone()));
             }),
             Err(e) => {
-                tracing::info!("demande de trophée gardée ici ({})", e.code());
+                tracing::info!("trophées : demande gardée ici ({})", e.code());
                 continue;
             }
         };
@@ -195,8 +305,14 @@ pub async fn send_requests(state: &AppState) -> bool {
     changed
 }
 
+async fn send_proposal(state: &AppState, proposal: &Proposal) -> AppResult<bool> {
+    let client = manager(state)?;
+    send_explained(&client, client.put(&path("api/trophy-proposals", &proposal.id, "")?, &json!(proposal))).await?;
+    Ok(true)
+}
+
 /// Envoie une demande. Faux : une de ses captures n'est pas encore partie.
-async fn send(state: &AppState, request: &Request) -> AppResult<bool> {
+async fn send_request(state: &AppState, request: &Request) -> AppResult<bool> {
     let mut steps = Vec::new();
     for s in &request.steps {
         let shot = match (s.shot, s.file.as_deref()) {
@@ -223,7 +339,7 @@ async fn send(state: &AppState, request: &Request) -> AppResult<bool> {
 pub async fn check_unused(state: &AppState, id: Option<i64>, file: Option<&str>) -> AppResult<()> {
     let owner = shots::current_owner(&state.config_dir);
     let used = |s: &Step| (id.is_some() && s.shot == id) || (file.is_some() && s.file.as_deref() == file);
-    if read_queue(&state.config_dir)?.iter().any(|r| r.error.is_none() && Some(&r.owner) == owner.as_ref() && r.steps.iter().any(used)) {
+    if read_queue::<Request>(&state.config_dir)?.iter().any(|r| r.error.is_none() && Some(&r.owner) == owner.as_ref() && r.steps.iter().any(used)) {
         return Err(AppError::ShotInTrophy);
     }
     let ids = match (id, file.and_then(|f| f.split_once('/'))) {
@@ -296,7 +412,7 @@ mod tests {
                     }
                 };
                 let romm = json!({ "id": 7, "username": "ami", "all_user_screenshots": [{ "id": 70, "user_id": 7, "file_name": SHOT, "created_at": "" }] }).to_string();
-                let (status, body) = if text.starts_with("POST") {
+                let (status, body) = if text.starts_with("POST") || text.starts_with("PUT") {
                     seen.lock().unwrap().push(serde_json::from_str(&content).unwrap());
                     (status, body.to_string())
                 } else if text.contains("/trophies/shots/70") || text.contains("/trophies/shots/71") {
@@ -360,14 +476,43 @@ mod tests {
             request(&state, asking("s1")).unwrap();
             send_requests(&state).await;
             send_requests(&state).await;
-            let queue = read_queue(&dir).unwrap();
+            let queue = read_queue::<Request>(&dir).unwrap();
             assert_eq!((queue.len(), queue[0].error.as_deref()), (1, error));
             let keys: Vec<Value> = received.lock().unwrap().iter().map(|r| r["key"].clone()).collect();
             assert_eq!(keys, vec![json!(queue[0].key); if error.is_none() { 2 } else { 1 }]);
             forget(&state, &queue[0].key).unwrap();
-            assert!(read_queue(&dir).unwrap().is_empty());
+            assert!(read_queue::<Request>(&dir).unwrap().is_empty());
             std::fs::remove_dir_all(dir).unwrap();
         }
+    }
+
+    // Serveur éteint : la proposition attend avec la même clé. Corrigée, elle garde son identifiant et
+    // change de clé ; refusée, elle dit pourquoi ; jamais envoyée au nom d'un autre joueur.
+    #[tokio::test]
+    async fn proposals_wait_for_the_server() {
+        let proposal = |id: &str, title: &str| -> Proposal { serde_json::from_value(json!({ "id": id, "rom": 7, "game": "BO3", "title": title, "description": "", "steps": [{ "text": "" }] })).unwrap() };
+        let (base, received) = fake_servers("503 Service Unavailable", "");
+        let (state, dir) = state_for(&base);
+        propose(&state, proposal("", "Un")).unwrap();
+        assert!(!send_requests(&state).await && !send_requests(&state).await);
+        let first = read_queue::<Proposal>(&dir).unwrap().remove(0);
+        assert_eq!((first.id.len(), received.lock().unwrap().iter().filter(|r| r["key"] == json!(first.key)).count()), (32, 2));
+        propose(&state, proposal(&first.id, "Deux")).unwrap();
+        let queue = read_queue::<Proposal>(&dir).unwrap();
+        assert!(queue.len() == 1 && queue[0].title == "Deux" && queue[0].key != first.key);
+        withdraw(&state, &first.id, false).await.unwrap();
+        assert!(read_queue::<Proposal>(&dir).unwrap().is_empty());
+        std::fs::remove_dir_all(dir).unwrap();
+
+        let (base, received) = fake_servers("409 Conflict", r#"{"detail":"Déjà 5 propositions."}"#);
+        let (state, dir) = state_for(&base);
+        propose(&state, proposal("", "Un")).unwrap();
+        shots::set_owner(&dir, &base, 8);
+        assert!(!send_requests(&state).await && received.lock().unwrap().is_empty(), "autre joueur");
+        shots::set_owner(&dir, &base, 7);
+        assert!(send_requests(&state).await && !send_requests(&state).await);
+        assert_eq!(read_queue::<Proposal>(&dir).unwrap()[0].error.as_deref(), Some("Déjà 5 propositions."));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[tokio::test]
@@ -385,10 +530,10 @@ mod tests {
     fn broken_queue_is_set_aside() {
         let dir = std::env::temp_dir().join(format!("farfa-trophees-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(queue_file(&dir), "[{\"tro").unwrap();
-        assert!(read_queue(&dir).unwrap().is_empty());
-        edit_queue(&dir, |q| q.push(asking("s1"))).unwrap();
-        assert_eq!(read_queue(&dir).unwrap().len(), 1);
+        std::fs::write(dir.join(Request::FILE), "[{\"tro").unwrap();
+        assert!(read_queue::<Request>(&dir).unwrap().is_empty());
+        edit_queue(&dir, |q: &mut Vec<Request>| q.push(asking("s1"))).unwrap();
+        assert_eq!(read_queue::<Request>(&dir).unwrap().len(), 1);
         assert!(std::fs::read_dir(&dir).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains("illisible")));
         std::fs::remove_dir_all(dir).unwrap();
     }

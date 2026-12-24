@@ -201,6 +201,7 @@
   font-size: var(--fs-xs);
   opacity: 0.7;
 }
+.gd-tab-alert { margin-left: 6px; }
 .gd-content {
   min-height: 0;
   overflow-y: auto;

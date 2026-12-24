@@ -87,7 +87,7 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
   const [error, setError] = useState<string | null>(null);
   /** Captures à valider et trophées proposés. */
   const trophies = useTrophies().view?.data;
-  const pending = trophies?.pending ?? 0;
+  const pending = (trophies?.pending ?? 0) + (trophies?.pendingProposals ?? 0);
   // Change à chaque fiche ouverte : l'éditeur repart de zéro. Enregistrer ou retirer ne le change
   // pas (l'éditeur garde son message « Enregistré ✓ »).
   const [opened, setOpened] = useState(0);
