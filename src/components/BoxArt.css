@@ -24,7 +24,8 @@
 }
 .b3-stage--dragging { transition: none; }
 .card:hover .b3-stage,
-.card:focus-visible .b3-stage { --ry-hover: 14deg; }
+.card:focus-visible .b3-stage,
+.pad-nav .card:focus .b3-stage { --ry-hover: 14deg; }
 
 .b3-face {
   position: absolute;
@@ -74,6 +75,11 @@
   filter: drop-shadow(3px 4px 3px rgba(72, 70, 61, 0.45));
 }
 .boxart-wait { position: absolute; left: 50%; top: 50%; margin: -8px 0 0 -8px; }
+
+/* InkImage : à l'encre, puis en couleur sur la carte qui a le curseur (souris, clavier ou manette). */
+.ink-gray { position: absolute; left: 0; top: 0; filter: var(--nier-ink-filter); }
+:is(.card, .pcard):not(:hover, :focus-visible, .pad-nav :focus) .ink-color,
+:is(.card, .pcard):is(:hover, :focus-visible, .pad-nav :focus) .ink-gray { visibility: hidden; }
 
 /* Ombre portée au sol (un filtre sur la scène aplatirait la 3D). */
 .b3 { isolation: isolate; user-select: none; -webkit-user-select: none; }

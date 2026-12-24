@@ -7,6 +7,7 @@ import { Backdrop } from "./components/Backdrop";
 import { UpdateDialog } from "./components/UpdateDialog";
 import { useUpdater } from "./hooks/useUpdater";
 import { useConnectionWatch } from "./offline";
+import { PadCursor } from "./components/PadCursor";
 import { PadHints } from "./components/PadHints";
 
 const TestBar = __TEST__ ? lazy(() => import("./components/TestBar")) : null;
@@ -60,6 +61,7 @@ export default function App() {
       <Backdrop />
       {screen}
       <PadHints />
+      <PadCursor />
       {TestBar && (
         <Suspense>
           <TestBar />

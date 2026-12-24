@@ -23,7 +23,7 @@ import {
 } from "../api/backend";
 import { useCachedImage, useFirstImage } from "../hooks/useCachedImage";
 import { useTrophies } from "../hooks/useTrophies";
-import { BoxArt } from "../components/BoxArt";
+import { BoxArt, InkImage } from "../components/BoxArt";
 import { Marquee } from "../components/Marquee";
 import { loadSounds, play as playSound } from "../sounds";
 import { loadMusic, setMusicMuted, setMusicVersion, stopMusic } from "../music";
@@ -1210,7 +1210,7 @@ function PlatformCard({ group, count, fresh, onOpen }: { group: ConsoleGroup; co
   const { src } = useFirstImage(group.iconUrls);
   return (
     <button className="pcard n-marquee-host" onClick={onOpen} title={group.name}>
-      <span className="pcard-icon">{src ? <img src={src} alt="" draggable={false} /> : <span className="pcard-glyph">◆</span>}</span>
+      <span className="pcard-icon">{src ? <InkImage ink src={src} /> : <span className="pcard-glyph">◆</span>}</span>
       <span className="pcard-name">{group.name}</span>
       <span className="pcard-foot">
         <span className="pcard-count">
@@ -1264,7 +1264,7 @@ const GameCard = memo(function GameCard({
   return (
     <button className={`card n-marquee-host${kind === "box" ? " card--box3d" : ""}${fresh ? " card--new" : ""}`} data-sound-hover="game" data-game-id={game.id} onClick={(e) => onOpen(game.id, e.currentTarget)} title={game.variant ? `${game.name} · ${game.variant}` : game.name}>
       <div className="card-cover">
-        <BoxArt game={game} onKind={setKind} />
+        <BoxArt game={game} ink onKind={setKind} />
         {kind === null && !game.boxFaces && <span className="card-placeholder">{game.name}</span>}
         {fresh && <span className="n-new card-new">NEW</span>}
         {(game.variant || badge) && (

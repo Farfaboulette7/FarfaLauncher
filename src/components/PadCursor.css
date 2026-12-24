@@ -1,0 +1,40 @@
+/* Au-dessus des fenêtres (150) et des vues en plein écran (200), sous l'écran de lancement (300). */
+.pad-cursor {
+  --arrow: clamp(16px, 1.25vw, 24px);
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 250;
+  pointer-events: none;
+}
+.pad-cursor[hidden] { display: none; }
+.pad-cursor-frame {
+  position: absolute;
+  inset: -9px;
+  --c: linear-gradient(var(--cursor-ink), var(--cursor-ink));
+  --l: min(26px, 35%);
+  background:
+    var(--c) left top / var(--l) 4px, var(--c) left top / 4px var(--l),
+    var(--c) right top / var(--l) 4px, var(--c) right top / 4px var(--l),
+    var(--c) left bottom / var(--l) 4px, var(--c) left bottom / 4px var(--l),
+    var(--c) right bottom / var(--l) 4px, var(--c) right bottom / 4px var(--l);
+  background-repeat: no-repeat;
+  animation: pad-aim 1.4s ease-in-out infinite;
+}
+/* Dans l'espace entre deux cartes ; devant un bouton, elle cacherait son voisin. */
+.pad-cursor-arrow {
+  position: absolute;
+  left: calc(-5px - var(--arrow));
+  top: 50%;
+  width: var(--arrow);
+  height: 17px;
+  background-color: var(--cursor-ink);
+  -webkit-mask: var(--pict-cursor) no-repeat center / contain;
+  mask: var(--pict-cursor) no-repeat center / contain;
+  animation: n-cursor 1.4s ease-in-out infinite;
+}
+.pad-cursor[data-arrow="false"] .pad-cursor-arrow { display: none; }
+@keyframes pad-aim {
+  0%, 100% { transform: none; }
+  50% { transform: scale(var(--aim, 1)); }
+}

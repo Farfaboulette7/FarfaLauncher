@@ -89,7 +89,8 @@
     transform var(--nier-normal) var(--nier-ease);
 }
 .pcard:hover,
-.pcard:focus-visible {
+.pcard:focus-visible,
+.pad-nav .pcard:focus {
   outline: none;
   background-size: 100% 100%;
   color: var(--nier-high);
@@ -98,11 +99,18 @@
 .pcard-icon {
   width: clamp(64px, 5vw, 96px);
   aspect-ratio: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  grid-template: 100% / 100%;
+  place-items: center;
 }
-.pcard-icon img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pcard-icon img { grid-area: 1 / 1; max-width: 100%; max-height: 100%; object-fit: contain; }
+.pcard-icon .ink-gray { position: static; filter: var(--nier-ink-filter-icon); }
+/* L'icône de la console choisie flotte. */
+.pcard:is(:hover, :focus-visible, .pad-nav :focus) .pcard-icon { animation: pcard-float 2.4s ease-in-out infinite; }
+@keyframes pcard-float {
+  0%, 100% { transform: translateY(2px); }
+  50% { transform: translateY(-4px); }
+}
 .pcard-glyph { font-size: 40px; }
 /* Nom centré dans l'espace libre ; compteur et nouveautés calés en bas, à la
    même hauteur sur toutes les cartes d'une rangée. */
@@ -263,20 +271,13 @@
   color: var(--nier-high);
   transform: translateY(-3px);
 }
-.card:focus-visible,
-.pad-nav .card:focus { outline: 2px solid var(--nier-low); outline-offset: 4px; }
-.pad-nav .card:focus { outline-width: 4px; outline-offset: 5px; }
+.card:focus-visible { outline: 2px solid var(--nier-low); outline-offset: 4px; }
 .card-cover {
   position: relative;
   aspect-ratio: 3 / 4;
   overflow: hidden;
   background: var(--nier-mid);
 }
-.card-cover .boxart-flat {
-  filter: sepia(0.15) saturate(0.9);
-  transition: filter var(--nier-normal);
-}
-.card:hover .card-cover .boxart-flat { filter: none; }
 .card-placeholder {
   position: absolute;
   inset: 0;
@@ -355,11 +356,8 @@
 .card--box3d .card-cover { background: transparent; overflow: visible; }
 .card-fav { z-index: 1; }
 
-/* Linux (WebKitGTK) : un filtre qui change au survol fait clignoter la carte,
-   et une couche de rendu par carte (transform, will-change) mélange parfois
+/* Linux (WebKitGTK) : une couche de rendu par carte (transform, will-change) mélange parfois
    les images entre cartes. La carte monte donc par position, sans couche. */
-.fx-lite .card-cover .boxart-flat,
-.fx-lite .card:hover .card-cover .boxart-flat { filter: none; transition: none; }
 .fx-lite .card { position: relative; top: 0; transition: background-size var(--nier-sweep) var(--nier-ease), color var(--nier-fast) linear; }
 .fx-lite .card:hover,
 .fx-lite .card:focus-visible,

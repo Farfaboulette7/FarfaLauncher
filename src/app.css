@@ -9,12 +9,10 @@
   text-align: center;
 }
 
-/* Navigation à la manette : focus toujours visible (voir gamepad.ts), cadre épais
-   pour ne pas perdre le curseur de vue (y compris sur les boutons, qui n'ont pas de contour sinon). */
-html.pad-nav :focus {
-  outline: 4px solid var(--nier-low);
-  outline-offset: 4px;
-}
+/* Navigation à la manette : le curseur de PadCursor.tsx montre l'élément choisi. */
+html.pad-nav :focus { outline: none !important; }
+/* La souris oubliée sur une carte ne la choisit pas ; elle revient dès qu'on la bouge. */
+html.pad-nav :is(.card, .pcard) { pointer-events: none; scroll-margin: 16px 0 60px; }
 
 /* Indications des boutons de la manette (PadHints), en bas à droite, sans prendre les clics. */
 .pad-hints {

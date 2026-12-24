@@ -63,7 +63,8 @@ function candidates(): HTMLElement[] {
   return Array.from(scope().querySelectorAll<HTMLElement>(FOCUSABLE)).filter(visible);
 }
 
-function current(): HTMLElement | null {
+/** Élément qui a le curseur de la manette (celui de la fenêtre ouverte, s'il y en a une). */
+export function padTarget(): HTMLElement | null {
   const el = document.activeElement as HTMLElement | null;
   if (!el || el === document.body || !visible(el) || !scope().contains(el)) return null;
   return el;
@@ -76,7 +77,7 @@ function focus(el: HTMLElement) {
 
 /** Élément le plus proche dans la direction : écart sur l'axe, puis décalage sur l'autre. */
 function move(dir: Dir) {
-  const from = current();
+  const from = padTarget();
   const all = candidates();
   if (!all.length) {
     // Fenêtre sans bouton (visionneuse de captures) : elle écoute les flèches.
@@ -161,18 +162,22 @@ function switchTab(step: number) {
   }
 }
 
-function scrollParent(el: Element | null): HTMLElement {
+/** Zone qui défile autour d'un élément, s'il y en a une. */
+export function scrollBox(el: Element | null): HTMLElement | null {
   for (let e = el; e && e !== document.body; e = e.parentElement) {
     const s = getComputedStyle(e);
     if (/(auto|scroll)/.test(s.overflowY) && e.scrollHeight > e.clientHeight) return e as HTMLElement;
   }
-  const main = document.querySelector<HTMLElement>(".lib-grid-wrap, .gd-content");
-  return main ?? (document.scrollingElement as HTMLElement);
+  return null;
+}
+
+function scrollParent(el: Element | null): HTMLElement {
+  return scrollBox(el) ?? document.querySelector<HTMLElement>(".lib-grid-wrap, .gd-content") ?? (document.scrollingElement as HTMLElement);
 }
 
 /** LT / RT : saute d'une page (environ un écran) vers le haut ou le bas. */
 function pageMove(dir: "up" | "down") {
-  const from = current();
+  const from = padTarget();
   if (!from) {
     move(dir);
     return;
@@ -182,7 +187,7 @@ function pageMove(dir: "up" | "down") {
   let at = from;
   for (let i = 0; i < 80; i++) {
     move(dir);
-    const now = current();
+    const now = padTarget();
     if (!now || now === at) break;
     at = now;
     if (Math.abs(now.getBoundingClientRect().top - start) >= page) break;
@@ -239,7 +244,7 @@ function navigate(e: PadEvent) {
   if (!e.pressed) return;
   const { confirm, back } = confirmButtons(layouts.get(e.pad) ?? "generic");
   if (e.button === confirm) {
-    const el = current();
+    const el = padTarget();
     if (el) el.click();
     else move("down");
     return;
@@ -275,7 +280,7 @@ export async function listPads(): Promise<PadInfo[]> {
 /** À appeler au démarrage. */
 export function startGamepad() {
   const root = document.documentElement;
-  // Contour de focus visible seulement en navigation à la manette.
+  // Curseur (PadCursor.tsx) visible seulement en navigation à la manette.
   // (mousemove sans déplacement : envoyé par le moteur après un défilement.)
   const mouse = (e: MouseEvent) => (e.type === "mousedown" || e.movementX || e.movementY) && root.classList.remove("pad-nav");
   window.addEventListener("mousemove", mouse, { passive: true });

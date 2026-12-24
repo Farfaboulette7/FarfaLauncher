@@ -16,6 +16,8 @@ interface Props {
   interactive?: boolean;
   /** La boîte tourne lentement sur elle-même quand on n'y touche pas. */
   autoSpin?: boolean;
+  /** Grille : sans couleur tant que la carte n'a pas le curseur. */
+  ink?: boolean;
   /** Prévenu quand l'image affichée est une boîte (3D construite ou détourée). */
   onKind?: (kind: "box" | "flat" | null) => void;
 }
@@ -25,7 +27,7 @@ interface Props {
  * boîte, on construit une vraie boîte 3D en CSS, comme son interface web ;
  * sinon l'image de boîte 3D détourée, sinon la jaquette à plat.
  */
-export function BoxArt({ game, interactive = false, autoSpin = false, onKind }: Props) {
+export function BoxArt({ game, interactive = false, autoSpin = false, ink = false, onKind }: Props) {
   const faces = game.boxFaces;
   const front = useCachedImage(faces?.front);
   const side = useCachedImage(faces?.side);
@@ -39,10 +41,21 @@ export function BoxArt({ game, interactive = false, autoSpin = false, onKind }: 
 
   if (!facesFailed) {
     if (!front.src || !side.src) return <span className="n-spinner boxart-wait" />;
-    return <Box3D front={front.src} side={side.src} back={back.src} interactive={interactive} autoSpin={autoSpin} />;
+    return <Box3D front={front.src} side={side.src} back={back.src} interactive={interactive} autoSpin={autoSpin} ink={ink} />;
   }
-  if (flat.src) return <img className={flat.is3d ? "boxart-cutout" : "boxart-flat"} src={flat.src} alt="" draggable={false} />;
+  if (flat.src) return <InkImage ink={ink} className={flat.is3d ? "boxart-cutout" : "boxart-flat"} src={flat.src} />;
   return null;
+}
+
+/** Image d'une carte. `ink` : deux images superposées, à l'encre et en couleur, dont une seule se
+ *  voit (BoxArt.css). Pas de filtre qui change au survol : il fait clignoter la carte sous Linux. */
+export function InkImage({ ink, src, className = "", style }: { ink: boolean; src: string; className?: string; style?: CSSProperties }) {
+  return (
+    <>
+      <img className={`${className}${ink ? " ink-color" : ""}`} style={style} src={src} alt="" draggable={false} />
+      {ink && <img className={`${className} ink-gray`} style={style} src={src} alt="" draggable={false} />}
+    </>
+  );
 }
 
 /** Dimensions naturelles d'une image (ratio largeur / hauteur). */
@@ -65,9 +78,10 @@ interface Box3DProps {
   back: string | null;
   interactive: boolean;
   autoSpin: boolean;
+  ink: boolean;
 }
 
-function Box3D({ front, side, back, interactive, autoSpin }: Box3DProps) {
+function Box3D({ front, side, back, interactive, autoSpin, ink }: Box3DProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [angle, setAngle] = useState(REST);
@@ -172,9 +186,9 @@ function Box3D({ front, side, back, interactive, autoSpin }: Box3DProps) {
               } as CSSProperties
             }
           >
-            <Face src={front} cls="b3-front" w={dims.W} h={dims.H} t={`translateZ(${dims.D / 2}px)`} />
+            <Face ink={ink} src={front} cls="b3-front" w={dims.W} h={dims.H} t={`translateZ(${dims.D / 2}px)`} />
             <Face src={back} cls="b3-back" w={dims.W} h={dims.H} t={`rotateY(180deg) translateZ(${dims.D / 2}px)`} />
-            <Face src={side} rotated={sideRotated} cls="b3-spine" w={dims.D} h={dims.H} x={(dims.W - dims.D) / 2} t={`rotateY(-90deg) translateZ(${dims.W / 2}px)`} />
+            <Face ink={ink} src={side} rotated={sideRotated} cls="b3-spine" w={dims.D} h={dims.H} x={(dims.W - dims.D) / 2} t={`rotateY(-90deg) translateZ(${dims.W / 2}px)`} />
             <Face src={null} cls="b3-edge b3-opening" w={dims.D} h={dims.H} x={(dims.W - dims.D) / 2} t={`rotateY(90deg) translateZ(${dims.W / 2}px)`} />
             <Face src={null} cls="b3-edge b3-top" w={dims.W} h={dims.D} y={(dims.H - dims.D) / 2} t={`rotateX(90deg) translateZ(${dims.H / 2}px)`} />
             <Face src={null} cls="b3-edge b3-bottom" w={dims.W} h={dims.D} y={(dims.H - dims.D) / 2} t={`rotateX(-90deg) translateZ(${dims.H / 2}px)`} />
@@ -193,17 +207,18 @@ interface FaceProps {
   x?: number;
   y?: number;
   t: string;
+  ink?: boolean;
   /** Image couchée : tournée d'un quart de tour pour remplir la face. */
   rotated?: boolean;
 }
 
-function Face({ src, cls, w, h, x = 0, y = 0, t, rotated = false }: FaceProps) {
+function Face({ src, cls, w, h, x = 0, y = 0, t, ink = false, rotated = false }: FaceProps) {
   const imgStyle: CSSProperties | undefined = rotated
     ? { position: "absolute", width: h, height: w, left: (w - h) / 2, top: (h - w) / 2, transform: "rotate(90deg)" }
     : undefined;
   return (
     <div className={`b3-face ${cls}`} style={{ width: w, height: h, left: x, top: y, transform: t }}>
-      {src && <img src={src} alt="" draggable={false} style={imgStyle} />}
+      {src && <InkImage ink={ink} src={src} style={imgStyle} />}
     </div>
   );
 }
