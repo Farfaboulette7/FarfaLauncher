@@ -52,12 +52,12 @@ et un faux serveur sur ce PC (`serveur.py`, 127.0.0.1:8791) : le vrai RomM et le
 sont jamais contactés. Vos jeux installés y apparaissent, pour essayer dedans.
 
 - Bandeau rouge **TEST** : changer de joueur, couper le serveur, tout remettre à zéro.
-- Trophées : partir de la maison ou y rentrer, n'afficher qu'un trophée ou aucun. Les règles viennent du
+- Trophées : tous, un seul ou aucun. Joueur, auteur et administrateur s'essaient en changeant de joueur. Les règles viennent du
   vrai code du gestionnaire (`trophees.py`, `activite.py`, dépôt voisin `../FarfaRomManager`), sur des
   données inventées.
 - Installer, désinstaller, déplacer un jeu et mettre à jour y sont bloqués.
 - **Avec le Steam Deck** (depuis Linux) : double-clic sur **Version de test Deck**. NieRDeck passe en version
-  de test (onglet « TEST : Farfa project ») et parle au faux serveur de ce PC par un tunnel SSH (`ssh deck`,
+  de test (onglet « TEST : Amis ») et parle au faux serveur de ce PC par un tunnel SSH (`ssh deck`,
   avec une clé). Le Deck reste Amarante ; ce PC peut passer administrateur. Fermer le launcher de test remet
   le vrai NieRDeck (les jeux de FaRFa project ne se lancent pas pendant l'essai) ; après une coupure, `python3 scripts/version-de-test/deck.py --remettre`. Avant : `npm run
   build` dans NieRDeck, et le moteur (`CARGO_TARGET_DIR=target-test`, commande du tableau ci-dessus).

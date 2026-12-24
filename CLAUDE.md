@@ -32,7 +32,7 @@ Documentation (à lire avant de toucher à une partie) :
 | `docs/architecture.md` | modules Rust, écrans React, flux complet, stockage local, canaux de mise à jour, moteur du Deck |
 | `docs/release.md` | publier une version, pas à pas (numéro, notes, tag, annonce, bêtas des correctifs, approbation de la signature, clé) |
 | `docs/runbook.md` | problèmes des joueurs et solutions, journaux, smoke test |
-| `docs/trophees.md` | gérer les trophées : créer, valider, accorder, corriger, Discord |
+| `docs/trophees.md` | gérer les trophées : propositions, valider, accorder, corriger, Discord, images de l'aide |
 | `docs/tests.md` | lancer les tests, rôle de chaque workflow, lire un échec de CI |
 | `docs/smoke-test.md` | contrôle de bout en bout contre les vrais serveurs |
 | `docs/romm-api.md` | l'API RomM utilisée |
@@ -182,8 +182,8 @@ bêta, `commands/update.rs`).
   (`audioGuard.ts`) ne coupe le son que sous Linux.
 - Messages (`ReportsInbox.tsx`) : Nouvelles versions, Toutes les demandes (admin), Mes demandes,
   Mes signalements.
-- Fiches (`Fiches.tsx`, administrateurs seulement) : icône à côté des Messages, fiches du
-  gestionnaire à lire, vérifier et modifier (`docs/architecture.md`, « Écran Fiches »), et
+- Admin (`Fiches.tsx`, administrateurs seulement) : bouton à côté des Messages, fiches du
+  gestionnaire à lire, vérifier et modifier (`docs/architecture.md`, « Écran Admin »), et
   onglets « Service », « Signalements » (`AdminReportsPanel.tsx` : tous les rapports des joueurs, case
   « corrigé ») et « Ajouter un jeu » (`AddGamePanel.tsx` : Download Station vers RomM, par le PC du propriétaire).
 - Un bouton montre toujours qu'il a agi (« Envoyé ✓ »…).

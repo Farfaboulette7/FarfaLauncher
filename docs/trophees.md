@@ -1,31 +1,55 @@
 # Trophées : mode d'emploi
 
-Un trophée est un défi que vous lancez à vos amis. Vous seul en créez et en accordez. Chaque trophée
-obtenu porte la photo du moment. Aucun rapport avec les succès RetroAchievements (onglet Succès).
+Un trophée est un défi à prouver par une photo. Un administrateur en crée, un joueur en propose. Aucun
+rapport avec les succès RetroAchievements (onglet Succès). L'aide des joueurs est dans le launcher :
+*Trophées → Comment ça marche*.
 
-Tout se fait dans *Fiches → Trophées*, **depuis la maison** (ailleurs : consultation seulement).
+La gestion est dans *Admin → Trophées*, pour les administrateurs de RomM, de partout.
+
+## Qui fait quoi
+
+| | Joueur | Auteur (son trophée) | Administrateur |
+|---|---|---|---|
+| Créer | propose | | publie tout de suite |
+| Modifier | | propose, un administrateur accepte | tout de suite |
+| Valider ou refuser une photo | | oui, sauf la sienne | oui |
+| Archiver, remettre en service | | oui, sauf si un administrateur a archivé | oui |
+| Changer l'ordre, accorder, corriger une date, annuler | | | oui |
+
+Un trophée créé par un administrateur, ou avant la 1.5.2, appartient à tous les administrateurs : il est
+dans leurs « Mes créations ».
+
+## Répondre à une proposition
+
+*Admin → Trophées*, « Trophées proposés » : *Publier*, *Modifier puis publier*, ou *Refuser* avec un
+message. Une modification montre l'ancienne et la nouvelle version côte à côte. Si une étape disparaît, le
+nombre de demandes et de validations perdues est écrit avant d'accepter ; les joueurs touchés sont prévenus.
+
+Le texte a changé pendant votre lecture : rien n'est publié, la nouvelle version s'affiche.
 
 ## Créer un trophée
 
-1. *Trophées → Nouveau trophée* : le jeu, un titre, une description.
+1. *Trophées → Créer un trophée* (ou *Admin → Trophées*) : le jeu, un titre, une description.
 2. Un seul défi : rien d'autre à faire. Plusieurs : *Découper en étapes*, une ligne par étape.
-3. *Enregistrer*. Il apparaît aussitôt chez tout le monde.
+3. *Publier*. Il apparaît chez tout le monde, et sur Discord.
 
-**Plusieurs trophées qui se ressemblent** (les cartes Zombies) : *Dupliquer*, changer le titre,
-enregistrer. Les flèches règlent l'ordre affiché.
+**Plusieurs trophées qui se ressemblent** : *Dupliquer*, changer le titre, enregistrer. Chaque trophée
+publié fait une annonce Discord. Les flèches règlent l'ordre affiché.
 
 **Modifier** : ceux qui l'ont le gardent, même si vous ajoutez une étape. **Archiver** : il n'est plus
-proposé, mais reste dans les albums. Il se remet en service depuis *Archivés*. Rien ne se supprime.
+proposé, mais reste dans les albums. Rien ne se supprime.
 
 ## Répondre à une demande
 
-Le nombre sur l'onglet est celui des étapes à valider. Dans *Demandes* : regardez la photo (un clic
-l'agrandit), corrigez la date si besoin, ajoutez un message si vous voulez, puis *Valider* ou *Refuser*.
+La pastille de l'onglet *Trophées* compte les photos à valider pour **vos** trophées ; celle d'*Admin*
+compte le reste. Regardez la photo (un clic l'agrandit), ajoutez un message si vous voulez, puis *Valider*
+ou *Refuser*. Dans *Admin*, la date se corrige aussi.
 
 - Le joueur voit votre réponse au prochain affichage. Refusé, il peut renvoyer une photo.
 - Tant que ce n'est pas validé, les autres joueurs ne savent rien de la demande. La photo, elle, reste
   visible dans l'onglet Screenshots du jeu, comme toute capture.
 - « Nouvelle photo » : le joueur a déjà l'étape et veut changer d'image. L'ancienne reste en attendant.
+- « Le défi a changé depuis cette demande » : relisez le défi avant de répondre.
 
 ## Accorder sans demande, ou à plusieurs
 
@@ -36,31 +60,38 @@ joueur pourra en proposer une plus tard.
 ## Corriger
 
 *Joueurs* → le joueur : changer la date ou la photo d'une étape, ou l'annuler. Annuler une étape retire le
-trophée jusqu'à une nouvelle validation. Chaque décision est notée dans l'historique, sous *Demandes*.
+trophée jusqu'à une nouvelle validation. Chaque décision est notée dans l'historique.
 
 ## Les annonces Discord
 
-Un salon, visible par tous, annonce les trophées obtenus : « … a obtenu … ». *Paramètres du salon →
+Un salon, visible par tous, annonce les nouveaux défis et les trophées obtenus. *Paramètres du salon →
 Intégrations → Webhooks → Nouveau webhook → Copier l'URL*, puis coller l'adresse après `DISCORD_TROPHEES=`
 dans le `.env` du gestionnaire, sur le NAS, et le redémarrer (runbook du gestionnaire, §5).
 
-Les demandes ne passent pas par Discord : le compteur sur *Fiches* les signale dans le launcher.
+Les demandes et les propositions ne passent pas par Discord : les pastilles du launcher les signalent.
 
 Une adresse de webhook est un secret : jamais dans un message, un dépôt ou une capture. Ligne vide : pas
 d'annonce, tout le reste marche.
 
-## L'activité, en bas de l'onglet
-
-- **Derniers avis** : les 5 derniers avis publics de l'onglet Communauté. Un avis écrit, modifié ou
-  supprimé met jusqu'à 30 minutes pour changer ici.
-- **Derniers jeux** : les 3 derniers jeux de chaque joueur, avec son temps de jeu total. « Masquer mes
-  statistiques » et « Apparaître hors ligne » retirent les jeux du joueur, pas ses trophées ni ses avis.
-
 ## Sur le Steam Deck
 
-Onglet *Farfa project → Trophées*, et la page de chaque jeu. *Demander la validation* propose vos captures
-du jeu (STEAM + R1 pendant une partie). Le commentaire, le recadrage et la gestion se font sur PC.
-« Derniers avis » et « Derniers jeux » sont en bas de la liste ; A sur une ligne ouvre la page du jeu.
+Onglet *Trophées* de NieRDeck, mêmes cinq parties (L2 / R2). On y propose un trophée au clavier virtuel, on
+demande une validation avec ses captures (STEAM + R1 pendant une partie), on valide celles de ses trophées,
+on archive. Restent sur PC : le cadre de la photo, le filtre par joueur et l'écran *Admin*.
+
+## Refaire les images de l'aide
+
+Les 8 images sont dans `src/assets/aide/` (WebP, 128 Ko en tout). À refaire quand un écran montré change.
+Elles viennent de la version de test : joueurs, jeux et photos inventés, jamais les vrais.
+
+1. Ouvrir la version de test avec l'inspecteur, sous Linux, en thème clair et en fenêtre de départ
+   (1440 px). La reconstruire avant si l'écran vient de changer (`construire.py`) :
+   `WEBKIT_INSPECTOR_HTTP_SERVER=127.0.0.1:9333 python3 scripts/version-de-test/lancer.py`
+2. `node scripts/version-de-test/aide.mjs` (30 s, demande `ffmpeg`). Il remet le faux serveur à zéro, ouvre
+   chaque écran, dessine les cadres et les numéros, et remplace les images.
+3. Les regarder toutes. Un numéro a changé de sens : corriger aussi son texte dans
+   `src/components/TrophyHelp.tsx`.
+4. Reconstruire et relire l'aide dans le launcher.
 
 ## En cas de problème
 

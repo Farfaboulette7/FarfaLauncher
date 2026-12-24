@@ -48,7 +48,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | Module | Rôle |
 |---|---|
 | `lib.rs`, `main.rs` | Démarrage : dossiers, journaux, état partagé, liste des commandes. Fenêtre de 1440 × 880 par défaut (onglets d'un jeu sur une ligne), réduite à l'écran s'il est plus petit (`fit_to_screen`). |
-| `commands/` | Commandes appelées par l'interface : `session` (connexion), `library`, `install`, `launch`, `saves`, `mods`, `update`, `report`, `requests`, `fiches` (écran « Fiches » des administrateurs), `service` (son onglet « Service »), `ajouts` (son onglet « Ajouter un jeu »), `community`, `stats`, `presence`, `music`, `sounds`, `steam`, `system`, `window`. |
+| `commands/` | Commandes appelées par l'interface : `session` (connexion), `library`, `install`, `launch`, `saves`, `mods`, `update`, `report`, `requests`, `fiches` (écran « Admin » des administrateurs), `service` (son onglet « Service »), `ajouts` (son onglet « Ajouter un jeu »), `community`, `stats`, `presence`, `music`, `sounds`, `steam`, `system`, `window`. |
 | `romm/` | Client de l'API RomM : `auth` (connexion), `client` (HTTP, délais, règle du jeton), `library` (consoles, jeux), `saves`, `favorites`, `playtime`. Voir `docs/romm-api.md`. |
 | `manager.rs` | Catalogue de FarfaRomManager : recomps, émulateurs, choix de la recomp par jeu, et toutes les clés des fiches. |
 | `assets.rs` | Adresse du serveur des musiques et bruitages. |
@@ -87,18 +87,20 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `components/` | Éléments communs : `Choice` (listes YoRHa, jamais de `<select>`), `MusicMenu`, `ReportsInbox` (Messages), `Fiches` (fiches du gestionnaire, administrateurs) et son onglet `ServicePanel`, `UpdateDialog`, `Downloads`, `BoxArt` (boîte 3D)… |
 | `api/backend.ts` | Toutes les commandes Rust, typées. |
 | `offline.ts`, `refresh.ts`, `music.ts`, `sounds.ts`, `audioGuard.ts` | Hors ligne, rafraîchissement, musique, bruitages, filet audio (Linux). |
-| `components/Trophies.tsx`, `TrophyRequest.tsx`, `AdminTrophiesPanel.tsx`, `hooks/useTrophies.ts` | Trophées : onglet et album, demandes, gestion (§11). |
+| `components/TrophiesTab.tsx`, `Trophies.tsx`, `TrophyRequest.tsx`, `TrophyForm.tsx`, `TrophyReview.tsx`, `TrophyHelp.tsx`, `AdminTrophiesPanel.tsx`, `hooks/useTrophies.ts` | Trophées (§11) : onglet et sous-onglets, album, demande, proposition, validation, aide, gestion. |
 | `ingame/Overlay.tsx` | Menu en jeu (Select + Start maintenus, ou Ctrl + Maj + F6) : Reprendre, Prendre un screenshot, Quitter le jeu. |
 | `theme/` | Thème NieR (CSS, police). Toutes les couleurs sont des variables de `nier.css` ; le mode sombre les redéfinit sous `:root[data-theme="dark"]`, posé par `display.ts` (clé `farfa.theme`, bouton `components/ThemeButton.tsx` en haut à droite). |
 
 L'apparence est voulue par le propriétaire : voir la section « Interface » de `CLAUDE.md`.
 
-### Écran « Fiches » (administrateurs)
+### Écran « Admin » (administrateurs)
+
+Bouton « Admin » (`title`) de `lib-actions`, « Fiches » jusqu'à la 1.5.1.
 
 `components/Fiches.tsx` + `commands/fiches.rs` : les fiches de recomps et d'émulateurs du
 gestionnaire (`recomps/<Nom>.txt`, `emulateurs/<id>.txt`), lues et modifiées sans le partage du NAS.
 
-- Entrée : une icône dans `lib-actions`, à côté des Messages, **seulement** si `fiches_list`
+- Entrée : un bouton dans `lib-actions`, à côté des Messages, **seulement** si `fiches_list`
   répond (compte `admin` selon `GET /api/me` du gestionnaire, et gestionnaire qui a
   `/api/fiches`). Pour les autres comptes et avec un ancien gestionnaire (404), rien ne s'affiche.
   La liste est demandée une fois par compte (sans son d'erreur ; gardée par compte, pour qu'un
@@ -112,13 +114,8 @@ gestionnaire (`recomps/<Nom>.txt`, `emulateurs/<id>.txt`), lues et modifiées sa
   affiché a été vérifié valide), « Retirer » (en deux clics) / « Remettre en service ».
   L'enregistrement renvoie l'empreinte de la version ouverte : une fiche changée entre-temps est
   refusée par le gestionnaire plutôt qu'écrasée.
-- Hors de la maison (`modification: false`), le message « Modification possible seulement
-  depuis la maison » s'affiche, avec l'adresse vue par le gestionnaire, et les boutons d'écriture
-  sont désactivés. L'écriture ne marche **que depuis la maison**, mais depuis **n'importe quel
-  appareil de la maison** : le DNS local de la maison mène le nom du gestionnaire à l'adresse du
-  NAS sur le réseau local (sinon la box renvoie la connexion avec son adresse publique). Pas par
-  le VPN du propriétaire (choix du propriétaire). Réglage et vérification :
-  `docs/ajouter-un-jeu.md` du gestionnaire.
+- De partout depuis la 1.5.2 (gestionnaire : `docs/securite.md`, SG18). Un gestionnaire plus ancien refuse
+  hors de la maison : son message s'affiche.
 
 #### Onglet « Ajouter un jeu »
 
@@ -133,7 +130,7 @@ gestionnaire (`recomps/<Nom>.txt`, `emulateurs/<id>.txt`), lues et modifiées sa
 - Recherche (sans accents ni majuscules, 200 lignes au plus), console choisie avec `Choice`
   (proposée d'après l'extension), sous-dossier facultatif (jeu PC : un dossier au nom du jeu),
   cible affichée (`roms/<console>/…`), rappels de `docs/ajouter-un-jeu.md` (jeu PC, R8…).
-- « Ajouter à RomM » (`POST /api/ajouts/demandes`, depuis n'importe quel appareil de la maison, pas par le VPN, comme les fiches) dépose une
+- « Ajouter à RomM » (`POST /api/ajouts/demandes`, comme les fiches, de partout) dépose une
   demande. Le PC la traite à son prochain passage (3 min) : lien physique par SSH, scan RomM de
   cette console, puis « fait » ou « échec » avec la raison. Le suivi (`GET /api/ajouts/demandes`)
   est relu toutes les 15 s tant qu'une demande attend. PC éteint (`pcEnLigne`, même signal que
@@ -147,17 +144,16 @@ gestionnaire (`recomps/<Nom>.txt`, `emulateurs/<id>.txt`), lues et modifiées sa
 - Pas sur le Steam Deck : `commands/` n'est compilé qu'avec l'interface (`gui`), NieRDeck n'a pas
   cet écran. Linux (AppImage) et Mac : même écran que Windows.
 
-#### Onglets de la fenêtre « Fiches »
+#### Onglets de la fenêtre « Admin »
 
 La fenêtre a des onglets (`ONGLETS` dans `Fiches.tsx`, style `inbox-tabs` de la fenêtre Messages) :
 « Fiches » (ci-dessus) et « Service ». Ajouter un onglet : une ligne dans `ONGLETS`, une ligne
-`{onglet === "…" && <Composant />}` dans le rendu, et le composant dans son propre fichier. Le
-bandeau « Modification possible seulement depuis la maison » ne concerne que l'onglet « Fiches ».
+`{onglet === "…" && <Composant />}` dans le rendu, et le composant dans son propre fichier.
 
 #### Onglet « Service » (tableau de bord du gestionnaire)
 
 `components/ServicePanel.tsx` (+ `.css`) + `commands/service.rs` : le propriétaire voit d'un coup
-d'œil si le service va bien, sans SSH ni journaux. Lecture seule, aussi hors de la maison.
+d'œil si le service va bien, sans SSH ni journaux. Lecture seule.
 
 - Source : `GET /api/service` du gestionnaire (administrateur revérifié toutes les 60 s ; détail
   des champs dans le `README.md` du gestionnaire, mode d'emploi dans son `docs/runbook.md`,
@@ -176,7 +172,7 @@ d'œil si le service va bien, sans SSH ni journaux. Lecture seule, aussi hors de
 - « Actualiser » relit tout et affiche « Actualisé ✓ <heure> ».
 - Gestionnaire d'avant cette route (404) : `null`, l'onglet dit qu'il faut déployer le
   gestionnaire, sans erreur. 403 (compte plus administrateur) : message d'erreur habituel.
-- Pas sur le Steam Deck (comme l'écran « Fiches »). Linux et Mac : même onglet.
+- Pas sur le Steam Deck (comme tout l'écran « Admin »). Linux et Mac : même onglet.
 
 ## 4. Le parcours d'un joueur
 
@@ -343,7 +339,10 @@ chaque release.
   faites depuis le lancement (`userdata/<compte>/760/remote/<raccourci>/screenshots`) et les range sur
   le jeu. Les originaux restent dans Steam. `synchroniser` renvoie celles qui attendent.
 - Trophées : `trophees` (lit et envoie ce qui attend), `trophee-demander` (JSON sur l'entrée standard),
-  `trophee-oublier <clé>`. Le recadrage de la photo et la gestion restent sur le PC.
+  `trophee-oublier <clé>`, `trophee-proposer` et `trophee-creer` (JSON), `trophee-retirer <id> oui|non`,
+  `trophee-archiver <id> oui|non`, `trophee-decider <id> admin|auteur` (JSON). Chaque écriture renvoie la
+  même vue que `trophees`. `noms` ne sert plus qu'aux NieRDeck d'avant la 1.5.2. Le recadrage de la photo
+  et la gestion restent sur le PC.
 
 Conséquence : toucher à `play.rs`, `save_sync.rs`, `install/` ou `pc/`, c'est aussi toucher
 au Deck. La CI compile le moteur à chaque push (`ci.yml`, job `deck`). Le smoke test utilise
@@ -390,7 +389,7 @@ Start / Select ; elle reste en mémoire et n'est écrite que si le joueur choisi
 
 ## 11. Trophées
 
-Défis créés et accordés par l'administrateur. Aucun lien avec RetroAchievements (`achievements.rs`,
+Défis créés par un administrateur ou proposés par un joueur. Aucun lien avec RetroAchievements (`achievements.rs`,
 onglet Succès). Mode d'emploi : [trophees.md](trophees.md). Règles et stockage : `docs/architecture.md`
 §6.10 du gestionnaire, qui décide de tout.
 
@@ -401,9 +400,12 @@ onglet Succès). Mode d'emploi : [trophees.md](trophees.md). Règles et stockage
   prise serveur éteint n'a son identifiant RomM qu'une fois envoyée). Sa `key` évite les doublons. Elle
   porte le compte du joueur : un autre joueur connecté sur ce PC ne l'envoie pas. Refusée par le serveur,
   elle s'arrête et le joueur voit pourquoi.
+- **Proposition** (trophée ou modification) : gardée dans `propositions-trophees.json`, envoyée comme une
+  demande, avec un identifiant fait ici : un double envoi ne fait pas de doublon. Valider, refuser,
+  archiver et répondre à une proposition demandent une connexion : rien n'est gardé pour plus tard.
+- **Qui voit quels boutons** : `created` et `toReview` viennent du serveur, qui revérifie à chaque action.
 - **Suppression d'une capture** : le serveur dit si elle sert à un trophée (`check_unused`) ; serveur
   injoignable, une capture déjà envoyée ne se supprime de toute façon pas.
-- **Activité** (`Activity.tsx`, bas de l'onglet) : champ `activity` de la même lecture, donc gardé hors
-  ligne aussi. Le serveur ne donne que l'identifiant des jeux ; un jeu inconnu de la bibliothèque est
-  demandé à RomM, et n'a pas de ligne tant que RomM ne répond pas.
+- **Aide** (`TrophyHelp.tsx`) : images dans `src/assets/aide/`, refaites par un script
+  ([trophees.md](trophees.md#refaire-les-images-de-laide)).
 - **Textes** : ceux des joueurs et de l'administrateur sont affichés comme du texte, jamais du HTML.

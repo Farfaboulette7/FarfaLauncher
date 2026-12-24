@@ -18,7 +18,7 @@ Résumé : **1 critique, 5 élevées, 4 moyennes, 8 faibles.**
 | SL8 | en partie : le moteur du Deck se compile en lecture seule |
 | SL3 | **risque accepté** par le propriétaire le 2026-11-26 (voir SL3) |
 | SL9 à SL18 | corrigés (1.2.5) ; limites notées sous SL10 et SL11 |
-| SL19 | **nouvelle surface (phase 3)** : écran « Fiches » des administrateurs, voir SL19 |
+| SL19 | **nouvelle surface (phase 3)** : écran « Admin » (« Fiches » avant la 1.5.2), voir SL19 |
 
 Comment lire ce rapport :
 - **Où** : le fichier et la ligne à regarder.
@@ -291,19 +291,14 @@ Outils passés :
   (voir SL2). Le jeton RomM d'un administrateur, gardé par le launcher, permet maintenant d'en
   écrire une à distance.
 - Protections (dans le gestionnaire, le launcher ne décide rien) : compte `admin` revérifié
-  auprès de RomM toutes les 60 s ; écriture seulement depuis le réseau local de la maison,
-  depuis n'importe quel appareil de la maison (DNS local), pas par le VPN (adresse vue par le
-  proxy, un seul élément dans `X-Forwarded-For`) ;
-  fiche validée avant d'être écrite (clé inconnue refusée) ; noms de fichiers
-  contrôlés (des deux côtés) ; ancienne version gardée ; jamais de suppression (retirer =
+  auprès de RomM toutes les 60 s ; fiche validée avant d'être écrite (clé inconnue refusée) ; noms de
+  fichiers contrôlés (des deux côtés) ; ancienne version gardée ; jamais de suppression (retirer =
   renommer, sans écraser) ; alerte Discord à chaque écriture (compte, adresse, fichier, nombre de
   lignes changées : jamais le contenu des fiches).
-- Ce qui reste : un jeu ou émulateur piégé lancé sur le PC de l'administrateur lit le jeton
-  (SL11) et, depuis la maison, peut écrire une fiche. Risque accepté par le propriétaire : un
-  appareil du VPN du propriétaire qui joint directement le port du gestionnaire peut forger une
-  adresse de la maison (il lui faut quand même un jeton admin ; détails dans le `docs/securite.md`
-  du gestionnaire, SG18). L'alerte Discord et l'historique permettent de le voir et de revenir en
-  arrière (runbook du gestionnaire, §16).
+- Depuis la 1.5.2 (2026-12-24, choix du propriétaire), l'écriture n'est plus limitée à la maison.
+- Ce qui reste, accepté : un jeu ou émulateur piégé lancé sur le PC d'un administrateur lit le jeton
+  (SL11), et ce jeton permet d'écrire une fiche **depuis n'importe où**. L'alerte Discord et
+  l'historique permettent de le voir et de revenir en arrière (runbook du gestionnaire, §16).
 - Aucun nouveau scope RomM : l'écran utilise le même jeton et `GET /api/me` du gestionnaire.
 - Tests : `commands::fiches::tests` (noms refusés et encodés, message du gestionnaire affiché).
 

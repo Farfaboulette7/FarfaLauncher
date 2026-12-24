@@ -231,10 +231,12 @@ et `raccourci`.
 |---|---|
 | « Elle partira au retour du serveur » | Normal (NAS éteint de 2 h à 6 h). Elle part seule, une seule fois. |
 | « Demande non envoyée » et une raison | Trophée archivé, étape retirée, capture disparue. « Oublier cette demande », puis en refaire une. |
+| « 5 propositions en attente » | Limite par joueur. Attendre une réponse, ou en retirer une dans « Mes créations ». |
+| « Ce trophée a changé entre-temps » | Quelqu'un l'a modifié. Relire la version affichée, puis recommencer. |
 | Rien n'attend, rien n'est arrivé | Un autre joueur est connecté sur ce PC : la demande attend le retour du premier. |
 | « Cette capture sert à un trophée » | Changer d'abord la photo du trophée ; une fois la nouvelle validée, l'ancienne se supprime. |
 
-La file est `demandes-trophees.json`, à côté des réglages. Côté serveur : runbook du gestionnaire, §22.
+Les files sont `demandes-trophees.json` et `propositions-trophees.json`, à côté des réglages. Côté serveur : runbook du gestionnaire, §22.
 
 ### Plus de musique ni de bruitages
 
