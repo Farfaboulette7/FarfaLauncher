@@ -55,6 +55,7 @@ Commandes (réponses en JSON, une ligne par message) :
                                 title, description, steps } sur l'entrée standard), renvoie `trophees`
   trophee-retirer <id> oui|non  retire une proposition (oui : le serveur l'a déjà reçue), renvoie `trophees`
   trophee-creer                 crée un trophée, publié aussitôt (administrateur, même JSON)
+  trophee-archiver <id> oui|non  archive un trophée du joueur, ou le remet en service, renvoie `trophees`
   trophee-decider <id> admin|auteur
                                 valide ou refuse une demande (JSON { account, step, key, shot, accept,
                                 message, date } sur l'entrée standard), renvoie `trophees`
@@ -470,6 +471,12 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
             let state = open_state();
             let body: Value = serde_json::from_str(&read_text()?).map_err(|_| AppError::Internal)?;
             crate::trophies::create(&state, &body).await?;
+            trophies(&state).await
+        }
+        "trophee-archiver" => {
+            let state = open_state();
+            let archived = rest.get(1).is_some_and(|a| a == "oui");
+            crate::trophies::act(&state, false, rest.first().ok_or(AppError::Internal)?, "/archive", &json!({ "archived": archived })).await?;
             trophies(&state).await
         }
         "trophee-decider" => {
