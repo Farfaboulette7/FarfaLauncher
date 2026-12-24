@@ -26,6 +26,8 @@ use crate::state::AppState;
 
 pub const UNSORTED: &str = "a-classer";
 pub const IMPORT: &str = "import";
+/// Suppressions à refaire au retour du serveur : un fichier vide `<romId>/<nom>` par capture.
+const TO_DELETE: &str = "a-supprimer";
 const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// Dossier des captures en attente.
@@ -185,11 +187,21 @@ pub fn assign(config_dir: &Path, key: &str, rom_id: i64, date: Option<i64>) -> A
         .map_err(|e| log_err(AppError::Disk, "rangement d'une capture", e))
 }
 
-/// Retient à quel compte appartiennent les captures en attente (« serveur numéro »). Un autre
-/// compte se connecte : celles d'avant sont mises de côté, et reviennent avec leur joueur.
+/// Compte écrit dans le fichier `compte` : « serveur numéro ».
+fn owner(server: &str, user_id: i64) -> String {
+    format!("{} {user_id}", server.trim_end_matches('/'))
+}
+
+fn owner_file(config_dir: &Path) -> PathBuf {
+    root(config_dir).join("compte")
+}
+
+/// Retient à quel compte appartiennent les captures en attente. Un autre compte se connecte :
+/// celles d'avant sont mises de côté, et reviennent avec leur joueur. En cas d'échec, le fichier
+/// `compte` garde l'ancien compte : `send_pending` n'envoie alors rien.
 pub fn set_owner(config_dir: &Path, server: &str, user_id: i64) {
-    let file = root(config_dir).join("compte");
-    let owner = format!("{server} {user_id}");
+    let file = owner_file(config_dir);
+    let owner = owner(server, user_id);
     let before = std::fs::read_to_string(&file).ok();
     if before.as_ref() == Some(&owner) {
         return;
@@ -197,8 +209,8 @@ pub fn set_owner(config_dir: &Path, server: &str, user_id: i64) {
     let waiting = root(config_dir);
     let aside = |owner: &str| waiting.join(format!("compte-{}", &crate::cache::hash_name(owner)[..16]));
     let done = before
-        .map_or(Ok(()), |before| move_games(&waiting, &aside(&before)))
-        .and_then(|_| move_games(&aside(&owner), &waiting))
+        .map_or(Ok(()), |before| move_captures(&waiting, &aside(&before)))
+        .and_then(|_| move_captures(&aside(&owner), &waiting))
         .and_then(|_| std::fs::create_dir_all(&waiting))
         .and_then(|_| crate::safe_file::write_atomic(&file, &owner));
     if let Err(e) = done {
@@ -206,10 +218,15 @@ pub fn set_owner(config_dir: &Path, server: &str, user_id: i64) {
     }
 }
 
-/// Déplace les captures de chaque jeu d'un dossier à l'autre.
-fn move_games(from: &Path, to: &Path) -> std::io::Result<()> {
-    for rom_id in waiting_games(from) {
-        let (from, to) = (from.join(rom_id.to_string()), to.join(rom_id.to_string()));
+/// Déplace toutes les captures d'un joueur (jeux, à classer, importées, à supprimer) d'un dossier
+/// à l'autre.
+fn move_captures(from: &Path, to: &Path) -> std::io::Result<()> {
+    let games = |dir: &Path, prefix: &str| waiting_games(dir).into_iter().map(|id| format!("{prefix}{id}")).collect::<Vec<_>>();
+    let mut dirs = games(from, "");
+    dirs.extend(games(&from.join(TO_DELETE), &format!("{TO_DELETE}/")));
+    dirs.extend([UNSORTED, IMPORT].iter().filter(|d| from.join(d).is_dir()).map(|d| d.to_string()));
+    for dir in dirs {
+        let (from, to) = (from.join(&dir), to.join(&dir));
         std::fs::create_dir_all(&to)?;
         for file in std::fs::read_dir(&from)?.filter_map(Result::ok) {
             std::fs::rename(file.path(), to.join(file.file_name()))?;
@@ -246,7 +263,7 @@ pub fn take_from_steam(config_dir: &Path, steam: &Path, shortcut: u32, rom_id: i
 }
 
 /// Efface une capture en attente et sa copie du cache. Partie entre-temps, même en partie : elle
-/// est aussi supprimée de RomM.
+/// est aussi supprimée de RomM, tout de suite ou au retour du serveur.
 pub async fn delete_local(state: &AppState, key: &str) -> AppResult<()> {
     let file = local_file(&state.config_dir, key).ok_or(AppError::Internal)?;
     crate::pictures::forget(state, key);
@@ -258,20 +275,47 @@ pub async fn delete_local(state: &AppState, key: &str) -> AppResult<()> {
     let (dir, name) = key.split_once('/').unwrap_or_default();
     // À classer ou importée : jamais envoyée.
     let Ok(rom_id) = dir.parse::<i64>() else { return Ok(()) };
-    let sent = async {
-        // L'envoi en cours finit d'abord : il voit que le fichier n'est plus là.
-        let _one = SENDING.lock().await;
-        let game = read_game(&state.client()?, rom_id).await?;
-        for shot in game.all_user_screenshots.iter().filter(|s| s.user_id == game.me && s.file_name == name) {
-            delete(state, shot.id).await?;
+    // L'envoi en cours finit d'abord : il voit que le fichier n'est plus là.
+    let _one = SENDING.lock().await;
+    match delete_named(state, rom_id, name).await {
+        // Serveur éteint : un envoi a pu commencer avant la coupure, on revérifiera à son retour.
+        Err(AppError::ServerUnreachable | AppError::Server | AppError::AuthInvalid) if was_here => {
+            let dir = root(&state.config_dir).join(TO_DELETE).join(rom_id.to_string());
+            std::fs::create_dir_all(&dir)
+                .and_then(|_| std::fs::write(dir.join(name), b""))
+                .map_err(|e| log_err(AppError::Disk, "suppression à refaire", e))
         }
-        Ok(())
-    };
-    match sent.await {
-        // Serveur éteint : elle n'était qu'ici.
-        Err(AppError::ServerUnreachable | AppError::Server) if was_here => Ok(()),
         result => result,
     }
+}
+
+/// Supprime de RomM la capture `name` du joueur, si elle y est.
+async fn delete_named(state: &AppState, rom_id: i64, name: &str) -> AppResult<()> {
+    let game = read_game(&state.client()?, rom_id).await?;
+    for shot in game.all_user_screenshots.iter().filter(|s| s.user_id == game.me && s.file_name == name) {
+        delete(state, shot.id).await?;
+    }
+    Ok(())
+}
+
+/// Refait les suppressions demandées pendant que le serveur était éteint.
+async fn delete_pending(state: &AppState) {
+    let todo = root(&state.config_dir).join(TO_DELETE);
+    for rom_id in waiting_games(&todo) {
+        for mark in std::fs::read_dir(todo.join(rom_id.to_string())).into_iter().flatten().filter_map(Result::ok) {
+            if !is_owner(state).await || delete_named(state, rom_id, &mark.file_name().to_string_lossy()).await.is_err() {
+                return;
+            }
+            let _ = std::fs::remove_file(mark.path());
+        }
+    }
+}
+
+/// Le compte connecté est-il celui des captures en attente ? Sans réponse sûre : non.
+async fn is_owner(state: &AppState) -> bool {
+    let Ok(client) = state.online_client() else { return false };
+    let Ok(me) = auth::me(&client).await else { return false };
+    std::fs::read_to_string(owner_file(&state.config_dir)).is_ok_and(|o| o == owner(client.base(), me.id))
 }
 
 /// Supprime une capture de RomM (le serveur refuse celles des autres).
@@ -312,6 +356,7 @@ pub async fn send_pending(state: &AppState, during: Duration) -> AppResult<Vec<i
     let _one = SENDING.lock().await;
     let started = std::time::Instant::now();
     let mut sent = Vec::new();
+    delete_pending(state).await;
     for rom_id in waiting_games(&root(&state.config_dir)) {
         for shot in local(&state.config_dir, &rom_id.to_string()) {
             if started.elapsed() > during {
@@ -319,10 +364,14 @@ pub async fn send_pending(state: &AppState, during: Duration) -> AppResult<Vec<i
             }
             let Some(path) = shot.file.as_deref().and_then(|k| local_file(&state.config_dir, k)) else { continue };
             let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+            // Compte vérifié avant de lire le fichier : si un autre joueur se connecte entre les deux,
+            // `set_owner` l'a déjà mis de côté et la lecture échoue.
+            let Ok(client) = state.online_client() else { return Ok(sent) };
+            if !is_owner(state).await {
+                return Ok(sent);
+            }
             // Effacée par le joueur entre-temps.
             let Ok(jpeg) = std::fs::read(&path) else { continue };
-            // Hors ligne entre deux envois : ceux déjà partis sont quand même signalés.
-            let Ok(client) = state.online_client() else { return Ok(sent) };
             match upload(&client, rom_id, &name, jpeg, &path).await {
                 Ok(()) => {
                     let _ = std::fs::remove_file(&path);
@@ -410,12 +459,15 @@ mod tests {
     #[test]
     fn another_account_does_not_send_them() {
         let dir = temp();
-        let folder = root(&dir).join("42");
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join(new_name(OffsetDateTime::now_utc())), b"x").unwrap();
+        for folder in ["42", UNSORTED, "a-supprimer/42"] {
+            std::fs::create_dir_all(root(&dir).join(folder)).unwrap();
+            std::fs::write(root(&dir).join(folder).join(new_name(OffsetDateTime::now_utc())), b"x").unwrap();
+        }
         for (user, waiting) in [(1, 1), (1, 1), (2, 0), (1, 1)] {
             set_owner(&dir, "https://romm.example.org", user);
-            assert_eq!(local(&dir, "42").len(), waiting, "compte {user}");
+            for folder in ["42", UNSORTED, "a-supprimer/42"] {
+                assert_eq!(local(&dir, folder).len(), waiting, "compte {user}, {folder}");
+            }
         }
         std::fs::remove_dir_all(dir).unwrap();
     }
@@ -473,6 +525,27 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    // Supprimée pendant une coupure : refaite au retour du serveur, seulement avec le bon compte.
+    #[tokio::test]
+    async fn deletion_is_replayed_when_the_server_returns() {
+        let dir = temp();
+        let state = AppState::new(dir.clone(), dir.join("log"), dir.join("cache"), dir.join("jeux"));
+        let name = new_name(OffsetDateTime::now_utc());
+        std::fs::create_dir_all(root(&dir).join("42")).unwrap();
+        std::fs::write(root(&dir).join("42").join(&name), b"jpeg").unwrap();
+        state.set_client(Some(RommClient::new("http://127.0.0.1:9", Some("rmm_x".into())).unwrap()));
+        delete_local(&state, &format!("42/{name}")).await.unwrap();
+        let (base, calls) = fake_romm(0, &name);
+        state.set_client(Some(RommClient::new(&base, Some("rmm_x".into())).unwrap()));
+        let deleted = || calls.lock().unwrap().iter().filter(|c| c.starts_with("DELETE")).count();
+        for (user, count) in [(1, 0), (7, 1), (7, 1)] {
+            std::fs::write(owner_file(&dir), owner(&base, user)).unwrap();
+            send_pending(&state, Duration::MAX).await.unwrap();
+            assert_eq!(deleted(), count, "compte {user}");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     // Supprimée ici pendant l'envoi : retirée de RomM, jamais rendue publique.
     #[tokio::test]
     async fn deleting_during_the_upload() {
@@ -492,15 +565,19 @@ mod tests {
         std::fs::create_dir_all(&folder).unwrap();
         let name = new_name(OffsetDateTime::now_utc());
         std::fs::write(folder.join(&name), b"jpeg").unwrap();
-        let (base, calls) = fake_romm(2, &name);
+        let (base, calls) = fake_romm(4, &name);
         state.set_client(Some(RommClient::new(&base, Some("rmm_x".into())).unwrap()));
+        // Compte des captures inconnu : rien ne part.
+        assert!(send_pending(&state, Duration::MAX).await.unwrap().is_empty() && !calls.lock().unwrap().iter().any(|c| c.starts_with("POST")));
+        set_owner(&dir, &base, 7);
         assert!(send_pending(&state, Duration::MAX).await.unwrap().is_empty());
         assert!(folder.join(&name).exists());
         assert_eq!(send_pending(&state, Duration::MAX).await.unwrap(), vec![42]);
         assert!(!folder.join(&name).exists());
         let post = format!("POST /api/screenshots?rom_id=42 {name}");
         let put = "PUT /api/screenshots/7 ".to_string();
-        assert_eq!(*calls.lock().unwrap(), vec![post.clone(), put.clone(), post, put]);
+        let calls: Vec<String> = calls.lock().unwrap().iter().filter(|c| !c.starts_with("GET")).cloned().collect();
+        assert_eq!(calls, vec![post.clone(), put.clone(), post, put]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
