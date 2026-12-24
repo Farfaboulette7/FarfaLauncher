@@ -99,8 +99,7 @@ pub enum AppError {
     PlutoniumMissing,
     #[error("Choisissez un mode de jeu.")]
     ModeRequired,
-    /// Refus expliqué par le gestionnaire (écran « Fiches » des administrateurs : fiche invalide,
-    /// modification hors de la maison…) : son message est montré tel quel.
+    /// Refus expliqué par le gestionnaire (écran « Admin » : fiche invalide, trophée changé…) : son message est montré tel quel.
     #[error("{message}")]
     Refused { message: String },
     #[error("L'image de la capture est noire : ce jeu bloque les captures en plein écran exclusif. Dans ses options d'affichage, choisissez « fenêtré sans bordure ».")]

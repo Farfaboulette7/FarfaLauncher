@@ -3,7 +3,7 @@
 //! passer par le partage du NAS.
 //!
 //! Tout le contrôle est fait par le gestionnaire (`/api/fiches`, voir son `docs/securite.md`) :
-//! compte administrateur de RomM, écriture seulement depuis la maison (pas par le VPN), fiche validée
+//! compte administrateur de RomM, fiche validée
 //! avant d'être écrite, ancienne version gardée, jamais de suppression. Ici, on ne fait que
 //! relayer, avec des noms de fichiers contrôlés et encodés dans l'adresse.
 //!
@@ -36,11 +36,6 @@ pub struct FicheInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FichesList {
-    /// L'adresse vue par le gestionnaire permet d'écrire (réseau local de la maison).
-    pub modification: bool,
-    /// Adresse vue par le gestionnaire (aide quand la modification est refusée).
-    #[serde(default)]
-    pub adresse: String,
     pub fiches: Vec<FicheInfo>,
 }
 
@@ -196,8 +191,8 @@ mod tests {
 
     #[test]
     fn manager_refusal_is_shown_as_its_message() {
-        let e = refusal(403, r#"{"detail":"Modification possible seulement depuis la maison"}"#);
-        assert_eq!(e.to_string(), "Modification possible seulement depuis la maison");
+        let e = refusal(403, r#"{"detail":"La fiche a changé"}"#);
+        assert_eq!(e.to_string(), "La fiche a changé");
         // « Not Found » de FastAPI (route absente) : traduit.
         assert_eq!(refusal(404, r#"{"detail":"Not Found"}"#).to_string(), "Introuvable, ou gestionnaire trop ancien pour cet écran.");
         assert_eq!(e.code(), "refused");
@@ -208,10 +203,9 @@ mod tests {
     #[test]
     fn reads_the_list_of_the_manager() {
         let l: FichesList = serde_json::from_str(
-            r#"{"modification":false,"adresse":"203.0.113.7","fiches":[{"dossier":"recomps","nom":"A.txt","etat":"invalide","erreur":"x (recomps/A.txt, ligne 2)","ligne":2,"modifiee":1}]}"#,
+            r#"{"modification":true,"adresse":"203.0.113.7","fiches":[{"dossier":"recomps","nom":"A.txt","etat":"invalide","erreur":"x (recomps/A.txt, ligne 2)","ligne":2,"modifiee":1}]}"#,
         )
         .unwrap();
-        assert!(!l.modification);
         assert_eq!(l.fiches[0].ligne, Some(2));
     }
 }

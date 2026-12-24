@@ -1,19 +1,16 @@
-// Onglet « Ajouter un jeu » de l'écran Fiches (administrateurs) : un fichier ou un dossier de
+// Onglet « Ajouter un jeu » de l'écran Admin : un fichier ou un dossier de
 // Download Station devient un jeu de RomM, sans passer par le NAS.
 // - La liste de Download Station est publiée par le PC du propriétaire (toutes les 3 min au plus) ;
 //   chaque élément dit s'il est déjà lié dans RomM.
 // - « Ajouter à RomM » dépose une demande au gestionnaire. Le PC du propriétaire fait le lien
 //   physique (pas de copie, règle R9) et le scan RomM de cette console à son prochain passage, puis
 //   la demande passe en « fait » ou « échec ». PC éteint : la demande attend.
-// - Demande seulement depuis la maison, comme les fiches (le gestionnaire refait tous les contrôles,
-//   docs/securite.md du gestionnaire, SG19).
+// Le gestionnaire refait tous les contrôles (son docs/securite.md, SG19).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AjoutDemande, AjoutsList, backend, DsElement, errorMessage } from "../api/backend";
 import { Choice } from "./Choice";
 import "./AddGamePanel.css";
 
-/** Message du gestionnaire quand l'adresse n'est pas celle de la maison (le VPN ne suffit pas). */
-const HORS_MAISON = "Modification possible seulement depuis la maison";
 /** Lignes montrées au plus : la liste compte des milliers de ROM (collections). */
 const MAX_ROWS = 200;
 /** Dossier de console des jeux PC (plateforme « Ordinateur ») : un jeu y a son propre dossier. */
@@ -170,11 +167,6 @@ export function AddGamePanel() {
 
   return (
     <div className="addgame">
-      {!data.modification && (
-        <p className="n-alert">
-          {HORS_MAISON}. <span className="n-hint">Adresse vue par le gestionnaire : {data.adresse || "?"}</span>
-        </p>
-      )}
       {!data.pcEnLigne && (
         <p className="n-hint addgame-pc">
           Le PC du propriétaire semble éteint{data.pcVuA ? ` (vu le ${new Date(data.pcVuA * 1000).toLocaleString("fr-FR")})` : ""} : une demande
@@ -267,7 +259,7 @@ export function AddGamePanel() {
                 <Reminders console_={console_} element={selected} />
                 {inRomm && <p className="n-hint">Déjà dans RomM : rien à ajouter.</p>}
                 <div className="fiches-toolbar">
-                  <button className="n-btn n-btn--sm" onClick={send} disabled={!data.modification || !console_ || busy || inRomm}>
+                  <button className="n-btn n-btn--sm" onClick={send} disabled={!console_ || busy || inRomm}>
                     {busy ? "Envoi…" : "Ajouter à RomM"}
                   </button>
                   {done && <span className="n-hint">{done}</span>}

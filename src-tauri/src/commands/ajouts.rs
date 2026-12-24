@@ -7,7 +7,7 @@
 //!   qui ne voit pas ce dossier) ;
 //! - une demande est un petit fichier sur le NAS ; le PC du propriétaire fait le lien physique et
 //!   le scan RomM à son prochain passage (3 min), puis écrit le résultat (« fait » ou « échec ») ;
-//! - compte administrateur de RomM, demande seulement depuis la maison (comme les fiches).
+//! - compte administrateur de RomM.
 //!
 //! Pas sur le Steam Deck (module `commands`, interface seulement).
 
@@ -103,10 +103,6 @@ pub struct AjoutDemande {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AjoutsList {
-    /// L'adresse vue par le gestionnaire permet de demander (réseau local de la maison).
-    pub modification: bool,
-    #[serde(default)]
-    pub adresse: String,
     /// Le PC du propriétaire a donné signe de vie depuis moins de 8 min.
     #[serde(default)]
     pub pc_en_ligne: bool,

@@ -959,7 +959,7 @@ pub fn base_url(settings: &Settings) -> Option<String> {
 }
 
 /// Envoie une requête au gestionnaire. Un refus expliqué (`{"detail": "…"}` en 400, 403, 404,
-/// 409, 413 ou 422 : fiche invalide, hors de la maison, fiche changée…) devient un message
+/// 409, 413 ou 422 : fiche invalide, fiche changée…) devient un message
 /// lisible (`AppError::Refused`) ; le reste suit les règles habituelles (`check`).
 pub async fn send_explained(client: &RommClient, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
     let resp = req.send().await.map_err(|e| log_err(AppError::ServerUnreachable, "requête HTTP", error_chain(&e)))?;

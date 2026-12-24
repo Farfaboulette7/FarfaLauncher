@@ -1,11 +1,11 @@
-// Écran « Fiches » des administrateurs : les fiches de recomps et d'émulateurs de FarfaRomManager,
+// Écran « Admin » : les fiches de recomps et d'émulateurs de FarfaRomManager,
 // lues, vérifiées et modifiées sans passer par le partage du NAS.
 // - `FichesButton` : icône en haut à droite, montrée seulement à un administrateur de RomM
 //   (le gestionnaire répond `null` pour les autres comptes, et un ancien gestionnaire n'a pas la route).
 // - La liste : état de chaque fiche (valide, invalide, retirée).
 // - `NewRecompForm` : formulaire des clés principales, qui produit le texte d'une nouvelle recomp.
 // - `FicheEditor` : texte de la fiche, numéros de ligne, « Vérifier » (validateur du gestionnaire)
-//   et « Enregistrer » (seulement une fois vérifiée, et seulement depuis la maison).
+//   et « Enregistrer » (seulement une fois vérifiée).
 // - Onglets (`ONGLETS`) : « Fiches » (ce fichier), « Service » (tableau de bord du gestionnaire,
 //   `ServicePanel.tsx`), « Signalements » (tous les rapports des joueurs, à cocher une fois corrigés,
 //   `AdminReportsPanel.tsx`) et « Ajouter un jeu » (Download Station vers RomM, `AddGamePanel.tsx`).
@@ -29,8 +29,6 @@ import { useTrophies } from "../hooks/useTrophies";
 import "./ReportsInbox.css";
 import "./Fiches.css";
 
-/** Message du gestionnaire quand l'adresse n'est pas celle de la maison (le VPN ne suffit pas). */
-const HORS_MAISON = "Modification possible seulement depuis la maison";
 const DOSSIERS: { value: FicheDossier; label: string }[] = [
   { value: "recomps", label: "Recomps" },
   { value: "emulateurs", label: "Émulateurs" },
@@ -87,8 +85,9 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
   const [onglet, setOnglet] = useState<Onglet>("fiches");
   const [view, setView] = useState<View>({ kind: "list" });
   const [error, setError] = useState<string | null>(null);
-  /** Demandes de trophées à valider. */
-  const pending = useTrophies().view?.data?.pending ?? 0;
+  /** Captures à valider et trophées proposés. */
+  const trophies = useTrophies().view?.data;
+  const pending = trophies?.pending ?? 0;
   // Change à chaque fiche ouverte : l'éditeur repart de zéro. Enregistrer ou retirer ne le change
   // pas (l'éditeur garde son message « Enregistré ✓ »).
   const [opened, setOpened] = useState(0);
@@ -149,7 +148,7 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
 
   return (
     <>
-      <button className="n-btn n-icon-btn inbox-btn" onClick={show} title="Fiches (admin)" aria-label={pending ? `Fiches (admin), ${pending} trophées à valider` : "Fiches (admin)"}>
+      <button className="n-btn n-icon-btn inbox-btn" onClick={show} title="Admin" aria-label={pending ? `Admin, ${pending} demandes de trophées` : "Admin"}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 12h7 M9 16h7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
         </svg>
@@ -157,7 +156,7 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
       </button>
       {open && (
         <Dialog
-          title="Fiches (admin)"
+          title="Admin"
           className="fiches-dialog"
           onClose={() => setOpen(false)}
           actions={
@@ -180,11 +179,6 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
           {onglet === "trophees" && <AdminTrophiesPanel />}
           {onglet === "fiches" && (
           <>
-          {!list.modification && (
-            <p className="n-alert fiches-away">
-              {HORS_MAISON}. <span className="n-hint">Adresse vue par le gestionnaire : {list.adresse || "?"}</span>
-            </p>
-          )}
           {error && <p className="n-alert">{error}</p>}
           {view.kind === "list" ? (
             <FichesListView
@@ -209,7 +203,6 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
             <FicheEditor
               key={opened}
               view={view}
-              canWrite={list.modification}
               onBack={() => {
                 setView({ kind: "list" });
                 load();
@@ -286,12 +279,10 @@ function FichesListView({
 
 function FicheEditor({
   view,
-  canWrite,
   onBack,
   onChanged,
 }: {
   view: Extract<View, { kind: "edit" }>;
-  canWrite: boolean;
   onBack: () => void;
   onChanged: (v: Extract<View, { kind: "edit" }>) => void;
 }) {
@@ -467,7 +458,7 @@ function FicheEditor({
       <div className="requests-buttons">
         {done && <span className="n-hint">{done}</span>}
         {!isNew && (
-          <button className="n-btn n-btn--sm" onClick={rename} disabled={!canWrite || busy !== null} title={canWrite ? undefined : HORS_MAISON}>
+          <button className="n-btn n-btn--sm" onClick={rename} disabled={busy !== null}>
             {busy === "rename" ? "…" : retiree ? "Remettre en service" : confirmRetire ? "Confirmer le retrait" : "Retirer"}
           </button>
         )}
@@ -477,8 +468,8 @@ function FicheEditor({
         <button
           className="n-btn n-btn--sm"
           onClick={save}
-          disabled={!canWrite || busy !== null || retiree || !verdict?.valide || !changed || !nomOk}
-          title={!canWrite ? HORS_MAISON : retiree ? "Remettez d'abord la fiche en service" : !verdict?.valide ? "Vérifiez d'abord la fiche" : undefined}
+          disabled={busy !== null || retiree || !verdict?.valide || !changed || !nomOk}
+          title={retiree ? "Remettez d'abord la fiche en service" : !verdict?.valide ? "Vérifiez d'abord la fiche" : undefined}
         >
           {busy === "save" ? "Enregistrement…" : "Enregistrer"}
         </button>
