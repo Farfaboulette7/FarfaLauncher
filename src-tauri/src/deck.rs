@@ -1509,7 +1509,7 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
         }
     };
     emit(json!({ "type": "started", "data": { "romId": id, "saveChoice": format!("{choice:?}") } }));
-    let crate::play::Started { running, started, shader_job, .. } = started;
+    let crate::play::Started { running, started, clock, shader_job, .. } = started;
     let _ = GAME_STOP.set(running.stop_flag());
     spawn_watcher(id, started.unix_timestamp());
     let running_marker = running_file(state, id);
@@ -1548,7 +1548,7 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
     if state.is_offline() {
         wait_for_server(state, 3).await;
     }
-    let finished = crate::play::finish(state, id, started, learned, shader_job).await;
+    let finished = crate::play::finish(state, id, started, clock, learned, shader_job).await;
     // Avant l'annonce de la fin : NieRDeck relit alors les captures.
     take_shots(state, steam_shortcut(), id, started);
     write_end_result(state, id, "fin", &finished.save, finished.save_error.as_ref(), crash.as_ref());
@@ -1664,6 +1664,8 @@ fn spawn_watcher(id: i64, started: i64) {
 /// Veilleur : attend la fin du programme `pid` (la partie), puis enregistre le
 /// temps de jeu s'il ne l'a pas fait et envoie la sauvegarde.
 async fn after_game(state: &AppState, pid: u32, id: i64, started: i64, shortcut: Option<u32>) -> AppResult<Value> {
+    // Lancé avec la partie : mesure le temps de jeu sans la veille.
+    let clock = std::time::Instant::now();
     let proc_dir = PathBuf::from(format!("/proc/{pid}"));
     let limit = std::time::Instant::now() + std::time::Duration::from_secs(24 * 3600);
     while proc_dir.exists() && std::time::Instant::now() < limit {
@@ -1679,10 +1681,11 @@ async fn after_game(state: &AppState, pid: u32, id: i64, started: i64, shortcut:
         let _ = std::fs::remove_file(&marker);
     } else if let Ok(start) = time::OffsetDateTime::from_unix_timestamp(started) {
         let end = time::OffsetDateTime::now_utc();
+        let played = clock.elapsed();
         take_shots(state, shortcut, id, start);
         tracing::info!("partie arrêtée avant sa fin normale : temps de jeu et sauvegarde repris par le veilleur");
-        if (end - start).whole_seconds() >= crate::play::MIN_SESSION_SECS {
-            if let Err(e) = crate::romm::playtime::enqueue(&state.config_dir, crate::romm::playtime::PendingSession::new(id, start, end)) {
+        if played.as_secs() as i64 >= crate::play::MIN_SESSION_SECS {
+            if let Err(e) = crate::romm::playtime::enqueue(&state.config_dir, crate::romm::playtime::PendingSession::new(id, start, end, played)) {
                 tracing::error!("session de jeu non enregistrée localement: {}", e.code());
             }
         }

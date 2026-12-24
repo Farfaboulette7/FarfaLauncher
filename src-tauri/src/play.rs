@@ -106,6 +106,8 @@ async fn prepare_pc(state: &AppState, st: &state::InstalledGame, cod: Option<Cod
 pub struct Started {
     pub running: RunningGame,
     pub started: OffsetDateTime,
+    /// Même instant, sur l'horloge arrêtée pendant la veille (temps de jeu).
+    pub clock: std::time::Instant,
     pub shader_job: Option<crate::shaders::Job>,
     /// État du jeu au lancement.
     pub game: state::InstalledGame,
@@ -238,7 +240,7 @@ pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: 
         (None, None) => Launch { exe: rel_to_path(&exe), args: &[], env: &env, cwd: None, learn: st.shared.is_none() && !open_menu, runner: None },
     };
     let running = launch::spawn(&st.game_dir, spec)?;
-    Ok(Started { running, started: OffsetDateTime::now_utc(), shader_job, game: st })
+    Ok(Started { running, started: OffsetDateTime::now_utc(), clock: std::time::Instant::now(), shader_job, game: st })
 }
 
 /// Bilan d'une partie terminée.
@@ -260,18 +262,19 @@ pub struct Finished {
 
 /// Fin de partie : temps de jeu envoyé à RomM, sauvegarde et shaders envoyés.
 /// `learned` : vrai jeu démarré par le launcher du jeu, relevé pendant la partie.
-pub async fn finish(state: &AppState, rom_id: i64, started: OffsetDateTime, learned: Option<DirectLaunch>, shader_job: Option<crate::shaders::Job>) -> Finished {
+pub async fn finish(state: &AppState, rom_id: i64, started: OffsetDateTime, clock: std::time::Instant, learned: Option<DirectLaunch>, shader_job: Option<crate::shaders::Job>) -> Finished {
     let ended = OffsetDateTime::now_utc();
+    let played = clock.elapsed();
     let game = learned.and_then(|d| remember_direct(state, rom_id, d));
-    let session = PendingSession::new(rom_id, started, ended);
-    let recorded = (ended - started).whole_seconds() >= MIN_SESSION_SECS;
+    let session = PendingSession::new(rom_id, started, ended, played);
+    let recorded = played.as_secs() as i64 >= MIN_SESSION_SECS;
     if recorded {
         // Gardée sur le disque d'abord : envoyée plus tard si besoin.
         if let Err(e) = playtime::enqueue(&state.config_dir, session.clone()) {
             tracing::error!("session de jeu non enregistrée localement: {}", e.code());
         }
     } else {
-        tracing::info!("session de {} s ignorée (moins de {MIN_SESSION_SECS} s)", (ended - started).whole_seconds());
+        tracing::info!("session de {} s ignorée (moins de {MIN_SESSION_SECS} s)", played.as_secs());
     }
     // La sauvegarde en premier (Steam Deck : le programme peut être arrêté peu après
     // la fermeture du jeu). Même pour une session courte : le joueur a pu sauvegarder.

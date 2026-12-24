@@ -63,11 +63,13 @@ pub struct PendingSession {
 }
 
 impl PendingSession {
-    pub fn new(rom_id: i64, start: OffsetDateTime, end: OffsetDateTime) -> Self {
+    /// `played` : temps mesuré par `Instant`, arrêté pendant la veille sous Linux (Steam Deck).
+    /// Fin moins début comptait les nuits en veille comme du jeu.
+    pub fn new(rom_id: i64, start: OffsetDateTime, end: OffsetDateTime, played: std::time::Duration) -> Self {
         // RomM tronque aux secondes et exige fin > début.
         let start = start.replace_nanosecond(0).unwrap_or(start);
         let end = end.replace_nanosecond(0).unwrap_or(end);
-        let duration_ms = (end - start).whole_milliseconds().max(0) as u64;
+        let duration_ms = ((end - start).whole_milliseconds().max(0) as u64).min(played.as_millis() as u64);
         Self { rom_id, start_time: start, end_time: end, duration_ms }
     }
 }
@@ -202,7 +204,7 @@ mod tests {
     fn session_truncates_and_computes_duration() {
         let start = OffsetDateTime::from_unix_timestamp(1_792_800_000).unwrap() + time::Duration::milliseconds(700);
         let end = start + time::Duration::seconds(90);
-        let s = PendingSession::new(42, start, end);
+        let s = PendingSession::new(42, start, end, std::time::Duration::from_secs(90));
         assert_eq!(s.duration_ms, 90_000);
         assert_eq!(s.start_time.nanosecond(), 0);
     }
@@ -212,7 +214,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("farfa-queue-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         let start = OffsetDateTime::from_unix_timestamp(1_792_800_000).unwrap();
-        let s = PendingSession::new(1, start, start + time::Duration::minutes(5));
+        let s = PendingSession::new(1, start, start + time::Duration::minutes(5), std::time::Duration::from_secs(300));
         enqueue(&dir, s.clone()).unwrap();
         enqueue(&dir, s.clone()).unwrap();
         assert_eq!(pending_count(&dir), 1);
@@ -230,14 +232,24 @@ mod tests {
     }
     fn session(rom_id: i64, minutes: i64) -> PendingSession {
         let start = OffsetDateTime::from_unix_timestamp(1_792_800_000).unwrap();
-        PendingSession::new(rom_id, start, start + time::Duration::minutes(minutes))
+        PendingSession::new(rom_id, start, start + time::Duration::minutes(minutes), std::time::Duration::from_secs(minutes as u64 * 60))
+    }
+
+    // Session 711 (23/12/2026) : 13 h 44 entre début et fin, dont 12 h 45 de veille du Deck.
+    #[test]
+    fn sleep_is_not_playtime() {
+        let start = OffsetDateTime::from_unix_timestamp(1_792_800_000).unwrap();
+        let end = start + time::Duration::seconds(49_478);
+        let s = PendingSession::new(3402, start, end, std::time::Duration::from_secs(3_540));
+        assert_eq!(s.duration_ms, 3_540_000);
+        assert_eq!(s.end_time, end);
     }
 
     // Une fin avant le début (horloge changée) donne une durée nulle, jamais négative.
     #[test]
     fn end_before_start_gives_zero() {
         let start = OffsetDateTime::from_unix_timestamp(1_792_800_000).unwrap();
-        assert_eq!(PendingSession::new(1, start, start - time::Duration::minutes(5)).duration_ms, 0);
+        assert_eq!(PendingSession::new(1, start, start - time::Duration::minutes(5), std::time::Duration::ZERO).duration_ms, 0);
     }
 
     // Plusieurs parties hors ligne : toutes gardées, dans l'ordre, et relues après un redémarrage.

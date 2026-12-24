@@ -75,7 +75,7 @@ pub async fn play_game(
             return Err(e);
         }
     };
-    let play::Started { running, started, shader_job, game: st } = started;
+    let play::Started { running, started, clock, shader_job, game: st } = started;
     state.playing.lock_or_recover().insert(rom_id, crate::ingame::Playing { started: std::time::Instant::now(), stop: running.stop_flag(), control: running.control() });
     let _ = app.emit("game-started", rom_id);
     crate::commands::presence::notify(&app);
@@ -107,7 +107,7 @@ pub async fn play_game(
             let _ = window.unminimize();
             let _ = window.set_focus();
         }
-        let f = play::finish(&state, rom_id, started, learned, shader_job).await;
+        let f = play::finish(&state, rom_id, started, clock, learned, shader_job).await;
         // Session envoyée à RomM par `finish` : le gestionnaire la reçoit à son tour.
         crate::commands::stats::sync_later(&app, 0);
         let ask_report = ask_report(crash.as_ref(), &state.settings().crash_prompt_off, rom_id);
