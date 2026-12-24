@@ -56,7 +56,7 @@
 .dialog.n-panel.trophy-dialog { width: min(920px, 100%); }
 .dialog.n-panel.trophy-request { width: min(760px, 100%); }
 .trophy-head { display: flex; flex-wrap: wrap; gap: 20px; }
-.trophy-head > .trophy-frame, .trophy-head > .trophy-print { flex: 0 0 min(300px, 100%); }
+.trophy-head > .trophy-frame, .trophy-head > .trophy-print { flex: 0 0 min(300px, 100%); align-self: flex-start; }
 .trophy-head .trophy-text { flex: 1 1 260px; gap: 10px; }
 .trophy-full, .trophy-comment { white-space: pre-wrap; line-height: 1.55; max-width: 70ch; }
 .trophy-comment { font-size: var(--fs-sm); padding-left: 10px; border-left: var(--nier-line) solid var(--nier-low); }

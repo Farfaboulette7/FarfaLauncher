@@ -1387,7 +1387,7 @@ export const backend = {
   trophyRequestForget: (key: string) => invoke<void>("trophy_request_forget", { key }),
   trophyDisplay: (id: string, body: TrophyDisplay) => invoke<void>("trophy_display", { id, body }),
   /** Propose un trophée (ou, avec `trophy`, une modification) ; `id` vide : nouvelle proposition. */
-  trophyPropose: (proposal: TrophyText & { id: string; trophy: string | null; seen: string | null }) => invoke<void>("trophy_propose", { proposal }),
+  trophyPropose: (proposal: TrophyText & { id: string; trophy: string | null; seen: string | null }) => invoke<string>("trophy_propose", { proposal }),
   /** `sent` : le serveur l'a reçue, il faut la retirer là-bas aussi. */
   trophyWithdraw: (id: string, sent: boolean) => invoke<void>("trophy_withdraw", { id, sent }),
   /** `version` : `print` de la proposition lue ; `seen` : celui du trophée comparé ; `edit` : texte corrigé. */

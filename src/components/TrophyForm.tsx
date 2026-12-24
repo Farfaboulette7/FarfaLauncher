@@ -164,6 +164,7 @@ export function TrophyForm({
               </li>
             ))}
           </ol>
+          {form.steps.some((s) => !s.text.trim()) && <p className="n-hint">Chaque étape doit avoir un texte.</p>}
           {draft.id && <p className="n-hint">Une étape retirée disparaît aussi des albums. Ceux qui ont le trophée le gardent.</p>}
         </fieldset>
       )}
@@ -276,7 +277,9 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  /** Identifiant de la proposition envoyée, et sa copie d'ici tant que le serveur ne l'a pas acceptée. */
+  const [sent, setSent] = useState<string | null>(null);
+  const waiting = view.waitingProposals.find((p) => p.id === sent);
   const locked = direct && view.offline;
   // Ce qu'une étape retirée ferait perdre ; illisible, le formulaire le dit seulement en général.
   const [all, setAll] = useState<TrophiesAdmin | null>(null);
@@ -290,8 +293,7 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
     setError(null);
     try {
       if (direct) await backend.trophySave(draft.id, { ...text, seen: print });
-      else await backend.trophyPropose({ ...text, id: from?.id ?? "", trophy: draft.id, seen: print ?? null });
-      if (!direct) setSent(true);
+      else setSent(await backend.trophyPropose({ ...text, id: from?.id ?? "", trophy: draft.id, seen: print ?? null }));
       return direct;
     } catch (e) {
       setError(errorMessage(e));
@@ -305,7 +307,7 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
   return createPortal(
     sent ? (
       <Dialog
-        title="Proposition enregistrée"
+        title={waiting?.error ? "Proposition non envoyée" : "Proposition enregistrée"}
         onClose={onClose}
         actions={
           <button className="n-btn" onClick={onClose}>
@@ -313,9 +315,16 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
           </button>
         }
       >
-        <p>
-          {view.offline ? "Elle partira au retour du serveur, puis un administrateur la lira." : "Un administrateur va la lire."} Vous suivrez sa réponse dans l'onglet Trophées, partie « Mes créations ».
-        </p>
+        {waiting?.error ? (
+          <>
+            <p className="n-alert">{waiting.error}</p>
+            <p>Votre texte est gardé dans l'onglet Trophées, partie « Mes créations » : vous pourrez le renvoyer.</p>
+          </>
+        ) : (
+          <p>
+            {view.offline ? "Elle partira au retour du serveur, puis un administrateur la lira." : waiting ? "Envoi au serveur…" : "Un administrateur va la lire."} Vous suivrez sa réponse dans l'onglet Trophées, partie « Mes créations ».
+          </p>
+        )}
       </Dialog>
     ) : (
       <Dialog title={draft.id ? "Modifier le trophée" : direct ? "Créer un trophée" : "Proposer un trophée"} className="trophy-request" onClose={onClose}>

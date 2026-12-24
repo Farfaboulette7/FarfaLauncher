@@ -44,13 +44,13 @@ pub async fn trophy_display(app: AppHandle, state: State<'_, AppState>, id: Stri
     Ok(())
 }
 
-/// Propose un trophée ou une modification : gardé ici, puis envoyé sans attendre.
+/// Propose un trophée ou une modification : gardé ici, puis envoyé sans attendre. Rend son identifiant.
 #[tauri::command]
-pub fn trophy_propose(app: AppHandle, state: State<'_, AppState>, proposal: Proposal) -> AppResult<()> {
-    trophies::propose(&state, proposal)?;
+pub fn trophy_propose(app: AppHandle, state: State<'_, AppState>, proposal: Proposal) -> AppResult<String> {
+    let id = trophies::propose(&state, proposal)?;
     let _ = app.emit(CHANGED, ());
     super::shots::send_later(&app);
-    Ok(())
+    Ok(id)
 }
 
 #[tauri::command]

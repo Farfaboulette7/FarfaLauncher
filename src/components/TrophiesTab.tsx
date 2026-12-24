@@ -237,7 +237,7 @@ function Creations({ view, query, open }: Page) {
   return (
     <>
       {error && <p className="n-alert">{error}</p>}
-      {view.offline && (reviews.length > 0 || proposals.length > 0) && <p className="n-hint">Valider, refuser et retirer demandent une connexion au serveur.</p>}
+      {view.offline && (reviews.length > 0 || proposals.length > 0) && <p className="n-hint">Valider, refuser, et retirer une proposition déjà envoyée demandent une connexion au serveur.</p>}
       {reviews.length > 0 && (
         <section className="trophy-admin">
           <h3 className="lib-day-title">

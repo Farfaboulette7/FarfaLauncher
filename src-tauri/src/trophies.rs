@@ -223,7 +223,7 @@ pub fn forget(state: &AppState, key: &str) -> AppResult<()> {
 }
 
 /// Garde une proposition, à envoyer ensuite avec `send_requests`. Elle remplace celle de même `id`.
-pub fn propose(state: &AppState, mut new: Proposal) -> AppResult<()> {
+pub fn propose(state: &AppState, mut new: Proposal) -> AppResult<String> {
     if new.id.is_empty() {
         new.id = uuid::Uuid::new_v4().simple().to_string();
     }
@@ -231,11 +231,13 @@ pub fn propose(state: &AppState, mut new: Proposal) -> AppResult<()> {
     new.key = uuid::Uuid::new_v4().to_string();
     new.owner = shots::current_owner(&state.config_dir).ok_or(AppError::AuthInvalid)?;
     new.error = None;
+    let id = new.id.clone();
     edit_queue(&state.config_dir, |queue: &mut Vec<Proposal>| {
         // Une seule modification en attente par trophée.
         queue.retain(|p| p.id != new.id && !(p.owner == new.owner && new.trophy.is_some() && p.trophy == new.trophy));
         queue.push(new);
-    })
+    })?;
+    Ok(id)
 }
 
 /// Retire une proposition : d'ici et, si le serveur l'a reçue (`sent`), du serveur d'abord.
