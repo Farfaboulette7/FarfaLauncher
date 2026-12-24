@@ -428,7 +428,7 @@ mod tests {
         (base, requests)
     }
 
-    fn state_for(base: &str) -> (AppState, PathBuf) {
+    fn state_for(base: &str) -> (AppState, std::path::PathBuf) {
         let dir = std::env::temp_dir().join(format!("farfa-trophees-{}", uuid::Uuid::new_v4()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("settings.json"), json!({ "server_url": base, "manager_url": base }).to_string()).unwrap();
