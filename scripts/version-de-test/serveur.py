@@ -161,6 +161,8 @@ def trophees_neufs(etat):
     for etape in range(3):
         demander(6, autres[0], grand, 4 + etape, etape=etape, commentaire="Commentaire privé d'Eglantine.", accepte=True)
     creer(autres[1], "Sans tomber une seule fois", "Traversez le premier niveau sans jamais tomber.")
+    for i in (15, 16, 17, 18):  # de quoi demander ce trophée (images de l'aide, aide.mjs)
+        photo(2, autres[1], i)
     # Trophées des joueurs : publiés (avec des demandes à valider), en attente, refusés, modifiés, archivés.
     chute = proposer(2, texte(autres[1], "La grande chute", "Tombez du plus haut point de la carte et survivez."), accepte=True)
     demander(3, autres[1], chute, 6, accepte=True)

@@ -1,5 +1,5 @@
 // Onglet Trophées de la bibliothèque, en sous-onglets : tous les défis, ceux des autres joueurs,
-// les miens, mes créations (demandes à valider, propositions). La recherche porte sur le sous-onglet
+// les miens, mes créations (demandes à valider, propositions), et l'aide. La recherche porte sur le sous-onglet
 // ouvert.
 import { useState } from "react";
 import { backend, TrophiesView, Trophy, TrophyObtained } from "../api/backend";
@@ -7,6 +7,7 @@ import { MyProposal, myProposals, myReviews, myStep, shotUrl, useTrophies } from
 import { Choice } from "./Choice";
 import { SubTabs } from "./SubTabs";
 import { nameOf, Opened, OpenedTrophy, playerOf, requestOf, shownPhoto, Status, TrophyCard, TrophyFrame, WonBy } from "./Trophies";
+import { HelpInvite, TrophyHelp } from "./TrophyHelp";
 import { NewTrophyButton, TrophyFormDialog } from "./TrophyForm";
 import { RequestCard, stepName, trophyDate, useRun } from "./TrophyReview";
 
@@ -14,7 +15,7 @@ const RECENT = 6;
 /** Photos montrées d'abord dans « Chez les autres ». */
 const PAGE = 48;
 
-export type TrophySub = "tous" | "autres" | "miens" | "creations";
+export type TrophySub = "tous" | "autres" | "miens" | "creations" | "aide";
 
 interface Page {
   view: TrophiesView;
@@ -40,9 +41,11 @@ export function TrophiesTab({ query, sub, onSub }: { query: string; sub: TrophyS
           { id: "autres", label: "Chez les autres" },
           { id: "miens", label: "Mes trophées" },
           { id: "creations", label: "Mes créations", alert: myReviews(view).length },
+          { id: "aide", label: "Comment ça marche" },
         ]}
       />
-      <Status view={view} error={error} />
+      {sub === "aide" ? <TrophyHelp /> : <HelpInvite onOpen={() => onSub("aide")} />}
+      {sub !== "aide" && <Status view={view} error={error} />}
       {page && sub === "tous" && <All {...page} />}
       {page && sub === "autres" && <Others {...page} />}
       {page && sub === "miens" && <Mine {...page} />}

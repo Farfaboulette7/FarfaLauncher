@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { backend, errorMessage, Game, TrophiesView, Trophy, TrophyText } from "../api/backend";
 import { MyProposal, myProposals, reloadTrophies } from "../hooks/useTrophies";
 import { Dialog } from "./Dialog";
+import { HelpLink } from "./TrophyHelp";
 import "./Trophies.css";
 import "./AdminTrophiesPanel.css";
 import "./Fiches.css";
@@ -314,6 +315,7 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
           onClose={onClose}
         />
         {error && <p className="n-alert">{error}</p>}
+        <HelpLink at="creer" />
       </Dialog>
     ),
     document.body,

@@ -8,6 +8,7 @@ import { myStep, openSteps } from "../hooks/useTrophies";
 import { Choice } from "./Choice";
 import { Dialog } from "./Dialog";
 import { Preview, shotDate } from "./ScreenshotsTab";
+import { HelpLink } from "./TrophyHelp";
 import "./Trophies.css";
 
 const COMMENT_MAX = 500;
@@ -175,6 +176,7 @@ export function RequestDialog({ view, trophy, onClose }: { view: TrophiesView; t
       </ul>
       {missing > 0 && <p className="n-hint">{missing > 1 ? `Il manque ${missing} captures.` : "Il manque une capture."}</p>}
       {error && <p className="n-alert">{error}</p>}
+      <HelpLink at={obtained ? "photo" : "obtenir"} />
     </Dialog>
   );
 }
@@ -268,6 +270,7 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
       {waiting && <p className="n-notice">Une demande attend déjà : cette photo remplacera l'autre.</p>}
       <Comment trophy={trophy} value={comment} onChange={setComment} />
       {error && <p className="n-alert">{error}</p>}
+      <HelpLink at="obtenir" />
     </Dialog>
   );
 }
