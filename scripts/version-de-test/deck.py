@@ -104,7 +104,7 @@ print(json.dumps(jeux))
 LANCEUR = '''#!/bin/bash
 case "$1${3:+ +}" in
   version|info|consoles|jeux*|recherche*|installes*|jeu|image*|avatar|fiche*|succes|noms*|langue|livret*|\
-  captures|captures-importer*|capture-supprimer|trophees|trophee-demander|trophee-oublier|\
+  captures|captures-importer*|capture-supprimer|trophees|trophee-*|\
   avis|avis-publier*|avis-supprimer*|favoris|favori*|amis|stats|classement|stats-masquees|hors-ligne|presence*|\
   historique|modes|executables|resultat|signalements|mes-demandes|mes-rapports|support|rapport-fichiers|compte-ra) ;;
   *) echo '{"type":"error","code":"test","message":"Bloqué dans la version de test."}'; exit 1;;
@@ -172,7 +172,7 @@ def installer():
         (d / "plugin").mkdir()
         interface = (NIERDECK / "dist/index.js").read_text(encoding="utf-8")
         # Onglet marqué « TEST », et numéro toujours nouveau (sinon Steam garde l'ancienne interface).
-        interface, marques = re.subn(r'(rootTitle: ")', r"\1TEST : ", interface)
+        interface, marques = re.subn(r'(tabSocial: ")', r"\1TEST : ", interface)
         # Les raccourcis Steam des vrais jeux ne sont ni créés, ni changés, ni supprimés.
         interface, raccourcis = re.subn(r"SteamClient\.Apps\.(AddShortcut|RemoveShortcut|SetShortcut\w+|SetCustomArtworkForApp)\(", "((...x) => 0)(", interface)
         assert marques and raccourcis >= 6, "interface de NieRDeck changée : deck.py à adapter"

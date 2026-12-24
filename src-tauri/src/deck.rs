@@ -51,6 +51,13 @@ Commandes (réponses en JSON, une ligne par message) :
   trophee-demander              demande une validation (JSON { trophy, steps: [{ step, shot | file, date,
                                 comment }] } sur l'entrée standard), renvoie `trophees`
   trophee-oublier <clé>         oublie une demande pas encore partie
+  trophee-proposer              propose un trophée ou une modification (JSON { id, trophy, seen, rom, game,
+                                title, description, steps } sur l'entrée standard), renvoie `trophees`
+  trophee-retirer <id> oui|non  retire une proposition (oui : le serveur l'a déjà reçue), renvoie `trophees`
+  trophee-creer                 crée un trophée, publié aussitôt (administrateur, même JSON)
+  trophee-decider <id> admin|auteur
+                                valide ou refuse une demande (JSON { account, step, key, shot, accept,
+                                message, date } sur l'entrée standard), renvoie `trophees`
   noms <id> [<id>...]           noms de ces jeux ({ id: nom })
   installer <id> [--emulateur <id>] [--recomp [<id>]]
                                 avec l'émulateur ou la recomp choisis (sinon ceux conseillés) ;
@@ -433,7 +440,7 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
         "trophees" => {
             let state = open_state();
             send_shots(&state).await;
-            Ok(serde_json::to_value(crate::trophies::view(&state).await?).unwrap_or(Value::Null))
+            trophies(&state).await
         }
         // JSON { trophy, steps: [{ step, shot | file, date, comment }] } sur l'entrée standard.
         "trophee-demander" => {
@@ -441,13 +448,38 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
             let request = serde_json::from_str(&read_text()?).map_err(|_| AppError::Internal)?;
             crate::trophies::request(&state, request)?;
             send_shots(&state).await;
-            Ok(serde_json::to_value(crate::trophies::view(&state).await?).unwrap_or(Value::Null))
+            trophies(&state).await
         }
         "trophee-oublier" => {
             crate::trophies::forget(&open_state(), rest.first().ok_or(AppError::Internal)?)?;
             Ok(Value::Null)
         }
-        // Noms de jeux, pour l'activité des joueurs (un jeu retiré de RomM n'a pas de nom).
+        "trophee-proposer" => {
+            let state = open_state();
+            crate::trophies::propose(&state, serde_json::from_str(&read_text()?).map_err(|_| AppError::Internal)?)?;
+            send_shots(&state).await;
+            trophies(&state).await
+        }
+        "trophee-retirer" => {
+            let state = open_state();
+            let sent = rest.get(1).is_some_and(|a| a == "oui");
+            crate::trophies::withdraw(&state, rest.first().ok_or(AppError::Internal)?, sent).await?;
+            trophies(&state).await
+        }
+        "trophee-creer" => {
+            let state = open_state();
+            let body: Value = serde_json::from_str(&read_text()?).map_err(|_| AppError::Internal)?;
+            crate::trophies::create(&state, &body).await?;
+            trophies(&state).await
+        }
+        "trophee-decider" => {
+            let state = open_state();
+            let body: Value = serde_json::from_str(&read_text()?).map_err(|_| AppError::Internal)?;
+            let admin = rest.get(1).is_some_and(|a| a == "admin");
+            crate::trophies::act(&state, admin, rest.first().ok_or(AppError::Internal)?, "/decision", &body).await?;
+            trophies(&state).await
+        }
+        // Noms de jeux : lus par les NieRDeck d'avant la 1.5.2 (activité des joueurs).
         "noms" => {
             let ids: Vec<i64> = rest.iter().filter_map(|a| a.parse().ok()).collect();
             let games = library::list_games_by_ids(&open_state().client()?, &ids, target()).await;
@@ -958,6 +990,10 @@ fn take_shots(state: &AppState, shortcut: Option<u32>, id: i64, started: time::O
     if taken > 0 {
         tracing::info!("{taken} capture(s) Steam rangée(s) (jeu {id})");
     }
+}
+
+async fn trophies(state: &AppState) -> AppResult<Value> {
+    Ok(serde_json::to_value(crate::trophies::view(state).await?).unwrap_or(Value::Null))
 }
 
 /// Envoie les captures en attente ; après 25 s, le reste attend la fois suivante (NieRDeck
