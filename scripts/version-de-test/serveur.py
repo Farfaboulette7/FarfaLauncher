@@ -329,7 +329,7 @@ class Serveur(BaseHTTPRequestHandler):
             case ["PUT", "admin", "trophies", ident]:
                 return TROPHEES.modifier(ident, corps)[0]
             case ["POST", "admin", "trophies", ident, "archive"]:
-                return TROPHEES.archiver(ident, corps.get("archived"))
+                return TROPHEES.archiver(ident, corps.get("archived"), admin=moi)
             case ["POST", "admin", "trophies", ident, "decision"]:
                 return {"obtained": TROPHEES.decider(moi, ident, corps)}
             case ["POST", "admin", "trophies", ident, "grant"]:

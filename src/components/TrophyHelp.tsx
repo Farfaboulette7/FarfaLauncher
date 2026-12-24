@@ -84,7 +84,7 @@ export function TrophyHelp({ at }: { at?: HelpSection }) {
               <strong>Au clavier</strong> : {keys ? <kbd>{hotkeyLabel(keys)}</kbd> : "aucun raccourci n'est réglé sur cet ordinateur"} pendant la partie. Il se change dans les Paramètres.
             </li>
             <li>
-              <strong>À la manette</strong> : maintenez Start et Select une seconde, puis choisissez « Capture » dans le menu.
+              <strong>À la manette</strong> : maintenez Start et Select une seconde, puis choisissez « Prendre un screenshot » dans le menu.
             </li>
             <li>
               <strong>Sur Steam Deck</strong> : STEAM + R1. La capture arrive quand vous fermez le jeu.

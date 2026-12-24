@@ -2,7 +2,7 @@
 // Trophées (`TrophyFormDialog` : créer, proposer, modifier, corriger une proposition).
 import { ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { backend, errorMessage, Game, TrophiesView, Trophy, TrophyText } from "../api/backend";
+import { backend, errorMessage, Game, TrophiesAdmin, TrophiesView, Trophy, TrophyText } from "../api/backend";
 import { MyProposal, myProposals, reloadTrophies } from "../hooks/useTrophies";
 import { Dialog } from "./Dialog";
 import { HelpLink } from "./TrophyHelp";
@@ -74,6 +74,16 @@ export function Versions({ before, after, labels }: { before: TrophyText; after:
       {column(1)}
     </div>
   );
+}
+
+/** Demandes et validations qui disparaîtraient avec les étapes retirées. */
+export function losses(data: TrophiesAdmin, trophy: Trophy | undefined, steps: { id?: string }[]): string | null {
+  const gone = trophy?.steps.filter((s) => !steps.some((x) => x.id === s.id)) ?? [];
+  const states = data.players.flatMap((p) => gone.map((s) => p.progress[trophy!.id]?.steps[s.id] ?? {}));
+  const [asked, valid] = [states.filter((s) => s.pending).length, states.filter((s) => s.valid).length];
+  if (!asked && !valid) return null;
+  const count = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+  return `Étape retirée : ${[asked && count(asked, "demande en attente"), valid && count(valid, "validation")].filter(Boolean).join(" et ")} ${asked + valid > 1 ? "seront perdues" : "sera perdue"}. Les joueurs concernés seront prévenus.`;
 }
 
 export function TrophyForm({
@@ -164,7 +174,7 @@ export function TrophyForm({
       {warning && <p className="n-alert">{warning}</p>}
       {moved && latest && (
         <div className="n-notice trophy-moved" role="alert">
-          <p>Le texte a changé pendant que vous écriviez. Voici la dernière version.</p>
+          <p>Le texte a changé entre-temps. Voici la dernière version.</p>
           <Versions before={latest} after={{ ...form, rom: form.rom ?? latest.rom }} labels={["Dernière version", "Votre texte"]} />
           <div className="fiches-toolbar">
             <button className="n-btn n-btn--sm" onClick={() => setForm({ ...form, ...latest, id: form.id })}>
@@ -261,12 +271,18 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
   const current = trophy ?? view.data?.trophies.find((t) => t.id === from?.trophy);
   const [draft] = useState<Draft>(() => {
     const text = from ?? current ?? { ...NEW, rom: game?.rom ?? null, game: game?.name ?? "" };
-    return { id: current?.id ?? null, rom: text.rom, game: text.game, title: text.title, description: text.description, steps: text.steps, print: current?.print };
+    return { id: current?.id ?? null, rom: text.rom, game: text.game, title: text.title, description: text.description, steps: text.steps, print: from?.seen ?? current?.print };
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const locked = direct && view.offline;
+  // Ce qu'une étape retirée ferait perdre ; illisible, le formulaire le dit seulement en général.
+  const [all, setAll] = useState<TrophiesAdmin | null>(null);
+  const counted = direct && !!draft.id;
+  useEffect(() => {
+    if (counted) void backend.trophiesAdmin().then(setAll, () => undefined);
+  }, [counted, view]);
 
   async function save(text: TrophyText, print?: string): Promise<boolean> {
     setBusy(true);
@@ -311,6 +327,7 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
           fixedGame={!direct && !!draft.id}
           latest={current}
           known={view.data?.trophies}
+          warn={all ? (steps) => losses(all, current, steps) : undefined}
           onSave={save}
           onClose={onClose}
         />

@@ -11,7 +11,7 @@ import { Choice } from "./Choice";
 import { Dialog } from "./Dialog";
 import { PlayerAvatar } from "./FriendsMenu";
 import { SubTabs } from "./SubTabs";
-import { Draft, NEW, TrophyForm, Versions } from "./TrophyForm";
+import { losses, Draft, NEW, TrophyForm, Versions } from "./TrophyForm";
 import { ShotPicker } from "./TrophyRequest";
 import { PendingStep, RequestCard, Run, stepName, toInput, toSeconds, trophyDate, useRun } from "./TrophyReview";
 import "./Trophies.css";
@@ -98,16 +98,6 @@ function Requests({ data, requests, proposals, server, locked, run }: { data: Tr
   );
 }
 
-/** Demandes et validations qui disparaîtraient avec les étapes retirées. */
-function losses(data: TrophiesAdmin, trophy: Trophy | undefined, steps: { id?: string }[]): string | null {
-  const gone = trophy?.steps.filter((s) => !steps.some((x) => x.id === s.id)) ?? [];
-  const states = data.players.flatMap((p) => gone.map((s) => p.progress[trophy!.id]?.steps[s.id] ?? {}));
-  const [asked, valid] = [states.filter((s) => s.pending).length, states.filter((s) => s.valid).length];
-  if (!asked && !valid) return null;
-  const count = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
-  return `Étape retirée : ${[asked && count(asked, "demande en attente"), valid && count(valid, "validation")].filter(Boolean).join(" et ")} ${asked + valid > 1 ? "seront perdues" : "sera perdue"}. Les joueurs concernés seront prévenus.`;
-}
-
 /** Trophée proposé, ou modification demandée par l'auteur : publier, corriger puis publier, refuser. */
 function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; proposal: TrophyProposal; locked: boolean; run: Run }) {
   const [message, setMessage] = useState("");
@@ -117,22 +107,37 @@ function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; pr
   const author = data.players.find((p) => p.id === proposal.author);
   const lost = losses(data, trophy, proposal.steps);
   const decide = (accept: boolean) => void run(() => backend.trophyProposalDecide(proposal.id, { accept, version: proposal.print, seen: trophy?.print, message }));
-  if (editing)
+  if (editing) {
+    // Le jeu a pu être corrigé depuis par un administrateur : celui du trophée, pas celui de la proposition.
+    const text = { ...proposal, ...(trophy && { rom: trophy.rom, game: trophy.game }) };
+    const moved = !!trophy && trophy.print !== editing.seen;
     return (
       <li className="inbox-item">
         <TrophyForm
-          draft={{ ...proposal, id: proposal.trophy }}
+          draft={{ ...text, id: proposal.trophy }}
           heading={proposal.edit ? "Modifier puis accepter" : "Modifier puis publier"}
           save={proposal.edit ? "Accepter" : "Publier"}
-          locked={locked}
-          latest={proposal}
+          locked={locked || moved}
+          latest={text}
           known={data.trophies}
           warn={(steps) => losses(data, trophy, steps)}
           onSave={(edit, version) => run(() => backend.trophyProposalDecide(proposal.id, { accept: true, version: version ?? "", seen: editing.seen, message, edit }))}
           onClose={() => setEditing(null)}
         />
+        {moved && (
+          <div className="n-notice trophy-moved" role="alert">
+            <p>Le trophée a changé entre-temps. Voici sa version actuelle.</p>
+            <Versions before={trophy} after={proposal} labels={["Version actuelle", "Version demandée"]} />
+            <div className="fiches-toolbar">
+              <button className="n-btn n-btn--sm" onClick={() => setEditing({ seen: trophy.print })}>
+                Garder mon texte
+              </button>
+            </div>
+          </div>
+        )}
       </li>
     );
+  }
   return (
     <li className="inbox-item trophy-text trophy-proposal">
       <div className="inbox-head">

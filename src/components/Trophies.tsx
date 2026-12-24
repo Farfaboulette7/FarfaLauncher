@@ -512,9 +512,10 @@ function FrameDialog({ view, trophy, obtained, onClose }: { view: TrophiesView; 
 /** Dernière décision vue par un compte sur ce PC (secondes). */
 const seenKey = (view: TrophiesView) => `farfa.trophiesSeen|${view.server}|${view.data!.me}`;
 
+/** Dernière réponse reçue (secondes). */
+const lastAnswer = (view: TrophiesView) => Math.max(lastDecision(view.data!.mine), ...(view.data!.proposals ?? []).map((p) => p.decidedAt ?? 0), ...view.data!.lost.map((l) => l.at));
 /** Dernier événement (secondes) dont le joueur peut être prévenu. */
-const lastNews = (view: TrophiesView) =>
-  Math.max(lastDecision(view.data!.mine), ...(view.data!.proposals ?? []).map((p) => p.decidedAt ?? 0), ...view.data!.lost.map((l) => l.at), ...myReviews(view).map((r) => r.sentAt));
+const lastNews = (view: TrophiesView) => Math.max(lastAnswer(view), ...myReviews(view).map((r) => r.sentAt));
 
 interface News {
   text: string;
@@ -542,7 +543,7 @@ function newsSince(view: TrophiesView, seen: number): News[] {
       if (p.status === "refused") return { text: `${p.edit ? "Modification refusée" : "Proposition refusée"} : ${p.title}` };
       return { text: `${p.edit ? "Modification acceptée" : "Votre trophée est publié"} : ${titleOf(p.trophy ?? "") || p.title}`, trophy: p.trophy ?? undefined };
     });
-  const gone = [...new Set(lost.filter((l) => l.at > seen).map((l) => l.trophy))].map((id) => ({ text: `Le défi « ${titleOf(id)} » a changé, une étape que vous aviez demandée a disparu`, trophy: id }));
+  const gone = [...new Map(lost.filter((l) => l.at > seen).map((l) => [l.trophy, l.title]))].map(([id, title]) => ({ text: `Le défi « ${titleOf(id) || title} » a changé, une étape que vous aviez demandée a disparu`, trophy: id }));
   return [...[...new Set(reviews)].map((text) => ({ text })), ...decisions, ...answers, ...gone];
 }
 
@@ -555,8 +556,8 @@ export function TrophyNews({ onCreations }: { onCreations: () => void }) {
   useEffect(() => {
     if (!key || !view?.data) return;
     const stored = localStorage.getItem(key);
-    // Première fois sur ce PC : les décisions passées ne sont pas des nouvelles.
-    const start = stored === null ? lastDecision(view.data.mine) : Number(stored);
+    // Première fois sur ce PC : les réponses passées ne sont pas des nouvelles, les demandes à valider si.
+    const start = stored === null ? lastAnswer(view) : Number(stored);
     if (stored === null) localStorage.setItem(key, String(start));
     setSeen(start);
     // eslint-disable-next-line react-hooks/exhaustive-deps

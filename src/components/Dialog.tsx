@@ -4,7 +4,7 @@ import "./Dialog.css";
 interface Props {
   title: string;
   children: ReactNode;
-  /** Absent : les boutons sont dans le contenu (formulaire). */
+  /** Absent : les boutons sont dans le contenu (formulaire), et un clic à côté ne ferme pas. */
   actions?: ReactNode;
   onClose?: () => void;
   /** Classe en plus sur la fenêtre (taille propre à une fenêtre). */
@@ -49,8 +49,8 @@ export function Dialog({ title, children, actions, onClose, className }: Props) 
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      // Clic à côté de la fenêtre : comme « Annuler ».
-      onClick={(e) => e.target === e.currentTarget && onClose?.()}
+      // Clic à côté de la fenêtre : comme « Annuler », sauf si on perdait un texte.
+      onClick={(e) => actions !== undefined && e.target === e.currentTarget && onClose?.()}
     >
       <div ref={box} className={`dialog n-panel n-appear${className ? ` ${className}` : ""}`}>
         <div className="n-panel-header">{title}</div>

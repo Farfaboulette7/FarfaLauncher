@@ -114,7 +114,7 @@ export function myReviews(view: TrophiesView | null) {
 }
 
 /** Proposition du joueur en attente ou refusée. `local` : pas encore reçue par le serveur ; `sent` : une version y est déjà. */
-export type MyProposal = Pick<TrophyProposal, "id" | "trophy" | "rom" | "game" | "title" | "description" | "steps" | "status" | "message" | "by"> & {
+export type MyProposal = Pick<TrophyProposal, "id" | "trophy" | "rom" | "game" | "title" | "description" | "steps" | "status" | "message" | "by" | "seen"> & {
   sent: boolean;
   local?: { error: string | null };
 };

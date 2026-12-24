@@ -84,6 +84,8 @@ export interface TrophyProposal extends TrophyText {
   status: "pending" | "refused" | "published";
   sentAt: number;
   print: string;
+  /** Modification : empreinte du trophée que l'auteur avait sous les yeux. */
+  seen?: string | null;
   message?: string;
   by?: number;
   decidedAt?: number;
@@ -190,7 +192,7 @@ export interface TrophiesView {
   /** Demandes pas encore reçues par le serveur ; `error` : refusée, elle ne repartira pas. */
   waiting: { key: string; trophy: string; steps: TrophyRequestStep[]; error: string | null }[];
   /** Propositions pas encore reçues par le serveur. */
-  waitingProposals: (TrophyText & { id: string; trophy: string | null; error: string | null })[];
+  waitingProposals: (TrophyText & { id: string; trophy: string | null; seen?: string | null; error: string | null })[];
   server: string;
 }
 
@@ -1005,7 +1007,7 @@ export interface FriendAchievements {
 
 export type GameRequestStatus = "nouveau" | "accepté" | "refusé" | "ajouté";
 
-/** Écran « Fiches » (administrateurs) : fiches de FarfaRomManager, `commands/fiches.rs`. */
+/** Écran « Admin », partie « Fiches » : fiches de FarfaRomManager, `commands/fiches.rs`. */
 export type FicheDossier = "recomps" | "emulateurs";
 
 export interface FicheInfo {
@@ -1041,7 +1043,7 @@ export interface FicheSaved {
   historique: string | null;
 }
 
-/** Onglet « Service » de l'écran « Fiches » : tableau de bord du gestionnaire (`GET /api/service`,
+/** Onglet « Service » de l'écran « Admin » : tableau de bord du gestionnaire (`GET /api/service`,
  *  administrateurs, lecture seule, `commands/service.rs`). Tous les blocs sont facultatifs : un
  *  gestionnaire plus ancien ou plus récent peut en avoir moins ou plus. Dates en secondes Unix. */
 export interface ServiceStatus {
