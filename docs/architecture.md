@@ -403,4 +403,7 @@ onglet Succès). Mode d'emploi : [trophees.md](trophees.md). Règles et stockage
   elle s'arrête et le joueur voit pourquoi.
 - **Suppression d'une capture** : le serveur dit si elle sert à un trophée (`check_unused`) ; serveur
   injoignable, une capture déjà envoyée ne se supprime de toute façon pas.
+- **Activité** (`Activity.tsx`, bas de l'onglet) : champ `activity` de la même lecture, donc gardé hors
+  ligne aussi. Le serveur ne donne que l'identifiant des jeux ; un jeu inconnu de la bibliothèque est
+  demandé à RomM, et n'a pas de ligne tant que RomM ne répond pas.
 - **Textes** : ceux des joueurs et de l'administrateur sont affichés comme du texte, jamais du HTML.

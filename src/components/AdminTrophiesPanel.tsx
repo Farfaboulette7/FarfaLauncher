@@ -136,6 +136,7 @@ function RequestCard({ request, server, locked, run }: { request: PendingStep; s
         account: player.id,
         step,
         key: asked.key ?? "",
+        shot: asked.shot,
         accept,
         message,
         date: date === toInput(request.date) ? request.date : toSeconds(date),

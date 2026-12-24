@@ -38,7 +38,7 @@ function useGameNames(ids: number[], known: (id: number) => Game | undefined): M
   return names;
 }
 
-function ago(unix: number): string {
+export function ago(unix: number): string {
   const d = Math.floor((Date.now() / 1000 - unix) / 86_400);
   if (d <= 0) return "aujourd'hui";
   if (d === 1) return "hier";

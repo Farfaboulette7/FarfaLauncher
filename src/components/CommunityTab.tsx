@@ -34,7 +34,7 @@ export function CommunityTab({ romId, refreshKey }: { romId: number; refreshKey?
 // ---------------------------------------------------------------- avis
 
 /** Titre des avis écrits par le launcher (une note RomM par joueur). */
-const REVIEW_TITLE = "Avis";
+export const REVIEW_TITLE = "Avis";
 
 interface Scores {
   rating: number | null;
@@ -43,7 +43,7 @@ interface Scores {
 }
 
 /** Notes d'un avis, rangées dans ses étiquettes (`note:8`, `difficulte:4`, `completion:100`). */
-function scoresOf(note: RommNote): Scores {
+export function scoresOf(note: Pick<RommNote, "tags">): Scores {
   const tag = (key: string) => {
     const t = note.tags?.find((x) => x.startsWith(`${key}:`));
     const v = t ? Number(t.slice(key.length + 1)) : NaN;
@@ -52,12 +52,12 @@ function scoresOf(note: RommNote): Scores {
   return { rating: tag("note"), difficulty: tag("difficulte"), completion: tag("completion") };
 }
 
-function dateOf(iso: string): string {
+export function dateOf(iso: string): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
 }
 
-function ScoreLine({ s }: { s: Scores }) {
+export function ScoreLine({ s }: { s: Scores }) {
   const parts = [
     s.rating !== null && `Note ${s.rating}/10`,
     s.difficulty !== null && `Difficulté ${s.difficulty}/10`,

@@ -125,6 +125,12 @@ export interface TrophyRequestStep {
   comment: string;
 }
 
+/** Bas de l'onglet Trophées : derniers avis (notes RomM) et derniers jeux de chaque joueur. */
+export interface Activity {
+  reviews: { key: number; romId: number; id: number; username: string; avatar: boolean; title: string; at: string; tags: string[]; content: string }[];
+  players: { id: number; username: string; avatar: boolean; games: StatsGame[] }[];
+}
+
 export interface TrophiesView {
   data: {
     me: number;
@@ -134,6 +140,8 @@ export interface TrophiesView {
     players: TrophyPlayer[];
     /** Administrateur : étapes à valider. */
     pending?: number;
+    /** Absent : gestionnaire d'avant l'activité. */
+    activity?: Activity;
   } | null;
   offline: boolean;
   /** Demandes pas encore reçues par le serveur ; `error` : refusée, elle ne repartira pas. */
@@ -1341,7 +1349,7 @@ export const backend = {
   /** `id` null : nouveau trophée. Une étape sans `id` est nouvelle. */
   trophySave: (id: string | null, body: { rom: number; game: string; title: string; description: string; steps: { id?: string; text: string }[] }) => invoke<void>("trophy_save", { id, body }),
   trophyArchive: (id: string, archived: boolean) => invoke<void>("trophy_archive", { id, archived }),
-  trophyDecide: (id: string, body: { account: number; step: string; key: string; accept: boolean; message: string; date: number }) => invoke<void>("trophy_decide", { id, body }),
+  trophyDecide: (id: string, body: { account: number; step: string; key: string; shot: number | null; accept: boolean; message: string; date: number }) => invoke<void>("trophy_decide", { id, body }),
   trophyGrant: (id: string, body: { accounts: number[]; step: string; shot: number | null; date: number }) => invoke<void>("trophy_grant", { id, body }),
   trophyCancel: (id: string, account: number, step: string) => invoke<void>("trophy_cancel", { id, account, step }),
   /** Envoie les captures gardées hors ligne. */

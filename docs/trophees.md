@@ -49,6 +49,13 @@ Les demandes ne passent pas par Discord : le compteur sur *Fiches* les signale d
 Une adresse de webhook est un secret : jamais dans un message, un dépôt ou une capture. Ligne vide : pas
 d'annonce, tout le reste marche.
 
+## L'activité, en bas de l'onglet
+
+- **Derniers avis** : les 5 derniers avis publics de l'onglet Communauté. Un avis écrit, modifié ou
+  supprimé met jusqu'à 30 minutes pour changer ici.
+- **Derniers jeux** : les 3 derniers jeux de chaque joueur, avec son temps de jeu total. « Masquer mes
+  statistiques » et « Apparaître hors ligne » retirent les jeux du joueur, pas ses trophées ni ses avis.
+
 ## Sur le Steam Deck
 
 Onglet *Farfa project → Trophées*, et la page de chaque jeu. *Demander la validation* propose vos captures

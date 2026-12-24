@@ -3,8 +3,8 @@
 
 RomM : il tient les captures d'écran (images et propriétaires) dans son dossier de données, et
 propose les jeux donnés dans `jeux.json` (écrit par lancer.py).
-FarfaRomManager : les trophées. C'est le vrai code du gestionnaire (`trophees.py`, dépôt voisin),
-sur des données à part ; absent, l'onglet Trophées dit seulement qu'il est indisponible.
+FarfaRomManager : les trophées, l'activité et le masquage des statistiques. C'est le vrai code du
+gestionnaire (`trophees.py`, `activite.py`, `stats.py`, dépôt voisin), sur des données à part ; absent, l'onglet Trophées dit seulement qu'il est indisponible.
 Bibliothèque standard de Python seulement.
 
     python3 serveur.py <dossier de données> <port>
@@ -31,10 +31,12 @@ ETAT = DONNEES / "etat.json"
 VERROU = threading.RLock()
 # Dépôt voisin, ou copie dans le dossier de la version de test (autre PC).
 for dossier in (Path(__file__).resolve().parents[3], Path(__file__).resolve().parents[2]):
-    if (dossier / "FarfaRomManager" / "app" / "farfa_manager" / "trophees.py").exists():
+    if (dossier / "FarfaRomManager" / "app" / "farfa_manager" / "activite.py").exists():
         sys.path.insert(0, str(dossier / "FarfaRomManager" / "app"))
         break
 try:
+    from farfa_manager.activite import AVIS, derniers_avis, derniers_jeux
+    from farfa_manager.stats import Stats
     from farfa_manager.trophees import ErreurTrophee, Trophees
     TROPHEES = Trophees(DONNEES / "trophees")
 except ImportError:
@@ -80,7 +82,26 @@ def etat_neuf():
     etat = {"joueur": 2, "coupe": False, "maison": True, "trophees": "tous", "suivant": numero + 1, "captures": captures}
     if TROPHEES:
         trophees_neufs(etat)
+        activite_neuve(etat)
     return etat
+
+
+def activite_neuve(etat):
+    """Avis et parties factices. Basilic (3) masque ses statistiques ; un avis privé ne doit jamais se voir."""
+    tous, jour, maintenant = jeux(), 86400, int(time.time())
+    textes = [(2, "Le meilleur mode zombies, surtout à quatre.", ["note:9", "difficulte:7", "completion:50"]), (4, "", ["note:6"]),
+              (5, "<b>Texte</b> avec des <balises> & des signes. " + "Une longue phrase pour voir où l'avis est coupé. " * 9, []),
+              (6, "Fini en une soirée.", ["completion:100"]), (3, "Un avis reste visible même quand les statistiques sont masquées.", ["note:8"]),
+              (2, "Sixième avis : trop ancien, invisible.", [])]
+    etat["avis"] = [{"id": i + 1, "rom_id": tous[i % len(tous)]["id"], "user_id": qui, "title": "Avis", "content": texte, "tags": notes,
+                     "is_public": True, "updated_at": datetime.fromtimestamp(maintenant - i * jour, timezone.utc).isoformat()} for i, (qui, texte, notes) in enumerate(textes)]
+    etat["avis"].append({**etat["avis"][0], "id": 99, "user_id": 6, "content": "Avis privé : personne d'autre ne doit le voir.", "is_public": False})
+    shutil.rmtree(DONNEES / "stats", ignore_errors=True)
+    stats = Stats(DONNEES / "stats")
+    for compte in (2, 3, 4, 5):
+        stats.ajouter(compte, [{"id": compte * 100 + i, "romId": tous[(compte + i) % len(tous)]["id"], "start": maintenant - (i * 3 + compte) * jour,
+                                "durationMs": (i + 1) * compte * 700_000} for i in range(5)])
+    stats.masquer(3, True)
 
 
 def trophees_neufs(etat):
@@ -143,6 +164,9 @@ def lire():
         etat.update(maison=True, trophees="tous")
         if TROPHEES:
             trophees_neufs(etat)
+        ecrire(etat)
+    if TROPHEES and "avis" not in etat:  # données d'avant l'activité
+        activite_neuve(etat)
         ecrire(etat)
     return etat
 
@@ -211,6 +235,12 @@ class Serveur(BaseHTTPRequestHandler):
                 return self.rendre(200, {"id": etat["joueur"], "admin": etat["joueur"] == 1})
             if chemin == "/api/fiches" and etat["joueur"] == 1:
                 return self.rendre(200, {"modification": etat["maison"], "adresse": "192.0.2.1", "fiches": []})
+            if TROPHEES and chemin == "/api/stats/prefs":
+                Stats(DONNEES / "stats").masquer(etat["joueur"], json.loads(corps)["hidden"])
+                return self.rendre(200, {"hidden": json.loads(corps)["hidden"]})
+            if TROPHEES and chemin == f"/api/stats/players/{etat['joueur']}":
+                profil = Stats(DONNEES / "stats").profil(etat["joueur"], etat["joueur"], dates=True)
+                return self.rendre(200, {"id": etat["joueur"], "username": JOUEURS[etat["joueur"] - 1], "avatar": False, **profil})
             if TROPHEES and re.match(r"/api/(admin/)?trophies(/|$)", chemin):
                 try:
                     return self.rendre(200, self.trophees(etat, chemin, corps))
@@ -230,6 +260,14 @@ class Serveur(BaseHTTPRequestHandler):
                 vue = TROPHEES.vue(moi, comptes)
                 # Boutons de test : l'onglet avec un seul trophée, ou aucun.
                 vue["trophies"] = vue["trophies"][:{"tous": None, "un": 1, "aucun": 0}[etat["trophees"]]]
+                def lire_romm(route, **params):
+                    """Ce que le gestionnaire lirait dans RomM (`activite.py`)."""
+                    if route == "/api/roms":
+                        return {"items": [{"id": i, "has_notes": True} for i in sorted({a["rom_id"] for a in etat["avis"]})]}
+                    return [a for a in etat["avis"] if a["rom_id"] == int(route.split("/")[3])]
+
+                nommer = lambda lignes: [{**l, "username": JOUEURS[l["id"] - 1], "avatar": False} for l in lignes]
+                vue["activity"] = {"reviews": nommer(derniers_avis(lire_romm))[:AVIS], "players": nommer(derniers_jeux(Stats(DONNEES / "stats"), lambda _: False))}
                 return {**vue, **({"pending": TROPHEES.en_attente()} if moi == 1 else {})}
             case ["GET", "trophies", "shots", capture]:
                 return {"linked": TROPHEES.capture_liee(moi, int(capture))}
@@ -285,6 +323,23 @@ class Serveur(BaseHTTPRequestHandler):
             siennes = [fiche_capture(c) for c in etat["captures"]
                        if c["rom_id"] == jeu["id"] and (c["is_public"] or c["user_id"] == moi)]
             return self.rendre(200, {**jeu, "all_user_screenshots": siennes})
+        if (m := re.fullmatch(r"/api/roms/(-?\d+)/notes(?:/(\d+))?", chemin)) and "avis" in etat:
+            jeu, numero = int(m[1]), int(m[2] or 0)
+            sien = next((a for a in etat["avis"] if a["id"] == numero and a["user_id"] == moi), None)
+            if self.command == "GET":
+                return self.rendre(200, [{**a, "username": JOUEURS[a["user_id"] - 1], "user_avatar_path": ""} for a in etat["avis"]
+                                         if a["rom_id"] == jeu and (a["is_public"] or a["user_id"] == moi)])
+            if self.command == "POST":
+                sien = {"id": max((a["id"] for a in etat["avis"]), default=0) + 1, "rom_id": jeu, "user_id": moi}
+                etat["avis"].append(sien)
+            if not sien:
+                return self.rendre(404, {"detail": "Note not found"})
+            if self.command == "DELETE":
+                etat["avis"].remove(sien)
+            else:
+                sien.update(json.loads(corps), updated_at=datetime.now(timezone.utc).isoformat())
+            ecrire(etat)
+            return self.rendre(200, {**sien, "username": JOUEURS[moi - 1], "user_avatar_path": ""})
         if chemin == "/api/collections":
             return self.rendre(200, [])
         if chemin == "/api/screenshots" and self.command == "POST":

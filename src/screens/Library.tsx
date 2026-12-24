@@ -22,6 +22,7 @@ import {
   Target,
 } from "../api/backend";
 import { useCachedImage, useFirstImage } from "../hooks/useCachedImage";
+import { useTrophies } from "../hooks/useTrophies";
 import { BoxArt } from "../components/BoxArt";
 import { Marquee } from "../components/Marquee";
 import { loadSounds, play as playSound } from "../sounds";
@@ -45,6 +46,7 @@ import { MusicMenu } from "../components/MusicMenu";
 import { FriendsMenu } from "../components/FriendsMenu";
 import { StatsDialog } from "../components/StatsDialog";
 import { UnsortedShots } from "../components/UnsortedShots";
+import { ActivitySection } from "../components/Activity";
 import { TrophiesTab, TrophyNews } from "../components/Trophies";
 import { hotkeyNotice, useHotkeys } from "../components/HotkeySetting";
 import { announceRefresh } from "../refresh";
@@ -653,6 +655,11 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
 
   /** Ouvre la fiche d'un jeu en zoomant vers sa jaquette. */
   const listScroll = useRef(0);
+  // Gardés en mémoire pendant qu'une fiche est ouverte : au retour, l'onglet Trophées reprend sa place.
+  useTrophies();
+  useLayoutEffect(() => {
+    if (tab === "trophies" && selectedId === null && grid.current) grid.current.scrollTop = listScroll.current;
+  }, [tab, selectedId]);
   const openGameLatest = useRef<(id: number, from: HTMLElement) => void>(() => undefined);
   openGameLatest.current = openGame;
   // Identité stable : une carte ne se redessine pas quand une autre change.
@@ -947,6 +954,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
       {tab === "trophies" ? (
       <main className="lib-grid-wrap n-appear" ref={grid}>
         <TrophiesTab query={q} />
+        {!q && <ActivitySection known={known} addGames={addExtra} onOpenGame={openGame} />}
       </main>
       ) : (
       <main className="lib-grid-wrap n-appear" key={`${tab}:${consoleKey}:${letter ?? ""}`} ref={grid}>

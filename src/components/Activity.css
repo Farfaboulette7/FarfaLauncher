@@ -1,0 +1,13 @@
+/* Activité des joueurs (Activity.tsx), discrète, sous les trophées. */
+.activity {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 24px 48px;
+  padding: 28px 0 24px; font-size: var(--fs-sm);
+}
+.activity p { margin: 0; }
+.activity ul { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.activity li { display: flex; gap: 12px; }
+.activity li > div { display: flex; flex: 1; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.activity .friend-avatar { width: 30px; height: 30px; flex: none; }
+.activity-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
+.activity-game { min-width: 0; text-align: left; overflow-wrap: anywhere; }
+.activity-text { max-width: 70ch; line-height: 1.5; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
