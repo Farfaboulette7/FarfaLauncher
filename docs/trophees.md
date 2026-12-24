@@ -60,6 +60,7 @@ d'annonce, tout le reste marche.
 
 Onglet *Farfa project → Trophées*, et la page de chaque jeu. *Demander la validation* propose vos captures
 du jeu (STEAM + R1 pendant une partie). Le commentaire, le recadrage et la gestion se font sur PC.
+« Derniers avis » et « Derniers jeux » sont en bas de la liste ; A sur une ligne ouvre la page du jeu.
 
 ## En cas de problème
 

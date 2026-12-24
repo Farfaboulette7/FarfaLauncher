@@ -218,6 +218,8 @@ class Serveur(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         with VERROU:
             etat = lire()
+            # Le Steam Deck (deck.py) reste toujours Amarante, même quand ce PC passe administrateur.
+            self.moi = 2 if "rmm_deck" in (self.headers.get("Authorization") or "") else etat["joueur"]
             if url.path == "/test/etat":
                 # Commandes de test : changer de joueur, couper le serveur, tout remettre à zéro.
                 demande = json.loads(corps or b"{}")
@@ -232,15 +234,15 @@ class Serveur(BaseHTTPRequestHandler):
                 return None
             chemin = url.path.rstrip("/")
             if chemin == "/api/me":
-                return self.rendre(200, {"id": etat["joueur"], "admin": etat["joueur"] == 1})
-            if chemin == "/api/fiches" and etat["joueur"] == 1:
+                return self.rendre(200, {"id": self.moi, "admin": self.moi == 1})
+            if chemin == "/api/fiches" and self.moi == 1:
                 return self.rendre(200, {"modification": etat["maison"], "adresse": "192.0.2.1", "fiches": []})
             if TROPHEES and chemin == "/api/stats/prefs":
-                Stats(DONNEES / "stats").masquer(etat["joueur"], json.loads(corps)["hidden"])
+                Stats(DONNEES / "stats").masquer(self.moi, json.loads(corps)["hidden"])
                 return self.rendre(200, {"hidden": json.loads(corps)["hidden"]})
-            if TROPHEES and chemin == f"/api/stats/players/{etat['joueur']}":
-                profil = Stats(DONNEES / "stats").profil(etat["joueur"], etat["joueur"], dates=True)
-                return self.rendre(200, {"id": etat["joueur"], "username": JOUEURS[etat["joueur"] - 1], "avatar": False, **profil})
+            if TROPHEES and chemin == f"/api/stats/players/{self.moi}":
+                profil = Stats(DONNEES / "stats").profil(self.moi, self.moi, dates=True)
+                return self.rendre(200, {"id": self.moi, "username": JOUEURS[self.moi - 1], "avatar": False, **profil})
             if TROPHEES and re.match(r"/api/(admin/)?trophies(/|$)", chemin):
                 try:
                     return self.rendre(200, self.trophees(etat, chemin, corps))
@@ -252,7 +254,7 @@ class Serveur(BaseHTTPRequestHandler):
 
     def trophees(self, etat, chemin, corps):
         """Mêmes routes et mêmes droits que FarfaRomManager (`api.py`)."""
-        moi, corps = etat["joueur"], json.loads(corps or b"{}")
+        moi, corps = self.moi, json.loads(corps or b"{}")
         comptes = [{"id": i + 1, "username": nom, "avatar": None} for i, nom in enumerate(JOUEURS)]
         route = [self.command, *chemin.removeprefix("/api/").split("/")]
         match route:
@@ -299,7 +301,7 @@ class Serveur(BaseHTTPRequestHandler):
         raise ErreurTrophee(404, "Not Found")
 
     def romm(self, etat, chemin, params, corps):
-        moi = etat["joueur"]
+        moi = self.moi
         if chemin == "/api/heartbeat":
             return self.rendre(200, {"SYSTEM": {"VERSION": "5.5.2"}})
         if chemin == "/api/users/me":

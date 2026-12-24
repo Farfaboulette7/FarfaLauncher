@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=FaRFa project (version de test, avec le Steam Deck)
+Comment=Données fictives : rien n'est envoyé au vrai serveur
+Exec=sh -c "exec python3 \\"\\$(dirname \\"\\$1\\")/deck.py\\"" _ %k
+Icon=applications-games
+Terminal=true

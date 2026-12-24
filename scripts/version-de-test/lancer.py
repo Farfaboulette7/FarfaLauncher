@@ -4,7 +4,8 @@
 Tout est à part (identifiant `fr.farfaboulette.farfalauncher.test`) : réglages, captures, cache et
 serveur. Le vrai RomM et le vrai FarfaRomManager ne sont jamais contactés. Les jeux installés sur
 ce PC sont repris (lecture de `installed.json` du vrai launcher) pour essayer les captures dedans :
-y jouer change leur sauvegarde sur le disque, comme une vraie partie, mais ne l'envoie pas.
+y jouer change leur sauvegarde sur le disque, comme une vraie partie ; elle ne part pas pendant l'essai,
+mais le vrai launcher l'enverra à la partie suivante.
 """
 
 import json
@@ -52,6 +53,9 @@ def preparer(config):
         # Identifiant négatif : un émulateur partagé, pas un jeu.
         if entree["romId"] > 0 and fiche.get("name"):
             liste.append(jeu(entree["romId"], fiche["name"], Path(entree["gameDir"]).name))
+    # Jeux installés sur le Steam Deck, relevés par deck.py.
+    connus = {j["id"] for j in liste}
+    liste += [jeu(i, nom, dossier) for i, nom, dossier in lire(config / "jeux-deck.json", []) if i not in connus]
     liste += [jeu(900001 + i, f"Jeu factice {i + 1}", f"jeu-factice-{i + 1}") for i in range(3)]
     donnees = config / "serveur"
     donnees.mkdir(exist_ok=True)

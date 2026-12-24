@@ -56,6 +56,11 @@ sont jamais contactés. Vos jeux installés y apparaissent, pour essayer dedans.
   vrai code du gestionnaire (`trophees.py`, `activite.py`, dépôt voisin `../FarfaRomManager`), sur des
   données inventées.
 - Installer, désinstaller, déplacer un jeu et mettre à jour y sont bloqués.
+- **Avec le Steam Deck** (depuis Linux) : double-clic sur **Version de test Deck**. NieRDeck passe en version
+  de test (onglet « TEST : Farfa project ») et parle au faux serveur de ce PC par un tunnel SSH (`ssh deck`,
+  avec une clé). Le Deck reste Amarante ; ce PC peut passer administrateur. Fermer le launcher de test remet
+  le vrai NieRDeck (les jeux de FaRFa project ne se lancent pas pendant l'essai) ; après une coupure, `python3 scripts/version-de-test/deck.py --remettre`. Avant : `npm run
+  build` dans NieRDeck, et le moteur (`CARGO_TARGET_DIR=target-test`, commande du tableau ci-dessus).
 - La reconstruire : `python3 scripts/version-de-test/construire.py` (`py` sous Windows).
 - Le bandeau n'existe que dans cette version (`VITE_TEST=1`, `__TEST__` dans `vite.config.ts`).
 

@@ -51,6 +51,7 @@ Commandes (réponses en JSON, une ligne par message) :
   trophee-demander              demande une validation (JSON { trophy, steps: [{ step, shot | file, date,
                                 comment }] } sur l'entrée standard), renvoie `trophees`
   trophee-oublier <clé>         oublie une demande pas encore partie
+  noms <id> [<id>...]           noms de ces jeux ({ id: nom })
   installer <id> [--emulateur <id>] [--recomp [<id>]]
                                 avec l'émulateur ou la recomp choisis (sinon ceux conseillés) ;
                                 la façon de jouer d'avant reste installée, en réserve
@@ -445,6 +446,12 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
         "trophee-oublier" => {
             crate::trophies::forget(&open_state(), rest.first().ok_or(AppError::Internal)?)?;
             Ok(Value::Null)
+        }
+        // Noms de jeux, pour l'activité des joueurs (un jeu retiré de RomM n'a pas de nom).
+        "noms" => {
+            let ids: Vec<i64> = rest.iter().filter_map(|a| a.parse().ok()).collect();
+            let games = library::list_games_by_ids(&open_state().client()?, &ids, target()).await;
+            Ok(Value::Object(games.into_iter().map(|g| (g.id.to_string(), json!(g.name))).collect()))
         }
         "installer" => {
             // `--recomp` seul force la recomp ; suivi d'un identifiant, il la choisit.
