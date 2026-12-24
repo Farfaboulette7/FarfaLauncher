@@ -6,6 +6,8 @@ import "./TestBar.css";
 interface TestState {
   joueur: number;
   coupe: boolean;
+  maison: boolean;
+  trophees: "tous" | "un" | "aucun";
   joueurs: string[];
 }
 
@@ -40,8 +42,18 @@ export default function TestBar() {
             </select>
           </label>
           <button onClick={() => change({ coupe: !state.coupe }, false)}>{state.coupe ? "Rallumer le serveur" : "Couper le serveur"}</button>
+          <button onClick={() => change({ maison: !state.maison }, true)}>{state.maison ? "Partir de la maison" : "Rentrer à la maison"}</button>
+          <label>
+            Trophées{" "}
+            <select value={state.trophees} onChange={(e) => change({ trophees: e.target.value }, true)}>
+              <option value="tous">Tous</option>
+              <option value="un">Un seul</option>
+              <option value="aucun">Aucun</option>
+            </select>
+          </label>
           <button onClick={() => change({ raz: true }, true)}>Tout remettre à zéro</button>
           {state.coupe && <span>Serveur coupé</span>}
+          {!state.maison && <span>Hors de la maison</span>}
         </>
       )}
     </div>

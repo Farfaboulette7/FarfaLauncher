@@ -48,7 +48,7 @@ function SortDialog({ shot, left, onClose }: { shot: GameShot; left: number; onC
       window.clearTimeout(later);
     };
   }, [term]);
-  const run = (job: Promise<void>) => void job.catch((e) => setError(errorMessage(e)));
+  const run = (job: Promise<unknown>) => void job.catch((e) => setError(errorMessage(e)));
 
   return (
     <Dialog

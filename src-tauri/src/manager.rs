@@ -10,7 +10,8 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use crate::assets;
-use crate::error::{log_err, AppError};
+use crate::error::{log_err, AppError, AppResult};
+use crate::romm::client::{error_chain, truncate, RommClient};
 use crate::platform::{ArchiveKind, Target, ALL_TARGETS};
 use crate::romm::library::{PlatformArchive, RemoteFile};
 use crate::settings::Settings;
@@ -955,6 +956,36 @@ impl Catalog {
 /// Adresse effective : celle saisie dans les paramètres, sinon celle déduite de RomM.
 pub fn base_url(settings: &Settings) -> Option<String> {
     settings.manager_url.clone().or_else(|| settings.server_url.as_deref().and_then(|u| assets::derive_subdomain(u, SUBDOMAIN)))
+}
+
+/// Envoie une requête au gestionnaire. Un refus expliqué (`{"detail": "…"}` en 400, 403, 404,
+/// 409, 413 ou 422 : fiche invalide, hors de la maison, fiche changée…) devient un message
+/// lisible (`AppError::Refused`) ; le reste suit les règles habituelles (`check`).
+pub async fn send_explained(client: &RommClient, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
+    let resp = req.send().await.map_err(|e| log_err(AppError::ServerUnreachable, "requête HTTP", error_chain(&e)))?;
+    let status = resp.status().as_u16();
+    if matches!(status, 400 | 403 | 404 | 409 | 413 | 422) {
+        let body = resp.text().await.unwrap_or_default();
+        tracing::warn!("gestionnaire : HTTP {status} : {}", truncate(&body, 300));
+        return Err(refusal(status, &body));
+    }
+    client.check(resp).await
+}
+
+/// Message du gestionnaire (`detail`), ou l'erreur habituelle s'il n'y en a pas.
+pub fn refusal(status: u16, body: &str) -> AppError {
+    let detail = serde_json::from_str::<serde_json::Value>(body)
+        .ok()
+        .and_then(|v| v.get("detail").and_then(|d| d.as_str()).map(str::to_string));
+    match (status, detail) {
+        // Réponse de FastAPI pour une route absente : gestionnaire trop ancien, ou élément disparu.
+        (404, Some(message)) if message == "Not Found" => AppError::Refused {
+            message: "Introuvable, ou gestionnaire trop ancien pour cet écran.".to_string(),
+        },
+        (_, Some(message)) if !message.trim().is_empty() => AppError::Refused { message: truncate(message.trim(), 500).to_string() },
+        (403, _) => AppError::Forbidden,
+        _ => AppError::Server,
+    }
 }
 
 /// Relit le catalogue ; garde le précédent si le gestionnaire ne répond pas.

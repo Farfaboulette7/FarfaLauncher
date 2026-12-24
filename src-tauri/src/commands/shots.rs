@@ -25,6 +25,10 @@ pub fn send_later(app: &AppHandle) {
             Ok(_) => drop(app.emit(CHANGED, ())),
             Err(e) => tracing::info!("captures gardées ici ({})", e.code()),
         }
+        // Après les captures : une demande a besoin de la sienne sur RomM.
+        if crate::trophies::send_requests(&state).await {
+            let _ = app.emit(super::trophies::CHANGED, ());
+        }
     });
 }
 
@@ -64,18 +68,19 @@ pub fn shots_unsorted(state: State<'_, AppState>) -> Vec<Shot> {
     shots::local(&state.config_dir, shots::UNSORTED)
 }
 
-/// Range une capture (à classer, ou importée) sur un jeu et l'envoie.
+/// Range une capture (à classer, ou importée) sur un jeu et l'envoie. Rend sa nouvelle place.
 #[tauri::command]
-pub fn shot_assign(app: AppHandle, state: State<'_, AppState>, file: String, rom_id: i64, date: Option<i64>) -> AppResult<()> {
-    shots::assign(&state.config_dir, &file, rom_id, date)?;
+pub fn shot_assign(app: AppHandle, state: State<'_, AppState>, file: String, rom_id: i64, date: Option<i64>) -> AppResult<String> {
+    let key = shots::assign(&state.config_dir, &file, rom_id, date)?;
     let _ = app.emit(CHANGED, ());
     send_later(&app);
-    Ok(())
+    Ok(key)
 }
 
-/// Supprime une capture : de RomM (`id`) ou en attente ici (`file`).
+/// Supprime une capture : de RomM (`id`) ou en attente ici (`file`). Refusé si un trophée s'en sert.
 #[tauri::command]
 pub async fn shot_delete(app: AppHandle, state: State<'_, AppState>, id: Option<i64>, file: Option<String>) -> AppResult<()> {
+    crate::trophies::check_unused(&state, id, file.as_deref()).await?;
     match (id, file) {
         (Some(id), _) => shots::delete(&state, id).await?,
         (None, Some(file)) => shots::delete_local(&state, &file).await?,

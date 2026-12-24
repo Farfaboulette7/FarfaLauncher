@@ -115,6 +115,8 @@ pub enum AppError {
     #[error("Les captures ne marchent pas sur ce système. Vous pouvez importer une image à la place.")]
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     CaptureUnsupported,
+    #[error("Cette capture sert à un trophée : changez d'abord la photo du trophée.")]
+    ShotInTrophy,
     #[error("Le serveur a renvoyé une erreur inattendue. Réessayez plus tard.")]
     Server,
     #[error("Une erreur inattendue est survenue. Les détails sont dans les logs.")]
@@ -172,6 +174,7 @@ impl AppError {
             AppError::CaptureFailed => "capture_failed",
             AppError::CaptureUnsupported => "capture_unsupported",
             AppError::ImageUnreadable => "image_unreadable",
+            AppError::ShotInTrophy => "shot_in_trophy",
             AppError::Server => "server",
             AppError::Internal => "internal",
         }

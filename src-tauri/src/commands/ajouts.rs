@@ -14,7 +14,8 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::fiches::{manager, refusal};
+use super::fiches::manager;
+use crate::manager::refusal;
 use crate::error::{log_err, AppError, AppResult};
 use crate::romm::client::{error_chain, parse_json, truncate, RommClient};
 use crate::state::AppState;
@@ -161,7 +162,7 @@ async fn send(client: &RommClient, req: reqwest::RequestBuilder) -> AppResult<Op
         return match refusal(status, &body) {
             AppError::Forbidden => Ok(None),
             // « Not Found » de FastAPI : route absente, ancien gestionnaire.
-            AppError::Refused { message } if status == 404 && message.starts_with("Fiche introuvable") => Ok(None),
+            AppError::Refused { message } if status == 404 && message.starts_with("Introuvable") => Ok(None),
             e => Err(e),
         };
     }

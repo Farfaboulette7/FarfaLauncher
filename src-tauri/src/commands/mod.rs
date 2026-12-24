@@ -11,6 +11,7 @@ pub mod stats;
 pub mod community;
 pub mod steam;
 pub mod system;
+pub mod trophies;
 pub mod update;
 pub mod report;
 pub mod presence;

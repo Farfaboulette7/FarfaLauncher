@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Faux RomM de la version de test : local (127.0.0.1), sans lien avec le vrai serveur.
+"""Faux serveur de la version de test : local (127.0.0.1), sans lien avec le vrai.
 
-Il tient les captures d'écran (images et propriétaires) dans son dossier de données, et propose
-les jeux donnés dans `jeux.json` (écrit par lancer.py). Bibliothèque standard de Python seulement.
+RomM : il tient les captures d'écran (images et propriétaires) dans son dossier de données, et
+propose les jeux donnés dans `jeux.json` (écrit par lancer.py).
+FarfaRomManager : les trophées. C'est le vrai code du gestionnaire (`trophees.py`, dépôt voisin),
+sur des données à part ; absent, l'onglet Trophées dit seulement qu'il est indisponible.
+Bibliothèque standard de Python seulement.
 
     python3 serveur.py <dossier de données> <port>
 """
@@ -11,7 +14,9 @@ import json
 import re
 import struct
 import sys
+import shutil
 import threading
+import time
 import zlib
 from datetime import datetime, timedelta, timezone
 from email.parser import BytesParser
@@ -24,6 +29,21 @@ DONNEES = Path(sys.argv[1])
 IMAGES = DONNEES / "images"
 ETAT = DONNEES / "etat.json"
 VERROU = threading.RLock()
+# Dépôt voisin, ou copie dans le dossier de la version de test (autre PC).
+for dossier in (Path(__file__).resolve().parents[3], Path(__file__).resolve().parents[2]):
+    if (dossier / "FarfaRomManager" / "app" / "farfa_manager" / "trophees.py").exists():
+        sys.path.insert(0, str(dossier / "FarfaRomManager" / "app"))
+        break
+try:
+    from farfa_manager.trophees import ErreurTrophee, Trophees
+    TROPHEES = Trophees(DONNEES / "trophees")
+except ImportError:
+    TROPHEES = None
+QUETE = "Terminez la grande quête de la carte."
+MANCHE = "Atteignez la manche 30."
+CARTES = [("Shadows of Evil", QUETE), ("The Giant", MANCHE), ("Der Eisendrache", QUETE), ("Zetsubou No Shima", QUETE), ("Gorod Krovi", QUETE),
+          ("Revelations", QUETE), ("Nacht der Untoten", MANCHE), ("Verrückt", MANCHE), ("Shi No Numa", MANCHE), ("Kino der Toten", MANCHE),
+          ("Ascension", QUETE), ("Shangri-La", QUETE), ("Moon", QUETE), ("Origins", QUETE)]
 # Joueurs inventés ; le premier est l'administrateur.
 JOUEURS = ["Admin-Test", "Amarante", "Basilic", "Cyprès", "Dahlia", "Eglantine"]
 # Images factices : couleur du haut, couleur du bas.
@@ -57,7 +77,57 @@ def etat_neuf():
             date = datetime(2026, 11, 30, 20, tzinfo=timezone.utc) - timedelta(days=i, hours=rang)
             captures.append({"id": numero, "rom_id": jeu["id"], "user_id": 2 + i % 5, "file_name": f"factice-{numero}.png",
                              "is_public": True, "created_at": date.isoformat()})
-    return {"joueur": 2, "coupe": False, "suivant": numero + 1, "captures": captures}
+    etat = {"joueur": 2, "coupe": False, "maison": True, "trophees": "tous", "suivant": numero + 1, "captures": captures}
+    if TROPHEES:
+        trophees_neufs(etat)
+    return etat
+
+
+def trophees_neufs(etat):
+    """Trophées de départ : les 14 cartes, un trophée à étapes, un seul sur un autre jeu, et tous
+    les états possibles (Amarante, compte 2, les a presque tous)."""
+    shutil.rmtree(TROPHEES.racine, ignore_errors=True)
+    tous, jour, maintenant = jeux(), 86400, int(time.time())
+    bo3 = next((j for j in tous if re.search(r"black ops (iii|3)\b", j["name"], re.I)), tous[0])
+    autres = [j for j in tous if j["name"].startswith("Jeu factice")]
+
+    def photo(compte, jeu, i):
+        """Une capture factice de plus, pour ce joueur et ce jeu."""
+        numero = etat["suivant"]
+        etat["suivant"] += 1
+        (IMAGES / str(numero)).write_bytes(png(*FACTICES[i % len(FACTICES)]))
+        date = datetime.fromtimestamp(maintenant - (20 - i) * jour, timezone.utc)
+        etat["captures"].append({"id": numero, "rom_id": jeu["id"], "user_id": compte, "file_name": f"factice-{numero}.png",
+                                 "is_public": True, "created_at": date.isoformat()})
+        return numero
+
+    def creer(jeu, titre, description, etapes=("",)):
+        return TROPHEES.creer({"rom": jeu["id"], "game": jeu["name"], "title": titre, "description": description, "steps": [{"text": e} for e in etapes]})
+
+    def demander(compte, jeu, trophee, i, etape=0, commentaire="", accepte=None, message=""):
+        cle, ident = f"factice-{etat['suivant']:06}", trophee["steps"][etape]["id"]
+        TROPHEES.demander(compte, trophee["id"], {"key": cle, "steps": [{"step": ident, "shot": photo(compte, jeu, i), "date": maintenant - (20 - i) * jour, "comment": commentaire}]})
+        if accepte is not None:
+            TROPHEES.decider(1, trophee["id"], {"account": compte, "step": ident, "key": cle, "accept": accepte, "message": message})
+
+    def accorder(comptes, trophee, capture, i):
+        TROPHEES.accorder(1, trophee["id"], {"accounts": comptes, "step": trophee["steps"][0]["id"], "shot": capture, "date": maintenant - (20 - i) * jour})
+
+    cartes = {nom: creer(bo3, nom, description) for nom, description in CARTES}
+    demander(2, bo3, cartes["Der Eisendrache"], 1, commentaire="À trois heures du matin, mais on l'a eue.", accepte=True, message="Bravo !")
+    demander(4, bo3, cartes["Der Eisendrache"], 5, accepte=True)
+    demander(2, bo3, cartes["Kino der Toten"], 8, commentaire="Manche 31 au bout.")
+    demander(2, bo3, cartes["Moon"], 9, accepte=False, message="On ne voit pas la fin de la quête. Vous avez une autre capture ?")
+    accorder([2, 3], cartes["The Giant"], None, 3)
+    accorder([2, 3, 4, 5], cartes["Origins"], photo(5, bo3, 6), 6)
+    demander(3, bo3, cartes["Shadows of Evil"], 7, accepte=True)
+    demander(5, bo3, cartes["Revelations"], 10, commentaire="<b>Texte</b> avec des signes & des <balises>.")
+    grand = creer(autres[0], "Le grand tour", "Trois défis, dans l'ordre que vous voulez.", ("Finir le jeu en difficile", "Battre le boss caché", "Trouver tous les coffres"))
+    demander(2, autres[0], grand, 2, accepte=True)
+    demander(2, autres[0], grand, 11, etape=1, commentaire="Au dixième essai.")
+    for etape in range(3):
+        demander(6, autres[0], grand, 4 + etape, etape=etape, commentaire="Commentaire privé d'Eglantine.", accepte=True)
+    creer(autres[1], "Sans tomber une seule fois", "Traversez le premier niveau sans jamais tomber.")
 
 
 def jeux():
@@ -67,7 +137,14 @@ def jeux():
 def lire():
     if not ETAT.exists():
         ecrire(etat_neuf())
-    return json.loads(ETAT.read_text(encoding="utf-8"))
+    etat = json.loads(ETAT.read_text(encoding="utf-8"))
+    if "trophees" not in etat:
+        # Données d'une version de test d'avant les trophées : ils s'ajoutent, les captures restent.
+        etat.update(maison=True, trophees="tous")
+        if TROPHEES:
+            trophees_neufs(etat)
+        ecrire(etat)
+    return etat
 
 
 def ecrire(etat):
@@ -122,16 +199,66 @@ class Serveur(BaseHTTPRequestHandler):
                 demande = json.loads(corps or b"{}")
                 if demande.get("raz"):
                     etat = etat_neuf()
-                etat.update({k: demande[k] for k in ("joueur", "coupe") if k in demande})
+                etat.update({k: demande[k] for k in ("joueur", "coupe", "maison", "trophees") if k in demande})
                 ecrire(etat)
-                return self.rendre(200, {"joueur": etat["joueur"], "coupe": etat["coupe"], "joueurs": JOUEURS})
+                return self.rendre(200, {**{k: etat[k] for k in ("joueur", "coupe", "maison", "trophees")}, "joueurs": JOUEURS})
             if etat["coupe"]:
                 # Serveur éteint : la connexion se ferme sans réponse.
                 self.close_connection = True
                 return None
-            return self.romm(etat, url.path.rstrip("/"), parse_qs(url.query), corps)
+            chemin = url.path.rstrip("/")
+            if chemin == "/api/me":
+                return self.rendre(200, {"id": etat["joueur"], "admin": etat["joueur"] == 1})
+            if chemin == "/api/fiches" and etat["joueur"] == 1:
+                return self.rendre(200, {"modification": etat["maison"], "adresse": "192.0.2.1", "fiches": []})
+            if TROPHEES and re.match(r"/api/(admin/)?trophies(/|$)", chemin):
+                try:
+                    return self.rendre(200, self.trophees(etat, chemin, corps))
+                except ErreurTrophee as e:
+                    return self.rendre(e.code, {"detail": str(e)})
+            return self.romm(etat, chemin, parse_qs(url.query), corps)
 
     do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = traiter
+
+    def trophees(self, etat, chemin, corps):
+        """Mêmes routes et mêmes droits que FarfaRomManager (`api.py`)."""
+        moi, corps = etat["joueur"], json.loads(corps or b"{}")
+        comptes = [{"id": i + 1, "username": nom, "avatar": None} for i, nom in enumerate(JOUEURS)]
+        route = [self.command, *chemin.removeprefix("/api/").split("/")]
+        match route:
+            case ["GET", "trophies"]:
+                vue = TROPHEES.vue(moi, comptes)
+                # Boutons de test : l'onglet avec un seul trophée, ou aucun.
+                vue["trophies"] = vue["trophies"][:{"tous": None, "un": 1, "aucun": 0}[etat["trophees"]]]
+                return {**vue, **({"pending": TROPHEES.en_attente()} if moi == 1 else {})}
+            case ["GET", "trophies", "shots", capture]:
+                return {"linked": TROPHEES.capture_liee(moi, int(capture))}
+            case ["POST", "trophies", ident, "request"]:
+                return TROPHEES.demander(moi, ident, corps)
+            case ["PUT", "trophies", ident, "display"]:
+                return TROPHEES.afficher(moi, ident, corps)
+        if moi != 1:
+            raise ErreurTrophee(403, "Réservé à l'administrateur.")
+        if route == ["GET", "admin", "trophies"]:
+            return {"modification": etat["maison"], "adresse": "192.0.2.1", **TROPHEES.vue_admin(comptes)}
+        if not etat["maison"]:
+            raise ErreurTrophee(403, "Modification possible seulement depuis la maison")
+        match route:
+            case ["POST", "admin", "trophies"]:
+                return TROPHEES.creer(corps)
+            case ["PUT", "admin", "trophies", "order"]:
+                return TROPHEES.ordonner(corps.get("ids"))
+            case ["PUT", "admin", "trophies", ident]:
+                return TROPHEES.modifier(ident, corps)[0]
+            case ["POST", "admin", "trophies", ident, "archive"]:
+                return TROPHEES.archiver(ident, corps.get("archived"))
+            case ["POST", "admin", "trophies", ident, "decision"]:
+                return {"obtained": TROPHEES.decider(moi, ident, corps)}
+            case ["POST", "admin", "trophies", ident, "grant"]:
+                return {"obtained": TROPHEES.accorder(moi, ident, corps)}
+            case ["DELETE", "admin", "trophies", ident, "players", compte, etape]:
+                return TROPHEES.annuler(moi, ident, int(compte), etape)
+        raise ErreurTrophee(404, "Not Found")
 
     def romm(self, etat, chemin, params, corps):
         moi = etat["joueur"]

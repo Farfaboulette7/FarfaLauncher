@@ -47,6 +47,10 @@ Commandes (réponses en JSON, une ligne par message) :
   captures-importer <id> <image> [<image>...]
                                 ajoute des images du Deck, datées du fichier, et les envoie
   capture-supprimer <n>         supprime une de ses captures (son id, ou « dossier/nom » en attente)
+  trophees                      trophées, ceux du joueur et ses demandes en attente (envoyées si possible)
+  trophee-demander              demande une validation (JSON { trophy, steps: [{ step, shot | file, date,
+                                comment }] } sur l'entrée standard), renvoie `trophees`
+  trophee-oublier <clé>         oublie une demande pas encore partie
   installer <id> [--emulateur <id>] [--recomp [<id>]]
                                 avec l'émulateur ou la recomp choisis (sinon ceux conseillés) ;
                                 la façon de jouer d'avant reste installée, en réserve
@@ -418,10 +422,28 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
         }
         "capture-supprimer" => {
             let (state, key) = (open_state(), rest.first().ok_or(AppError::Internal)?);
+            crate::trophies::check_unused(&state, key.parse().ok(), Some(key)).await?;
             match key.parse() {
                 Ok(id) => crate::shots::delete(&state, id).await?,
                 Err(_) => crate::shots::delete_local(&state, key).await?,
             }
+            Ok(Value::Null)
+        }
+        "trophees" => {
+            let state = open_state();
+            send_shots(&state).await;
+            Ok(serde_json::to_value(crate::trophies::view(&state).await?).unwrap_or(Value::Null))
+        }
+        // JSON { trophy, steps: [{ step, shot | file, date, comment }] } sur l'entrée standard.
+        "trophee-demander" => {
+            let state = open_state();
+            let request = serde_json::from_str(&read_text()?).map_err(|_| AppError::Internal)?;
+            crate::trophies::request(&state, request)?;
+            send_shots(&state).await;
+            Ok(serde_json::to_value(crate::trophies::view(&state).await?).unwrap_or(Value::Null))
+        }
+        "trophee-oublier" => {
+            crate::trophies::forget(&open_state(), rest.first().ok_or(AppError::Internal)?)?;
             Ok(Value::Null)
         }
         "installer" => {
@@ -938,6 +960,7 @@ async fn send_shots(state: &AppState) {
     if let Err(e) = crate::shots::send_pending(state, std::time::Duration::from_secs(25)).await {
         tracing::info!("captures gardées ici ({})", e.code());
     }
+    crate::trophies::send_requests(state).await;
 }
 
 /// Verrou d'un jeu entre les programmes lancés en même temps (installation et partie).

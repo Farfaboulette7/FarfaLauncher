@@ -13,6 +13,7 @@ interface Props {
 /** Fenêtre modale au style YoRHa (Échap ferme si `onClose` est fourni). */
 export function Dialog({ title, children, actions, onClose, className }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   // Lu au premier rendu, avant qu'un autoFocus de la fenêtre ne prenne le focus.
   const before = useRef(document.activeElement as HTMLElement | null);
   // Focus dans la fenêtre à l'ouverture, rendu à l'élément d'avant à la fermeture
@@ -20,7 +21,7 @@ export function Dialog({ title, children, actions, onClose, className }: Props) 
   useEffect(() => {
     const back = before.current;
     if (!box.current?.contains(document.activeElement)) {
-      box.current?.querySelector<HTMLElement>("input, textarea, select, button, [tabindex]:not([tabindex='-1'])")?.focus();
+      box.current?.querySelector<HTMLElement>("input, textarea, select, button, [tabindex]:not([tabindex='-1'])")?.focus({ preventScroll: true }); // la fenêtre s'ouvre en haut
     }
     return () => back?.focus?.();
   }, []);
@@ -28,9 +29,11 @@ export function Dialog({ title, children, actions, onClose, className }: Props) 
   useEffect(() => {
     if (!onClose) return;
     const onKey = (e: KeyboardEvent) => {
+      // Une autre fenêtre ou une image ouverte par-dessus se ferme d'abord.
+      if ([...document.querySelectorAll("[aria-modal='true']")].pop() !== root.current) return;
       // Une liste déroulante ouverte se ferme d'abord (Choice gère Échap elle-même).
       if (e.key === "Escape" && !(e.target as Element | null)?.closest?.(".choice")?.querySelector(".choice-list")) {
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
@@ -40,6 +43,7 @@ export function Dialog({ title, children, actions, onClose, className }: Props) 
 
   return (
     <div
+      ref={root}
       className="dialog-backdrop"
       role="dialog"
       aria-modal="true"

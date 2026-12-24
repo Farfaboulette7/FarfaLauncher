@@ -50,6 +50,106 @@ export interface GameShot {
   date: string;
 }
 
+/** Trophée : défi créé par l'administrateur (src-tauri/src/trophies.rs). Dates en secondes. */
+export interface Trophy {
+  id: string;
+  rom: number;
+  game: string;
+  title: string;
+  description: string;
+  /** Une seule étape : ni liste à cocher, ni choix d'étape. */
+  steps: { id: string; text: string }[];
+  archived: boolean;
+}
+
+export interface TrophyValid {
+  shot: number | null;
+  at: number;
+  comment: string;
+  decidedAt: number;
+  message?: string;
+}
+
+export interface TrophyAsked {
+  key?: string;
+  shot: number | null;
+  date: number;
+  comment: string;
+  sentAt: number;
+  decidedAt?: number;
+  message?: string;
+}
+
+export interface TrophyStepState {
+  valid?: TrophyValid;
+  /** Demande en attente. */
+  pending?: TrophyAsked;
+  refused?: TrophyAsked;
+}
+
+/** Photo du cadre : étape, position en %, zoom. */
+export interface TrophyDisplay {
+  step: string;
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface TrophyProgress {
+  steps: Record<string, TrophyStepState>;
+  obtained: { at: number; since: number } | null;
+  display: TrophyDisplay | null;
+}
+
+export interface TrophyObtained {
+  trophy: string;
+  account: number;
+  at: number;
+  display: TrophyDisplay | null;
+  /** `comment` : seulement pour ses propres trophées. */
+  steps: { step: string; at: number; shot: number | null; comment?: string }[];
+}
+
+export interface TrophyPlayer {
+  id: number;
+  username: string;
+  avatar: boolean;
+}
+
+export interface TrophyRequestStep {
+  step: string;
+  shot: number | null;
+  /** Capture pas encore envoyée, « jeu/nom ». */
+  file: string | null;
+  date: number;
+  comment: string;
+}
+
+export interface TrophiesView {
+  data: {
+    me: number;
+    trophies: Trophy[];
+    obtained: TrophyObtained[];
+    mine: Record<string, TrophyProgress>;
+    players: TrophyPlayer[];
+    /** Administrateur : étapes à valider. */
+    pending?: number;
+  } | null;
+  offline: boolean;
+  /** Demandes pas encore reçues par le serveur ; `error` : refusée, elle ne repartira pas. */
+  waiting: { key: string; trophy: string; steps: TrophyRequestStep[]; error: string | null }[];
+  server: string;
+}
+
+/** Gestion des trophées (administrateur). `modification` : faux hors de la maison. */
+export interface TrophiesAdmin {
+  modification: boolean;
+  adresse: string;
+  trophies: Trophy[];
+  players: (TrophyPlayer & { progress: Record<string, TrophyProgress> })[];
+  history: { at: number; account: number; trophy: string; step: string; action: string; message: string }[];
+}
+
 /** Image préparée pour l'import. */
 export interface ImportedShot {
   name: string;
@@ -1229,8 +1329,21 @@ export const backend = {
   shotsList: (romId: number) => invoke<{ shots: GameShot[]; offline: boolean }>("shots_list", { romId }),
   shotsUnsorted: () => invoke<GameShot[]>("shots_unsorted"),
   /** Range une capture en attente sur un jeu et l'envoie ; `date` en secondes, `null` : inchangée. */
-  shotAssign: (file: string, romId: number, date: number | null) => invoke<void>("shot_assign", { file, romId, date }),
+  shotAssign: (file: string, romId: number, date: number | null) => invoke<string>("shot_assign", { file, romId, date }),
   shotDelete: (id: number | null, file: string | null) => invoke<void>("shot_delete", { id, file }),
+  trophiesView: () => invoke<TrophiesView>("trophies_view"),
+  /** Demande de validation, gardée puis envoyée dès que possible. */
+  trophyRequest: (trophy: string, steps: TrophyRequestStep[]) => invoke<void>("trophy_request", { request: { trophy, steps } }),
+  trophyRequestForget: (key: string) => invoke<void>("trophy_request_forget", { key }),
+  trophyDisplay: (id: string, body: TrophyDisplay) => invoke<void>("trophy_display", { id, body }),
+  trophiesAdmin: () => invoke<TrophiesAdmin>("trophies_admin"),
+  trophiesOrder: (ids: string[]) => invoke<void>("trophies_order", { ids }),
+  /** `id` null : nouveau trophée. Une étape sans `id` est nouvelle. */
+  trophySave: (id: string | null, body: { rom: number; game: string; title: string; description: string; steps: { id?: string; text: string }[] }) => invoke<void>("trophy_save", { id, body }),
+  trophyArchive: (id: string, archived: boolean) => invoke<void>("trophy_archive", { id, archived }),
+  trophyDecide: (id: string, body: { account: number; step: string; key: string; accept: boolean; message: string; date: number }) => invoke<void>("trophy_decide", { id, body }),
+  trophyGrant: (id: string, body: { accounts: number[]; step: string; shot: number | null; date: number }) => invoke<void>("trophy_grant", { id, body }),
+  trophyCancel: (id: string, account: number, step: string) => invoke<void>("trophy_cancel", { id, account, step }),
   /** Envoie les captures gardées hors ligne. */
   shotsSend: () => invoke<void>("shots_send"),
   shotsImport: (paths: string[]) => invoke<ImportedShot[]>("shots_import", { paths }),

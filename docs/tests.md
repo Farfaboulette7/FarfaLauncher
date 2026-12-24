@@ -52,6 +52,8 @@ et un faux serveur sur ce PC (`serveur.py`, 127.0.0.1:8791) : le vrai RomM et le
 sont jamais contactés. Vos jeux installés y apparaissent, pour essayer dedans.
 
 - Bandeau rouge **TEST** : changer de joueur, couper le serveur, tout remettre à zéro.
+- Trophées : partir de la maison ou y rentrer, n'afficher qu'un trophée ou aucun. Les règles viennent du
+  vrai `trophees.py` du gestionnaire (dépôt voisin `../FarfaRomManager`), sur des données inventées.
 - Installer, désinstaller, déplacer un jeu et mettre à jour y sont bloqués.
 - La reconstruire : `python3 scripts/version-de-test/construire.py` (`py` sous Windows).
 - Le bandeau n'existe que dans cette version (`VITE_TEST=1`, `__TEST__` dans `vite.config.ts`).

@@ -6,12 +6,14 @@ import { PlayerAvatar } from "./FriendsMenu";
 import { GameRanking } from "./StatsDialog";
 import { StatusChip } from "./ReportsInbox";
 import { SubTabs } from "./SubTabs";
+import { GameTrophies } from "./Trophies";
 import "./CommunityTab.css";
 
-type Sub = "classement" | "avis" | "signalements";
+type Sub = "classement" | "trophees" | "avis" | "signalements";
 
 const SUBS: { id: Sub; label: string }[] = [
   { id: "classement", label: "Classement" },
+  { id: "trophees", label: "Trophées" },
   { id: "avis", label: "Avis" },
   { id: "signalements", label: "Signalements" },
 ];
@@ -22,6 +24,7 @@ export function CommunityTab({ romId, refreshKey }: { romId: number; refreshKey?
     <div className="comm">
       <SubTabs tabs={SUBS} value={sub} onChange={setSub} label="Communauté" />
       {sub === "classement" && <GameRanking romId={romId} refreshKey={refreshKey} empty="Personne n'a encore joué à ce jeu avec le launcher." />}
+      {sub === "trophees" && <GameTrophies romId={romId} />}
       {sub === "avis" && <Reviews romId={romId} />}
       {sub === "signalements" && <Reports romId={romId} />}
     </div>

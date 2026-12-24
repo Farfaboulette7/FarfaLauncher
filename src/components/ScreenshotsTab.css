@@ -9,6 +9,7 @@
 .shot .gd-shot { margin-bottom: 6px; }
 .shot-missing { padding: 12px; font: inherit; font-size: var(--fs-sm); color: var(--nier-ink); }
 .shot-who { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: var(--fs-sm); }
+.shot-who .n-link { text-align: left; }
 .shot-name { min-width: 0; overflow-wrap: anywhere; }
 .shot-date { flex: none; color: var(--nier-text-dim); font-variant-numeric: tabular-nums; }
 .shots-pages { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 6px 0 12px; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }

@@ -175,7 +175,8 @@ pub async fn list(state: &AppState, rom_id: i64) -> AppResult<ShotList> {
 }
 
 /// Range une capture en attente sur un jeu, avec une autre date si `date` (secondes) est donnée.
-pub fn assign(config_dir: &Path, key: &str, rom_id: i64, date: Option<i64>) -> AppResult<()> {
+/// Rend sa nouvelle place, « jeu/nom ».
+pub fn assign(config_dir: &Path, key: &str, rom_id: i64, date: Option<i64>) -> AppResult<String> {
     let from = local_file(config_dir, key).ok_or(AppError::Internal)?;
     let name = match date {
         Some(s) => new_name(OffsetDateTime::from_unix_timestamp(s).ok().filter(|d| (1970..=9999).contains(&d.year())).ok_or(AppError::Internal)?),
@@ -183,11 +184,17 @@ pub fn assign(config_dir: &Path, key: &str, rom_id: i64, date: Option<i64>) -> A
     };
     let dir = root(config_dir).join(rom_id.to_string());
     std::fs::create_dir_all(&dir)
-        .and_then(|_| std::fs::rename(&from, dir.join(name)))
-        .map_err(|e| log_err(AppError::Disk, "rangement d'une capture", e))
+        .and_then(|_| std::fs::rename(&from, dir.join(&name)))
+        .map_err(|e| log_err(AppError::Disk, "rangement d'une capture", e))?;
+    Ok(format!("{rom_id}/{name}"))
 }
 
-/// Compte écrit dans le fichier `compte` : « serveur numéro ».
+/// Compte des captures en attente (« serveur numéro ») ; `None` : pas encore connecté.
+pub fn current_owner(config_dir: &Path) -> Option<String> {
+    std::fs::read_to_string(owner_file(config_dir)).ok()
+}
+
+/// Compte écrit dans le fichier `compte`.
 fn owner(server: &str, user_id: i64) -> String {
     format!("{} {user_id}", server.trim_end_matches('/'))
 }
@@ -202,7 +209,7 @@ fn owner_file(config_dir: &Path) -> PathBuf {
 pub fn set_owner(config_dir: &Path, server: &str, user_id: i64) {
     let file = owner_file(config_dir);
     let owner = owner(server, user_id);
-    let before = std::fs::read_to_string(&file).ok();
+    let before = current_owner(config_dir);
     if before.as_ref() == Some(&owner) {
         return;
     }
@@ -291,11 +298,16 @@ pub async fn delete_local(state: &AppState, key: &str) -> AppResult<()> {
 
 /// Supprime de RomM la capture `name` du joueur, si elle y est.
 async fn delete_named(state: &AppState, rom_id: i64, name: &str) -> AppResult<()> {
-    let game = read_game(&state.client()?, rom_id).await?;
-    for shot in game.all_user_screenshots.iter().filter(|s| s.user_id == game.me && s.file_name == name) {
-        delete(state, shot.id).await?;
+    for id in sent_ids(state, rom_id, name).await? {
+        delete(state, id).await?;
     }
     Ok(())
+}
+
+/// Identifiants RomM de la capture `name` du joueur (vide : pas encore envoyée, ou supprimée).
+pub async fn sent_ids(state: &AppState, rom_id: i64, name: &str) -> AppResult<Vec<i64>> {
+    let game = read_game(&state.client()?, rom_id).await?;
+    Ok(game.all_user_screenshots.iter().filter(|s| s.user_id == game.me && s.file_name == name).map(|s| s.id).collect())
 }
 
 /// Refait les suppressions demandées pendant que le serveur était éteint.
@@ -303,19 +315,24 @@ async fn delete_pending(state: &AppState) {
     let todo = root(&state.config_dir).join(TO_DELETE);
     for rom_id in waiting_games(&todo) {
         for mark in std::fs::read_dir(todo.join(rom_id.to_string())).into_iter().flatten().filter_map(Result::ok) {
-            if !is_owner(state).await || delete_named(state, rom_id, &mark.file_name().to_string_lossy()).await.is_err() {
+            if !is_owner(state).await {
                 return;
             }
-            let _ = std::fs::remove_file(mark.path());
+            match delete_named(state, rom_id, &mark.file_name().to_string_lossy()).await {
+                Ok(()) => drop(std::fs::remove_file(mark.path())),
+                Err(AppError::ServerUnreachable) => return,
+                // Jeu retiré de RomM… : celle-ci sera réessayée, sans bloquer les autres.
+                Err(e) => tracing::warn!("capture pas encore supprimée (jeu {rom_id}): {}", e.code()),
+            }
         }
     }
 }
 
 /// Le compte connecté est-il celui des captures en attente ? Sans réponse sûre : non.
-async fn is_owner(state: &AppState) -> bool {
+pub async fn is_owner(state: &AppState) -> bool {
     let Ok(client) = state.online_client() else { return false };
     let Ok(me) = auth::me(&client).await else { return false };
-    std::fs::read_to_string(owner_file(&state.config_dir)).is_ok_and(|o| o == owner(client.base(), me.id))
+    current_owner(&state.config_dir).is_some_and(|o| o == owner(client.base(), me.id))
 }
 
 /// Supprime une capture de RomM (le serveur refuse celles des autres).

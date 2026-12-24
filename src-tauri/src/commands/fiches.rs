@@ -12,8 +12,9 @@
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use crate::error::{log_err, AppError, AppResult};
-use crate::romm::client::{error_chain, parse_json, truncate, RommClient};
+use crate::error::{AppError, AppResult};
+use crate::manager::send_explained as send;
+use crate::romm::client::{parse_json, RommClient};
 use crate::state::AppState;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -116,36 +117,6 @@ fn encode_segment(s: &str) -> String {
     out
 }
 
-/// Envoie une requête au gestionnaire. Un refus expliqué (`{"detail": "…"}` en 400, 403, 404,
-/// 409, 413 ou 422 : fiche invalide, hors de la maison, fiche changée…) devient un message
-/// lisible (`AppError::Refused`) ; le reste suit les règles habituelles (`check`).
-async fn send(client: &RommClient, req: reqwest::RequestBuilder) -> AppResult<reqwest::Response> {
-    let resp = req.send().await.map_err(|e| log_err(AppError::ServerUnreachable, "requête HTTP", error_chain(&e)))?;
-    let status = resp.status().as_u16();
-    if matches!(status, 400 | 403 | 404 | 409 | 413 | 422) {
-        let body = resp.text().await.unwrap_or_default();
-        tracing::warn!("fiches : HTTP {status} : {}", truncate(&body, 300));
-        return Err(refusal(status, &body));
-    }
-    client.check(resp).await
-}
-
-/// Message du gestionnaire (`detail`), ou l'erreur habituelle s'il n'y en a pas.
-pub(crate) fn refusal(status: u16, body: &str) -> AppError {
-    let detail = serde_json::from_str::<serde_json::Value>(body)
-        .ok()
-        .and_then(|v| v.get("detail").and_then(|d| d.as_str()).map(str::to_string));
-    match (status, detail) {
-        // Réponse de FastAPI pour une route absente : gestionnaire trop ancien, ou fiche disparue.
-        (404, Some(message)) if message == "Not Found" => AppError::Refused {
-            message: "Fiche introuvable, ou gestionnaire trop ancien pour cet écran.".to_string(),
-        },
-        (_, Some(message)) if !message.trim().is_empty() => AppError::Refused { message: truncate(message.trim(), 500).to_string() },
-        (403, _) => AppError::Forbidden,
-        _ => AppError::Server,
-    }
-}
-
 /// Liste des fiches ; `None` pour un compte qui n'est pas administrateur, ou un gestionnaire
 /// trop ancien pour cet écran (404) : le launcher ne montre alors pas l'entrée.
 #[tauri::command]
@@ -208,6 +179,7 @@ pub async fn fiche_rename(state: State<'_, AppState>, dossier: String, nom: Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::manager::refusal;
 
     #[test]
     fn names_are_checked_and_encoded() {
@@ -227,7 +199,7 @@ mod tests {
         let e = refusal(403, r#"{"detail":"Modification possible seulement depuis la maison"}"#);
         assert_eq!(e.to_string(), "Modification possible seulement depuis la maison");
         // « Not Found » de FastAPI (route absente) : traduit.
-        assert_eq!(refusal(404, r#"{"detail":"Not Found"}"#).to_string(), "Fiche introuvable, ou gestionnaire trop ancien pour cet écran.");
+        assert_eq!(refusal(404, r#"{"detail":"Not Found"}"#).to_string(), "Introuvable, ou gestionnaire trop ancien pour cet écran.");
         assert_eq!(e.code(), "refused");
         assert!(matches!(refusal(403, "<html>403</html>"), AppError::Forbidden));
         assert!(matches!(refusal(409, ""), AppError::Server));

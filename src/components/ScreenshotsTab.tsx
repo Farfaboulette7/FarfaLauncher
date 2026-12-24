@@ -10,6 +10,8 @@ import { useCachedImage } from "../hooks/useCachedImage";
 import { Dialog } from "./Dialog";
 import { HotkeySetting } from "./HotkeySetting";
 import { Lightbox } from "./Lightbox";
+import { openSteps, useTrophies } from "../hooks/useTrophies";
+import { ProposeDialog } from "./TrophyRequest";
 import "./ScreenshotsTab.css";
 
 const PER_PAGE = 12;
@@ -27,6 +29,10 @@ export function ScreenshotsTab({ romId }: { romId: number }) {
   /** Adresse de la capture ouverte en grand (sa place change si une autre arrive). */
   const [open, setOpen] = useState<string | null>(null);
   const [removing, setRemoving] = useState<GameShot | null>(null);
+  /** Capture proposée pour un trophée. */
+  const [proposing, setProposing] = useState<GameShot | null>(null);
+  const { view: trophies } = useTrophies();
+  const proposable = trophies?.data?.trophies.some((t) => t.rom === romId && openSteps(trophies, t).length > 0);
   const [imported, setImported] = useState<GameShot[]>([]);
   const [importing, setImporting] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -141,12 +147,17 @@ export function ScreenshotsTab({ romId }: { romId: number }) {
             </p>
             {s.mine && (
               <p className="shot-who">
-                <span>{s.file ? "En attente d'envoi" : ""}</span>
+                {proposable && (
+                  <button className="n-link" onClick={() => setProposing(s)}>
+                    Proposer pour un trophée
+                  </button>
+                )}
                 <button className="n-link" onClick={() => setRemoving(s)}>
                   Supprimer
                 </button>
               </p>
             )}
+            {s.file && <p className="shot-who">En attente d'envoi</p>}
           </li>
         ))}
       </ul>
@@ -176,6 +187,7 @@ export function ScreenshotsTab({ romId }: { romId: number }) {
       )}
       {createPortal(
         <>
+          {proposing && trophies && <ProposeDialog view={trophies} romId={romId} shot={proposing} onClose={() => setProposing(null)} />}
           {removing && <RemoveDialog shot={removing} onClose={() => setRemoving(null)} />}
           {imported.length > 0 && <ImportDialog romId={romId} shots={imported} onDone={(done) => setImported((all) => all.filter((s) => !done.includes(s)))} />}
         </>,
@@ -231,7 +243,7 @@ function RemoveDialog({ shot, onClose }: { shot: GameShot; onClose: () => void }
 }
 
 /** Date locale au format d'un champ `datetime-local`. */
-function localInput(iso: string): string {
+export function localInput(iso: string): string {
   const d = new Date(iso);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 }

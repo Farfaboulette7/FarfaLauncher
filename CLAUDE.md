@@ -32,6 +32,7 @@ Documentation (à lire avant de toucher à une partie) :
 | `docs/architecture.md` | modules Rust, écrans React, flux complet, stockage local, canaux de mise à jour, moteur du Deck |
 | `docs/release.md` | publier une version, pas à pas (numéro, notes, tag, annonce, bêtas des correctifs, approbation de la signature, clé) |
 | `docs/runbook.md` | problèmes des joueurs et solutions, journaux, smoke test |
+| `docs/trophees.md` | gérer les trophées : créer, valider, accorder, corriger, Discord |
 | `docs/tests.md` | lancer les tests, rôle de chaque workflow, lire un échec de CI |
 | `docs/smoke-test.md` | contrôle de bout en bout contre les vrais serveurs |
 | `docs/romm-api.md` | l'API RomM utilisée |

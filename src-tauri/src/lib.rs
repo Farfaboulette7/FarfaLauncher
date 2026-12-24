@@ -54,6 +54,7 @@ mod secrets;
 mod settings;
 mod shaders;
 mod stats;
+mod trophies;
 mod steam;
 mod support;
 mod state;
@@ -275,6 +276,17 @@ pub fn run() {
             commands::shots::shots_send,
             commands::shots::shots_import,
             commands::shots::shot_import_bytes,
+            commands::trophies::trophies_view,
+            commands::trophies::trophy_request,
+            commands::trophies::trophy_request_forget,
+            commands::trophies::trophy_display,
+            commands::trophies::trophies_admin,
+            commands::trophies::trophies_order,
+            commands::trophies::trophy_save,
+            commands::trophies::trophy_archive,
+            commands::trophies::trophy_decide,
+            commands::trophies::trophy_grant,
+            commands::trophies::trophy_cancel,
             commands::launch::set_prefer_launcher,
             commands::launch::flush_play_sessions,
             commands::launch::set_crash_prompt,

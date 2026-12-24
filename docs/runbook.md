@@ -225,6 +225,17 @@ désinstallation s'est arrêtée.
 Secours partout : **Importer** dans l'onglet Screenshots du jeu. Dans le journal, chercher `capture`
 et `raccourci`.
 
+### Une demande de trophée ne part pas
+
+| Ce que voit le joueur | Cause et solution |
+|---|---|
+| « Elle partira au retour du serveur » | Normal (NAS éteint de 2 h à 6 h). Elle part seule, une seule fois. |
+| « Demande non envoyée » et une raison | Trophée archivé, étape retirée, capture disparue. « Oublier cette demande », puis en refaire une. |
+| Rien n'attend, rien n'est arrivé | Un autre joueur est connecté sur ce PC : la demande attend le retour du premier. |
+| « Cette capture sert à un trophée » | Changer d'abord la photo du trophée ; une fois la nouvelle validée, l'ancienne se supprime. |
+
+La file est `demandes-trophees.json`, à côté des réglages. Côté serveur : runbook du gestionnaire, §22.
+
 ### Plus de musique ni de bruitages
 
 Le serveur des assets (`assets.<domaine>`, servi par le gestionnaire) ne répond pas, ou

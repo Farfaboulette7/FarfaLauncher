@@ -65,6 +65,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `save_sync.rs`, `save_store.rs`, `saves.rs` | Sauvegardes : comparaison, envoi, restauration. |
 | `stats.rs`, `presence.rs`, `report.rs` | Statistiques entre amis, présence, rapports de bug (vers le gestionnaire). |
 | `achievements.rs` | Succès RetroAchievements d'un jeu : liste et progression du joueur lues dans RomM (`/api/roms/<id>/simple`, `/api/users/me`), progression des amis lue au gestionnaire (`/api/succes/jeux/<raId>`). Voir `docs/romm-api.md` §8. |
+| `trophies.rs` | Trophées (§11) : lecture, demandes gardées puis envoyées. Partagé avec le Deck ; `commands/trophies.rs` ajoute la gestion. |
 | `runtimes.rs` | Recomps à plusieurs jeux (Gen1recomp…). |
 | `settings.rs`, `secrets.rs`, `safe_file.rs`, `cache.rs`, `logging.rs`, `state.rs`, `error.rs` | Réglages, jeton, écriture sûre, cache, journaux, état partagé, erreurs. |
 | `dialogs.rs` | Windows seulement : réponse automatique aux fenêtres d'un émulateur. |
@@ -86,6 +87,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `components/` | Éléments communs : `Choice` (listes YoRHa, jamais de `<select>`), `MusicMenu`, `ReportsInbox` (Messages), `Fiches` (fiches du gestionnaire, administrateurs) et son onglet `ServicePanel`, `UpdateDialog`, `Downloads`, `BoxArt` (boîte 3D)… |
 | `api/backend.ts` | Toutes les commandes Rust, typées. |
 | `offline.ts`, `refresh.ts`, `music.ts`, `sounds.ts`, `audioGuard.ts` | Hors ligne, rafraîchissement, musique, bruitages, filet audio (Linux). |
+| `components/Trophies.tsx`, `TrophyRequest.tsx`, `AdminTrophiesPanel.tsx`, `hooks/useTrophies.ts` | Trophées : onglet et album, demandes, gestion (§11). |
 | `ingame/Overlay.tsx` | Menu en jeu (Select + Start maintenus, ou Ctrl + Maj + F6) : Reprendre, Prendre un screenshot, Quitter le jeu. |
 | `theme/` | Thème NieR (CSS, police). Toutes les couleurs sont des variables de `nier.css` ; le mode sombre les redéfinit sous `:root[data-theme="dark"]`, posé par `display.ts` (clé `farfa.theme`, bouton `components/ThemeButton.tsx` en haut à droite). |
 
@@ -255,6 +257,7 @@ Routes du gestionnaire : [README du gestionnaire, « Pour le launcher »](https:
 | Journaux (un fichier par jour) | `%LOCALAPPDATA%\<id>\logs\` | `~/.local/share/<id>/logs/` |
 | Cache (liste des jeux, jaquettes, livrets, sons) | `%LOCALAPPDATA%\<id>\cache\` | `~/.cache/<id>/cache/` |
 | Captures en attente d'envoi | `%APPDATA%\<id>\captures\` | `~/.config/<id>/captures/` (§10) |
+| Demandes de trophées en attente | `%APPDATA%\<id>\demandes-trophees.json` | `~/.config/<id>/demandes-trophees.json` (§11) |
 | Préfixes Proton | — | dans le dossier de réglages |
 | Jeux (par défaut) | `Jeux\` à côté du launcher installé (`%LOCALAPPDATA%\FarfaLauncher\Jeux`) | `Jeux/` à côté de l'AppImage, sinon `~/FarfaLauncher/Jeux` |
 
@@ -339,6 +342,8 @@ chaque release.
   la photo est celle de Steam (STEAM + R1) : à la fin de la partie, le moteur reprend les captures
   faites depuis le lancement (`userdata/<compte>/760/remote/<raccourci>/screenshots`) et les range sur
   le jeu. Les originaux restent dans Steam. `synchroniser` renvoie celles qui attendent.
+- Trophées : `trophees` (lit et envoie ce qui attend), `trophee-demander` (JSON sur l'entrée standard),
+  `trophee-oublier <clé>`. Le recadrage de la photo et la gestion restent sur le PC.
 
 Conséquence : toucher à `play.rs`, `save_sync.rs`, `install/` ou `pc/`, c'est aussi toucher
 au Deck. La CI compile le moteur à chaque push (`ci.yml`, job `deck`). Le smoke test utilise
@@ -382,3 +387,20 @@ plein écran exclusif se réduirait), sous KDE elle le prend toujours. La photo 
 Start / Select ; elle reste en mémoire et n'est écrite que si le joueur choisit « Prendre un screenshot ».
 
 **Version de test** : voir [tests.md §1](tests.md#version-de-test-isolée).
+
+## 11. Trophées
+
+Défis créés et accordés par l'administrateur. Aucun lien avec RetroAchievements (`achievements.rs`,
+onglet Succès). Mode d'emploi : [trophees.md](trophees.md). Règles et stockage : `docs/architecture.md`
+§6.10 du gestionnaire, qui décide de tout.
+
+- **Lecture** : `trophies_view` donne la réponse de `GET /api/trophies`, gardée dans le cache
+  (`trophees.json`) pour l'afficher serveur éteint. `useTrophies` la partage entre tous les écrans et la
+  relit toutes les 2 minutes, au « Rafraîchir » et à l'événement `trophies-changed`.
+- **Demande** : toujours écrite dans `demandes-trophees.json`, puis envoyée après les captures (une photo
+  prise serveur éteint n'a son identifiant RomM qu'une fois envoyée). Sa `key` évite les doublons. Elle
+  porte le compte du joueur : un autre joueur connecté sur ce PC ne l'envoie pas. Refusée par le serveur,
+  elle s'arrête et le joueur voit pourquoi.
+- **Suppression d'une capture** : le serveur dit si elle sert à un trophée (`check_unused`) ; serveur
+  injoignable, une capture déjà envoyée ne se supprime de toute façon pas.
+- **Textes** : ceux des joueurs et de l'administrateur sont affichés comme du texte, jamais du HTML.

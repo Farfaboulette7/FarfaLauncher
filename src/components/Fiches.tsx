@@ -9,6 +9,7 @@
 // - Onglets (`ONGLETS`) : « Fiches » (ce fichier), « Service » (tableau de bord du gestionnaire,
 //   `ServicePanel.tsx`), « Signalements » (tous les rapports des joueurs, à cocher une fois corrigés,
 //   `AdminReportsPanel.tsx`) et « Ajouter un jeu » (Download Station vers RomM, `AddGamePanel.tsx`).
+//   et « Trophées » (`AdminTrophiesPanel.tsx`).
 //   Un nouvel onglet : une ligne dans ONGLETS et une ligne dans le rendu.
 // - Même écran sur Windows, Linux et Mac, quel que soit le PC : il suit le compte (administrateur de
 //   RomM), pas la machine. Si la première vérification échoue (serveur lent ou en redémarrage au
@@ -19,10 +20,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { backend, errorMessage, FicheContent, FicheDossier, FicheInfo, FichesList, FicheVerdict } from "../api/backend";
 import { AddGamePanel } from "./AddGamePanel";
 import { AdminReportsPanel } from "./AdminReportsPanel";
+import { AdminTrophiesPanel } from "./AdminTrophiesPanel";
 import { Choice } from "./Choice";
 import { Dialog } from "./Dialog";
 import { ServicePanel } from "./ServicePanel";
 import { REFRESH_EVENT } from "../refresh";
+import { useTrophies } from "../hooks/useTrophies";
 import "./ReportsInbox.css";
 import "./Fiches.css";
 
@@ -40,12 +43,13 @@ const ETATS: Record<FicheInfo["etat"], { label: string; tone: string }> = {
 /** Nom de fichier accepté par le gestionnaire (même règle que `fiches.py`, sans le « _ » des retirées). */
 const NOM_VALIDE = /^[A-Za-z0-9][A-Za-z0-9 _.,'&()+!-]{0,118}$/;
 /** Onglets de la fenêtre, dans l'ordre d'affichage. */
-type Onglet = "fiches" | "service" | "signalements" | "ajout";
+type Onglet = "fiches" | "service" | "signalements" | "ajout" | "trophees";
 const ONGLETS: { id: Onglet; label: string }[] = [
   { id: "fiches", label: "Fiches" },
   { id: "service", label: "Service" },
   { id: "signalements", label: "Signalements" },
   { id: "ajout", label: "Ajouter un jeu" },
+  { id: "trophees", label: "Trophées" },
 ];
 /** Sans réponse sûre (erreur ou refus passager), l'administrateur est recherché à nouveau après ce délai. */
 const NOUVEL_ESSAI_MS = 2 * 60 * 1000;
@@ -83,6 +87,8 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
   const [onglet, setOnglet] = useState<Onglet>("fiches");
   const [view, setView] = useState<View>({ kind: "list" });
   const [error, setError] = useState<string | null>(null);
+  /** Demandes de trophées à valider. */
+  const pending = useTrophies().view?.data?.pending ?? 0;
   // Change à chaque fiche ouverte : l'éditeur repart de zéro. Enregistrer ou retirer ne le change
   // pas (l'éditeur garde son message « Enregistré ✓ »).
   const [opened, setOpened] = useState(0);
@@ -126,6 +132,7 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
 
   function show() {
     setView({ kind: "list" });
+    if (pending > 0) setOnglet("trophees");
     setOpen(true);
     load();
   }
@@ -142,10 +149,11 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
 
   return (
     <>
-      <button className="n-btn n-icon-btn inbox-btn" onClick={show} title="Fiches (admin)" aria-label="Fiches (admin)">
+      <button className="n-btn n-icon-btn inbox-btn" onClick={show} title="Fiches (admin)" aria-label={pending ? `Fiches (admin), ${pending} trophées à valider` : "Fiches (admin)"}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path d="M6 3h9l4 4v14H6z M15 3v4h4 M9 12h7 M9 16h7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
         </svg>
+        {pending > 0 && <span className="n-new inbox-count">{pending}</span>}
       </button>
       {open && (
         <Dialog
@@ -162,12 +170,14 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
             {ONGLETS.map((o) => (
               <button key={o.id} role="tab" className="inbox-tab" aria-selected={onglet === o.id} onClick={() => setOnglet(o.id)}>
                 {o.label}
+                {o.id === "trophees" && pending > 0 && <span className="n-new">{pending}</span>}
               </button>
             ))}
           </nav>
           {onglet === "service" && <ServicePanel />}
           {onglet === "signalements" && <AdminReportsPanel />}
           {onglet === "ajout" && <AddGamePanel />}
+          {onglet === "trophees" && <AdminTrophiesPanel />}
           {onglet === "fiches" && (
           <>
           {!list.modification && (

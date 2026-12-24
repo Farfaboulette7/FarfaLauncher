@@ -45,10 +45,11 @@ import { MusicMenu } from "../components/MusicMenu";
 import { FriendsMenu } from "../components/FriendsMenu";
 import { StatsDialog } from "../components/StatsDialog";
 import { UnsortedShots } from "../components/UnsortedShots";
+import { TrophiesTab, TrophyNews } from "../components/Trophies";
 import { hotkeyNotice, useHotkeys } from "../components/HotkeySetting";
 import { announceRefresh } from "../refresh";
 
-type Tab = "recent" | "library" | "favorites";
+type Tab = "recent" | "library" | "trophies" | "favorites";
 /** Filtre de la bibliothèque, des favoris et de la recherche. */
 type Kind = "all" | "installed" | "recomp" | "emulation";
 
@@ -112,6 +113,7 @@ interface Hack {
 const TABS: { id: Tab; label: string }[] = [
   { id: "recent", label: "Récent" },
   { id: "library", label: "Bibliothèque" },
+  { id: "trophies", label: "Trophées" },
   { id: "favorites", label: "Favoris" },
 ];
 
@@ -609,7 +611,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
     return [...local, ...found].filter((g) => matchesKind(g, shownKind, installs.installed));
   }, [q, viewGames, tab, searchIds, extra, consoleKey, gameKey, shownKind, installs.installed]);
   const showPlatforms = tab === "library" && consoleKey === null && !q && kind !== "installed";
-  const showLetters = !showPlatforms && tab !== "recent" && !!snapshot;
+  const showLetters = !showPlatforms && tab !== "recent" && tab !== "trophies" && !!snapshot;
   // Lettres qui ont des jeux : ceux de la vue, plus l'index de RomM pour une console chargée à la demande.
   const charIndex = group && lazyUseful ? charIndexes.get(group.key) : undefined;
   const lettersWithGames = useMemo(() => {
@@ -881,22 +883,22 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
           <input
             className="n-input lib-search n-input--soft"
             type="search"
-            placeholder="Rechercher un jeu…"
-            aria-label="Rechercher un jeu"
+            placeholder={tab === "trophies" ? "Rechercher un trophée…" : "Rechercher un jeu…"}
+            aria-label={tab === "trophies" ? "Rechercher un trophée" : "Rechercher un jeu"}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
           <RequestGameButton offline={!!session.offline} consoles={consoleNames} platformName={platformName} />
         </div>
-        <span className="n-hint lib-count">
+        {tab !== "trophies" && <span className="n-hint lib-count">
           {(searching || letterLoading) && <span className="n-spinner" />}
           {snapshot && !showPlatforms && `${shownGames.length} jeu${shownGames.length > 1 ? "x" : ""}${page?.hasMore && !letter ? "+" : ""}`}
           {snapshot && showPlatforms && `${platforms.length} plateforme${platforms.length > 1 ? "s" : ""}`}
           {fetched && ` · mis à jour ${fetched}`}
-        </span>
+        </span>}
       </div>
 
-      {tab !== "recent" && (
+      {tab !== "recent" && tab !== "trophies" && (
         <div className="lib-kinds" role="group" aria-label="Type de jeu">
           {KINDS.map((k) => (
             <button key={k.id} className="n-btn lib-kind" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
@@ -923,6 +925,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
         </p>
       ))}
       <UnsortedShots />
+      <TrophyNews />
       {tab === "favorites" && favorites.error && (
         <div className="n-notice lib-msg lib-msg--row">
           <span>{favorites.error}</span>
@@ -941,6 +944,11 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
       )}
 
       <div className="lib-body">
+      {tab === "trophies" ? (
+      <main className="lib-grid-wrap n-appear" ref={grid}>
+        <TrophiesTab query={q} />
+      </main>
+      ) : (
       <main className="lib-grid-wrap n-appear" key={`${tab}:${consoleKey}:${letter ?? ""}`} ref={grid}>
         {!snapshot && loading && (
           <p className="lib-empty">
@@ -996,6 +1004,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
           <LoadMore loading={page.loading} onVisible={() => !page.loading && loadConsole(group, page.ids.length)} />
         )}
       </main>
+      )}
       {showLetters && (
         <nav className="lib-letters" aria-label="Filtrer par lettre">
           <button className="lib-letter lib-letter--all" aria-pressed={letter === null} onClick={() => setLetter(null)} title="Toutes les lettres">
@@ -1052,6 +1061,7 @@ function letterRanges(index: Record<string, number>, total: number, letter: stri
 function viewTitle(tab: Tab, group: ConsoleGroup | null): string {
   if (tab === "recent") return "Derniers ajouts";
   if (tab === "favorites") return "Mes favoris";
+  if (tab === "trophies") return "Trophées";
   return group ? group.name : "Plateformes";
 }
 
