@@ -1,4 +1,4 @@
-// Onglet « Service » de l'écran « Fiches » (administrateurs) : le propriétaire voit d'un coup d'œil
+// Onglet « Service » de l'écran « Admin » (administrateurs) : le propriétaire voit d'un coup d'œil
 // si le gestionnaire va bien, sans SSH ni journaux. Lecture seule (`GET /api/service` du gestionnaire,
 // `commands/service.rs`). Mode d'emploi : docs/runbook.md du gestionnaire, « Lire le tableau de bord ».
 // - Rouge : à faire maintenant (cycle arrêté, disque sous le seuil, échec d'une recomp ou d'un émulateur).

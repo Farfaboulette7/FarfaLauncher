@@ -391,7 +391,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   /** Image de profil du compte RomM, à côté du pseudo. */
   const avatar = useCachedImage(session.avatarUrl);
   const platformName = useCallback((id: number) => snapshot?.platforms.find((p) => p.id === id)?.name ?? "?", [snapshot]);
-  /** Consoles du serveur (slug et nom), proposées dans les lignes `jeux:` de l'écran « Fiches ». */
+  /** Consoles du serveur (slug et nom), proposées dans les lignes `jeux:` de l'écran « Admin ». */
   const ficheConsoles = useMemo(() => (snapshot?.platforms ?? []).map((p) => ({ slug: p.slug, name: p.name })), [snapshot]);
   /** Noms des consoles du serveur, proposés dans une demande de jeu. */
   const consoleNames = useMemo(() => Array.from(new Set((snapshot?.platforms ?? []).map((p) => p.name))).sort((a, b) => a.localeCompare(b, "fr")), [snapshot]);

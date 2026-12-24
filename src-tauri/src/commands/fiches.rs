@@ -1,4 +1,4 @@
-//! Écran « Fiches » des administrateurs : lire, vérifier et modifier les fiches de recomps
+//! Écran « Admin » des administrateurs : lire, vérifier et modifier les fiches de recomps
 //! (`recomps/<Nom>.txt`) et d'émulateurs (`emulateurs/<id>.txt`) de FarfaRomManager, sans
 //! passer par le partage du NAS.
 //!

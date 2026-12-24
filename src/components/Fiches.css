@@ -1,4 +1,4 @@
-/* Écran « Fiches » des administrateurs (Fiches.tsx). Grande fenêtre : l'éditeur a besoin de place. */
+/* Écran « Admin » des administrateurs (Fiches.tsx). Grande fenêtre : l'éditeur a besoin de place. */
 .dialog.n-panel.fiches-dialog { width: min(1100px, 100%); height: min(820px, 100%); }
 .fiches-dialog .dialog-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 

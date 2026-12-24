@@ -283,7 +283,7 @@ Outils passés :
   des scopes d'écriture admin. Effort : petit.
 - Corrigé le 2026-11-25 (phase2-moyens-a) : jeton collé, code d'appairage et `--jeton` du Deck refusés (`token_too_powerful`) si le compte est `admin` et que le jeton lit la liste des comptes (`GET /api/users`, `users.read`) ; message dans l'emplacement d'erreur de l'écran de connexion. Limite : RomM ne donne pas les scopes d'un jeton, un jeton admin avec `users.write` sans `users.read`, ou les droits d'un `editor` (`roms.write`), passent.
 
-### SL19 — Écran « Fiches » : le launcher d'un administrateur peut modifier les fiches du gestionnaire (phase 3)
+### SL19 — Écran « Admin » : le launcher d'un administrateur peut modifier les fiches du gestionnaire (phase 3)
 
 - Où : `src-tauri/src/commands/fiches.rs`, `src/components/Fiches.tsx` ; côté gestionnaire,
   `fiches.py` et les routes `/api/fiches` (son `docs/securite.md`, SG18).

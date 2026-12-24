@@ -1,4 +1,4 @@
-/* Onglet « Service » de l'écran « Fiches » (ServicePanel.tsx) : blocs du tableau de bord.
+/* Onglet « Service » de l'écran « Admin » (ServicePanel.tsx) : blocs du tableau de bord.
    Rouge (--nier-alert) : à faire maintenant ; orange (--svc-warn) : à regarder bientôt ; le reste est neutre. */
 .svc-panel { --svc-warn: #c98a3b; display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; overflow-y: auto; }
 .svc-done { align-self: center; }

@@ -1,4 +1,4 @@
-//! Onglet « Service » de l'écran « Fiches » (administrateurs) : tableau de bord du gestionnaire
+//! Onglet « Service » de l'écran « Admin » (administrateurs) : tableau de bord du gestionnaire
 //! (santé, disque du NAS, recomps et émulateurs en échec, dernières alertes, rapports en attente,
 //! demandes de jeux, joueurs). Lecture seule : `GET /api/service` du gestionnaire.
 //!
