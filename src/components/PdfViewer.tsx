@@ -6,6 +6,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import * as pdfjs from "pdfjs-dist";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { PadGlyph } from "./PadTabs";
 import { onPad } from "../gamepad";
 import "./PdfViewer.css";
 
@@ -47,15 +48,15 @@ export function PdfViewer({ path, startFull = false, onExitFull }: { path: strin
     return () => window.removeEventListener("keydown", onKey);
   }, [full]);
 
-  // Défilement : les gâchettes avancent ou reculent d'un écran.
+  // Défilement en plein écran : les gâchettes avancent ou reculent d'un écran (ailleurs : sous-onglets).
   useEffect(() => {
-    if (mode !== "scroll") return;
+    if (mode !== "scroll" || !full) return;
     return onPad((e) => {
       if (e.kind !== "button" || !e.pressed || (e.button !== "rt" && e.button !== "lt")) return;
       const el = area.current;
       if (el) el.scrollBy({ top: (e.button === "rt" ? 1 : -1) * el.clientHeight * 0.9, behavior: "smooth" });
     });
-  }, [mode]);
+  }, [mode, full]);
 
   useEffect(() => {
     let cancelled = false;
@@ -163,7 +164,7 @@ export function PdfViewer({ path, startFull = false, onExitFull }: { path: strin
             </p>
           )}
           {doc && shapes && size.w > 0 && mode === "book" && (
-            <Book doc={doc} shapes={shapes} pageW={sideH / sideRatio} pageH={sideH} />
+            <Book full={full} doc={doc} shapes={shapes} pageW={sideH / sideRatio} pageH={sideH} />
           )}
           {doc &&
             shapes &&
@@ -297,7 +298,7 @@ interface Flip {
   to: number;
 }
 
-function Book({ doc, shapes, pageW, pageH }: { doc: PDFDocumentProxy; shapes: Shape[]; pageW: number; pageH: number }) {
+function Book({ full, doc, shapes, pageW, pageH }: { full: boolean; doc: PDFDocumentProxy; shapes: Shape[]; pageW: number; pageH: number }) {
   const spreads = useMemo(() => viewsOf(shapes), [shapes]);
   const [at, setAt] = useState(0);
   const [flip, setFlip] = useState<Flip | null>(null);
@@ -329,9 +330,9 @@ function Book({ doc, shapes, pageW, pageH }: { doc: PDFDocumentProxy; shapes: Sh
       if (e.key === "ArrowLeft" || e.key === "PageUp") go("prev");
     };
     window.addEventListener("keydown", onKey);
-    // Gâchettes de la manette : page précédente (gauche) ou suivante (droite).
+    // Gâchettes de la manette, en plein écran : page précédente (gauche) ou suivante (droite).
     const offPad = onPad((e) => {
-      if (e.kind !== "button" || !e.pressed || document.querySelector(".lightbox, .dialog-backdrop")) return;
+      if (!full || e.kind !== "button" || !e.pressed || document.querySelector(".lightbox, .dialog-backdrop")) return;
       if (e.button === "rt") go("next");
       if (e.button === "lt") go("prev");
     });
@@ -339,7 +340,7 @@ function Book({ doc, shapes, pageW, pageH }: { doc: PDFDocumentProxy; shapes: Sh
       window.removeEventListener("keydown", onKey);
       offPad();
     };
-  }, [go]);
+  }, [go, full]);
 
   // Pages voisines préparées à l'avance.
   useEffect(() => {
@@ -393,6 +394,7 @@ function Book({ doc, shapes, pageW, pageH }: { doc: PDFDocumentProxy; shapes: Sh
         )}
       </div>
       <div className="pdf-book-nav">
+        {full && <PadGlyph button="lt" />}
         <button className="n-btn" onClick={() => go("prev")} disabled={at === 0 || !!flip} aria-label="Page précédente">
           ←
         </button>
@@ -407,6 +409,7 @@ function Book({ doc, shapes, pageW, pageH }: { doc: PDFDocumentProxy; shapes: Sh
         >
           →
         </button>
+        {full && <PadGlyph button="rt" />}
       </div>
     </div>
   );

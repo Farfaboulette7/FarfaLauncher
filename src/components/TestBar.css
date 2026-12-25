@@ -15,3 +15,4 @@
 }
 .test-bar button, .test-bar select { appearance: none; color-scheme: light; padding: 3px 10px; border: 1px solid #fff; background: #fff; color: #3a0f09; font: inherit; cursor: pointer; }
 .test-bar :focus-visible { outline: 2px solid #ffd76b; outline-offset: 2px; }
+.test-bar .test-bar-hide { margin-left: auto; }

@@ -1,3 +1,4 @@
+import { PadTabs } from "./PadTabs";
 import { KeyboardEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
@@ -399,7 +400,7 @@ export function ReportsInbox({ offline }: { offline: boolean }) {
             </button>
           }
         >
-          <nav className="inbox-tabs" role="tablist">
+          <PadTabs row="main" className="inbox-tabs">
             <button role="tab" className="inbox-tab" aria-selected={tab === "news"} onClick={() => setTab("news")}>
               Nouvelles versions
               {newsUnread && <span className="n-new">Nouveau</span>}
@@ -418,7 +419,7 @@ export function ReportsInbox({ offline }: { offline: boolean }) {
               Mes signalements
               {reportsUnread > 0 && <span className="n-new">{reportsUnread}</span>}
             </button>
-          </nav>
+          </PadTabs>
 
           {tab === "requests" ? (
             <section className="inbox-section" role="tabpanel">

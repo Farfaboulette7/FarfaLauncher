@@ -207,6 +207,7 @@ export function Settings({ session, installs, onBack, onLogout, onCacheCleared, 
       <div className="settings-tabs">
         <SubTabs
           label="Paramètres"
+          row="main"
           tabs={TABS}
           value={tab}
           onChange={changeTab}

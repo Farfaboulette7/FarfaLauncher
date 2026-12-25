@@ -1,6 +1,7 @@
 // Statistiques entre amis : profil d'un joueur (temps de jeu, jeux les plus joués, récents) et
 // classement général. Les chiffres viennent de FarfaRomManager, qui reçoit les sessions RomM de
 // chaque launcher. Le joueur peut masquer ses statistiques (appliqué côté serveur).
+import { PadTabs } from "./PadTabs";
 import { useEffect, useState } from "react";
 import { backend, formatPlaytime, type Game, type PlayerStats, type RankingRow, type StatsGame } from "../api/backend";
 import { Dialog } from "./Dialog";
@@ -152,13 +153,13 @@ export function StatsDialog({
         </button>
       }
     >
-      <nav className="stats-tabs" role="tablist">
+      <PadTabs row="main" className="stats-tabs">
         {(["profil", "classement"] as const).map((t) => (
           <button key={t} role="tab" className="lib-tab" aria-selected={tab === t} onClick={() => setTab(t)}>
             {t === "profil" ? "Profil" : "Classement"}
           </button>
         ))}
-      </nav>
+      </PadTabs>
 
       {tab === "profil" &&
         (profile === undefined ? (

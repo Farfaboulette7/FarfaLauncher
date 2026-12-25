@@ -1,3 +1,4 @@
+import { PadTabs } from "../components/PadTabs";
 import { getVersion } from "@tauri-apps/api/app";
 import { Emblem } from "../components/Emblem";
 import { CSSProperties, memo, ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -989,7 +990,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
             FaRFa project
             {appVersion && <span className="lib-version">v{appVersion}</span>}
           </p>
-          <nav className="lib-tabs" role="tablist">
+          <PadTabs row="main" className="lib-tabs">
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -1006,7 +1007,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
                 )}
               </button>
             ))}
-          </nav>
+          </PadTabs>
         </div>
         {/* Colonne de droite : le joueur, puis ses actions (même hauteur que les onglets en face). */}
         <div className="lib-status">
@@ -1053,13 +1054,13 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
       </div>
 
       {tab !== "recent" && tab !== "trophies" && (
-        <div className="lib-kinds" role="group" aria-label="Type de jeu">
+        <PadTabs row="sub" className="lib-kinds" role="group" aria-label="Type de jeu">
           {KINDS.map((k) => (
             <button key={k.id} className="n-btn lib-kind" aria-pressed={kind === k.id} onClick={() => changeKind(k.id)}>
               {k.label}
             </button>
           ))}
-        </div>
+        </PadTabs>
       )}
 
       {error && <p className="n-alert lib-msg" role="alert">{error}</p>}

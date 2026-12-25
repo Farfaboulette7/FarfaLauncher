@@ -1,3 +1,4 @@
+import { PadTabs } from "../components/PadTabs";
 import { CSSProperties, lazy, ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { backend, formatPlaytime, Game, GameAchievements, Manual, Platform, Target } from "../api/backend";
@@ -179,7 +180,7 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
         </aside>
 
         <section className="gd-main">
-          <nav className="gd-tabs" role="tablist">
+          <PadTabs row="main" className="gd-tabs">
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -193,7 +194,7 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
                 {t.count !== undefined && <span className="gd-tab-count">{t.count}</span>}
               </button>
             ))}
-          </nav>
+          </PadTabs>
           <div className={`gd-pane${slide ? " n-slide-in" : ""}`} key={`${tab}-${refreshKey}`} ref={pane} style={{ "--slide": slide || 1 } as CSSProperties}>
             <div className="n-panel gd-window">
               <div className={`gd-content${slide ? "" : " n-appear"}`} ref={content} style={{ "--appear-delay": contentDelay.current } as CSSProperties}>

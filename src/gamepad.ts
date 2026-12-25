@@ -1,6 +1,6 @@
 // Navigation à la manette : croix ou stick gauche pour déplacer le focus vers
 // l'élément le plus proche dans la direction, A pour valider, B pour revenir
-// (comme Échap), LB/RB pour changer d'onglet, LT/RT pour sauter d'une page,
+// (comme Échap), LB/RB pour changer d'onglet, LT/RT de sous-onglet ou de filtre,
 // stick droit pour défiler, View (Select) pour le plein écran.
 // Manettes lues par le Rust (gamepad.rs, SDL).
 import { listen } from "@tauri-apps/api/event";
@@ -13,6 +13,21 @@ type Listener = (e: PadEvent) => void;
 const listeners = new Set<Listener>();
 const layouts = new Map<number, PadLayout>();
 let captures = 0;
+
+/** Manette qui pilote le launcher (famille de boutons), ou null à la souris. */
+let driver: PadLayout | null = null;
+const driverListeners = new Set<() => void>();
+export const padDriver = () => driver;
+export function onPadDriver(fn: () => void): () => void {
+  driverListeners.add(fn);
+  return () => driverListeners.delete(fn);
+}
+function setDriver(to: PadLayout | null) {
+  if (to === driver) return;
+  driver = to;
+  document.documentElement.classList.toggle("pad-nav", to !== null);
+  driverListeners.forEach((fn) => fn());
+}
 
 /** Évènements bruts des manettes (page « Contrôles »). */
 export function onPad(fn: Listener): () => void {
@@ -98,6 +113,15 @@ function move(dir: Dir) {
     return;
   }
   const a = from.getBoundingClientRect();
+  // Liste défilée au stick droit : on repart de ce qui est à l'écran, pas de l'élément resté loin.
+  const view = scrollBox(from)?.getBoundingClientRect();
+  if (view && (a.bottom <= view.top || a.top >= view.bottom)) {
+    const seen = all.find((e) => {
+      const r = e.getBoundingClientRect();
+      return scrollBox(e) === scrollBox(from) && r.top >= view.top && r.bottom <= view.bottom;
+    });
+    if (seen) return focus(seen);
+  }
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
   for (const el of all) {
@@ -150,13 +174,15 @@ function key(name: string) {
   target.dispatchEvent(new KeyboardEvent("keydown", { key: name, code: name, bubbles: true }));
 }
 
-/** Onglet précédent ou suivant de la barre d'onglets la plus profonde (fiche du jeu, sinon bibliothèque). */
-function switchTab(step: number) {
-  const lists = Array.from(scope().querySelectorAll<HTMLElement>("[role='tablist']")).filter(visible);
-  const list = lists[lists.length - 1];
+/** Rangée d'onglets : `main` (onglets de l'écran) avec LB/RB, `sub` (sous-onglets, filtres) avec LT/RT. */
+export type TabRow = "main" | "sub";
+
+/** Onglet précédent ou suivant de la rangée (PadTabs.tsx) ; rien si l'écran n'en a pas. */
+function switchTab(row: TabRow, step: number) {
+  const list = Array.from(scope().querySelectorAll<HTMLElement>(`[data-pad-tabs="${row}"]`)).find((l) => visible(l) && !l.closest("[data-leaving]"));
   if (!list) return;
-  const tabs = Array.from(list.querySelectorAll<HTMLElement>("[role='tab']")).filter((t) => !(t as HTMLButtonElement).disabled);
-  const at = tabs.findIndex((t) => t.getAttribute("aria-selected") === "true");
+  const tabs = Array.from(list.querySelectorAll<HTMLButtonElement>("button:not([disabled])"));
+  const at = tabs.findIndex((t) => t.matches("[aria-selected='true'], [aria-pressed='true']"));
   const next = tabs[(at + step + tabs.length) % tabs.length];
   if (next) {
     next.click();
@@ -175,25 +201,6 @@ export function scrollBox(el: Element | null): HTMLElement | null {
 
 function scrollParent(el: Element | null): HTMLElement {
   return scrollBox(el) ?? document.querySelector<HTMLElement>(".lib-grid-wrap, .gd-content") ?? (document.scrollingElement as HTMLElement);
-}
-
-/** LT / RT : saute d'une page (environ un écran) vers le haut ou le bas. */
-function pageMove(dir: "up" | "down") {
-  const from = padTarget();
-  if (!from) {
-    move(dir);
-    return;
-  }
-  const page = Math.max(200, scrollParent(from).clientHeight * 0.8);
-  const start = from.getBoundingClientRect().top;
-  let at = from;
-  for (let i = 0; i < 80; i++) {
-    move(dir);
-    const now = padTarget();
-    if (!now || now === at) break;
-    at = now;
-    if (Math.abs(now.getBoundingClientRect().top - start) >= page) break;
-  }
 }
 
 /** View / Select : bascule plein écran / fenêtre (comme F11). */
@@ -257,16 +264,16 @@ function navigate(e: PadEvent) {
   }
   switch (e.button) {
     case "lb":
-      switchTab(-1);
+      switchTab("main", -1);
       break;
     case "rb":
-      switchTab(1);
+      switchTab("main", 1);
       break;
     case "lt":
-      pageMove("up");
+      switchTab("sub", -1);
       break;
     case "rt":
-      pageMove("down");
+      switchTab("sub", 1);
       break;
     case "select":
       toggleFullscreen();
@@ -297,14 +304,13 @@ function onArrow(e: KeyboardEvent) {
 
 /** À appeler au démarrage. */
 export function startGamepad() {
-  const root = document.documentElement;
   window.addEventListener("keydown", onArrow);
   // Entrée gardée appuyée sur une jaquette : la fiche s'ouvre avec le focus sur « Installer », la
   // répétition de la touche ne doit pas l'actionner.
   window.addEventListener("keydown", (e) => e.repeat && e.key === "Enter" && e.target instanceof HTMLButtonElement && e.preventDefault());
   // Curseur (PadCursor.tsx) visible seulement en navigation à la manette.
   // (mousemove sans déplacement : envoyé par le moteur après un défilement.)
-  const mouse = (e: MouseEvent) => (e.type === "mousedown" || e.movementX || e.movementY) && root.classList.remove("pad-nav");
+  const mouse = (e: MouseEvent) => (e.type === "mousedown" || e.movementX || e.movementY) && setDriver(null);
   window.addEventListener("mousemove", mouse, { passive: true });
   window.addEventListener("mousedown", mouse, { passive: true });
   const dispatch = (payload: PadEvent) => {
@@ -312,7 +318,8 @@ export function startGamepad() {
     if (payload.kind === "layout") return;
     listeners.forEach((fn) => fn(payload));
     if (captures > 0 || payload.kind === "connected" || payload.kind === "disconnected") return;
-    root.classList.add("pad-nav");
+    // Un stick usé qui frémit ne prend pas la main sur la souris.
+    if (payload.kind !== "axis" || Math.abs(payload.value) > 0.4) setDriver(padLayoutOf(payload.pad));
     navigate(payload);
   };
   backend

@@ -14,8 +14,12 @@ const ask = (change: object): Promise<TestState> => fetch("http://127.0.0.1:8791
 
 export default function TestBar() {
   const [state, setState] = useState<TestState | null>(null);
+  /** Masqué jusqu'au prochain lancement : l'écran est alors celui de la vraie version. */
+  const [hidden, setHidden] = useState(() => sessionStorage.getItem("test-bar") === "non");
   useEffect(() => {
-    document.documentElement.classList.add("has-test-bar");
+    document.documentElement.classList.toggle("has-test-bar", !hidden);
+  }, [hidden]);
+  useEffect(() => {
     ask({}).then(setState).catch(() => undefined);
   }, []);
   /** Un autre joueur ou des données neuves : tout l'écran se relit. */
@@ -24,6 +28,7 @@ export default function TestBar() {
       .then((s) => (reload ? window.location.reload() : setState(s)))
       .catch(() => setState(null));
 
+  if (hidden) return null;
   return (
     <div className="test-bar">
       <strong>TEST</strong>
@@ -53,6 +58,15 @@ export default function TestBar() {
           {state.coupe && <span>Serveur coupé</span>}
         </>
       )}
+      <button
+        className="test-bar-hide"
+        onClick={() => {
+          sessionStorage.setItem("test-bar", "non");
+          setHidden(true);
+        }}
+      >
+        Masquer ce bandeau
+      </button>
     </div>
   );
 }

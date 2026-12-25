@@ -34,13 +34,3 @@ export const LAYOUT_NAMES: Record<PadLayout, string> = {
 export function confirmButtons(layout: PadLayout): { confirm: string; back: string } {
   return layout === "nintendo" ? { confirm: "east", back: "south" } : { confirm: "south", back: "east" };
 }
-
-// Couleurs des boutons de façade (Xbox, PlayStation) ; neutres ailleurs.
-const FACE_COLORS: Partial<Record<PadLayout, Record<string, string>>> = {
-  xbox: { south: "#4f9e3a", east: "#c9353d", west: "#2f6fc4", north: "#c99a12" },
-  playstation: { south: "#5577c9", east: "#c94a55", west: "#b06aa6", north: "#2f9c86" },
-};
-
-export function faceColor(layout: PadLayout, button: string): string | null {
-  return FACE_COLORS[layout]?.[button] ?? null;
-}

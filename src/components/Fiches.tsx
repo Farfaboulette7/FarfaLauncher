@@ -16,6 +16,7 @@
 //   lancement), elle est refaite au rafraîchissement et toutes les 2 min, au lieu de cacher l'icône
 //   jusqu'au prochain lancement.
 // Le gestionnaire refait tous les contrôles (docs/securite.md des deux dépôts).
+import { PadTabs } from "./PadTabs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { backend, errorMessage, FicheContent, FicheDossier, FicheInfo, FichesList, FicheVerdict } from "../api/backend";
 import { AddGamePanel } from "./AddGamePanel";
@@ -165,14 +166,14 @@ export function FichesButton({ offline, account, consoles }: { offline: boolean;
             </button>
           }
         >
-          <nav className="inbox-tabs" role="tablist">
+          <PadTabs row="main" className="inbox-tabs">
             {ONGLETS.map((o) => (
               <button key={o.id} role="tab" className="inbox-tab" aria-selected={onglet === o.id} onClick={() => setOnglet(o.id)}>
                 {o.label}
                 {o.id === "trophees" && pending > 0 && <span className="n-new">{pending}</span>}
               </button>
             ))}
-          </nav>
+          </PadTabs>
           {onglet === "service" && <ServicePanel />}
           {onglet === "signalements" && <AdminReportsPanel />}
           {onglet === "ajout" && <AddGamePanel />}
