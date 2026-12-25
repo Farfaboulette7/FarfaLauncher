@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node --test tests/",
+    "test": "node --experimental-strip-types --test \"tests/*.test.mjs\"",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "tauri": "tauri"
