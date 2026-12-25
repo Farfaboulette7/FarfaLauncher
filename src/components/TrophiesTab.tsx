@@ -1,10 +1,10 @@
-// Onglet Trophées de la bibliothèque, en sous-onglets : tous les défis, ceux des autres joueurs,
+// Onglet Trophées de la bibliothèque, en sous-onglets : tous les défis, les joueurs et leurs trophées,
 // les miens, mes créations (demandes à valider, propositions), et l'aide. La recherche porte sur le sous-onglet
 // ouvert.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { backend, TrophiesView, Trophy, TrophyObtained } from "../api/backend";
 import { MyProposal, myProposals, myReviews, myStep, shotUrl, useTrophies } from "../hooks/useTrophies";
-import { Choice } from "./Choice";
+import { PlayerAvatar } from "./FriendsMenu";
 import { SubTabs } from "./SubTabs";
 import { nameOf, Opened, OpenedTrophy, playerOf, requestOf, shownPhoto, Status, TrophyCard, TrophyFrame, WonBy } from "./Trophies";
 import { HelpInvite, TrophyHelp } from "./TrophyHelp";
@@ -12,7 +12,7 @@ import { NewTrophyButton, TrophyFormDialog } from "./TrophyForm";
 import { RequestCard, stepName, trophyDate, useRun } from "./TrophyReview";
 
 const RECENT = 6;
-/** Photos montrées d'abord dans « Chez les autres ». */
+/** Photos d'un joueur montrées d'abord dans « Chez les autres ». */
 const PAGE = 48;
 
 export type TrophySub = "tous" | "autres" | "miens" | "creations" | "aide";
@@ -86,10 +86,7 @@ function All({ view, query, open }: Page) {
   }
   return (
     <>
-      <div className="fiches-toolbar">
-        <NewTrophyButton view={view} />
-      </div>
-      {trophies.length === 0 && <p className="lib-empty">{query ? "Aucun trophée ne correspond." : "Aucun trophée pour l'instant. Lancez le premier défi."}</p>}
+      {trophies.length === 0 && <p className="lib-empty">{query ? "Aucun trophée ne correspond." : "Aucun trophée pour l'instant. Lancez le premier défi dans « Mes créations »."}</p>}
       {recent.length > 0 && (
         <section>
           <h3 className="lib-day-title">Derniers obtenus</h3>
@@ -127,41 +124,101 @@ function All({ view, query, open }: Page) {
 
 function Others({ view, query, open }: Page) {
   const data = view.data!;
-  const [player, setPlayer] = useState("");
+  const [player, setPlayer] = useState<number | null>(null);
+  const last = useRef<number | null>(null); // au retour, le clavier reprend sur ce joueur
   const [all, setAll] = useState(false);
-  // Du plus récent au plus ancien : l'ordre du serveur.
-  const others = data.obtained.flatMap((o) => {
-    const trophy = data.trophies.find((t) => t.id === o.trophy);
-    return trophy && o.account !== data.me ? [{ o, trophy, name: playerOf(view, o.account).username }] : [];
-  });
-  const players = new Map(others.map((x) => [String(x.o.account), x.name]));
-  const list = others.filter((x) => (!player || String(x.o.account) === player) && found(query, x.trophy.title, x.trophy.game, x.name));
-  const shown = all ? list : list.slice(0, PAGE);
-  if (!others.length) return <p className="lib-empty">Aucun autre joueur n'a encore de trophée. Ses photos apparaîtront ici.</p>;
+  const people = data.players
+    .filter((p) => p.id !== data.me)
+    .map((p) => ({
+      ...p,
+      // Du plus récent au plus ancien : l'ordre du serveur.
+      won: data.obtained.flatMap((o) => {
+        const trophy = data.trophies.find((t) => t.id === o.trophy);
+        return trophy && o.account === p.id ? [{ o, trophy }] : [];
+      }),
+      created: data.trophies.filter((t) => t.origin === "player" && t.author === p.id && !t.archived),
+    }))
+    .filter((p) => p.won.length || p.created.length)
+    .sort((a, b) => a.username.localeCompare(b.username, "fr"));
+  if (!people.length) return <p className="lib-empty">Aucun autre joueur n'a encore de trophée. Ils apparaîtront ici.</p>;
+
+  const opened = people.find((p) => p.id === player);
+  if (!opened) {
+    const list = people.filter((p) => found(query, p.username, ...[...p.won.map((x) => x.trophy), ...p.created].flatMap((t) => [t.title, t.game])));
+    return (
+      <section>
+        <h3 className="lib-day-title">
+          Joueurs<span className="lib-day-count">{list.length}</span>
+        </h3>
+        {list.length === 0 && <p className="lib-empty">Aucun joueur ne correspond.</p>}
+        <ul className="trophy-people">
+          {list.map((p) => (
+            <li key={p.id}>
+              <button
+                className="trophy-won trophy-person"
+                autoFocus={p.id === last.current}
+                onClick={() => {
+                  setAll(false);
+                  last.current = p.id;
+                  setPlayer(p.id);
+                }}
+              >
+                <PlayerAvatar player={p} />
+                <span className="trophy-text">
+                  <strong className="trophy-title">{p.username}</strong>
+                  <span>{[p.won.length && `${p.won.length} obtenu${p.won.length > 1 ? "s" : ""}`, p.created.length && `${p.created.length} créé${p.created.length > 1 ? "s" : ""}`].filter(Boolean).join(", ")}</span>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </section>
+    );
+  }
+
+  // Le joueur a été trouvé par son nom : tous ses trophées restent affichés.
+  const wanted = found(query, opened.username) ? "" : query;
+  const won = opened.won.filter((x) => found(wanted, x.trophy.title, x.trophy.game));
+  const created = opened.created.filter((t) => found(wanted, t.title, t.game));
+  const shown = all ? won : won.slice(0, PAGE);
   return (
     <>
-      {players.size > 1 && (
-        <div className="fiches-toolbar trophy-who">
-          <Choice
-            value={player}
-            placeholder="Joueur"
-            options={[{ value: "", label: "Tous les joueurs" }, ...[...players].sort((a, b) => a[1].localeCompare(b[1], "fr")).map(([value, label]) => ({ value, label }))]}
-            onChange={setPlayer}
-          />
-        </div>
-      )}
-      {list.length === 0 && <p className="lib-empty">Aucun trophée ne correspond.</p>}
-      <ul className="trophy-strip">
-        {shown.map(({ o, trophy }) => (
-          <li key={`${o.trophy}-${o.account}`}>
-            <WonBy view={view} obtained={o} title={trophy.title} onClick={() => open({ trophy: o.trophy, player: o.account })} />
-          </li>
-        ))}
-      </ul>
-      {list.length > shown.length && (
-        <button className="n-link" onClick={() => setAll(true)}>
-          Voir les {list.length} trophées
+      <div className="trophy-person-head">
+        <button className="n-btn n-btn--sm" autoFocus onClick={() => setPlayer(null)}>
+          Tous les joueurs
         </button>
+        <PlayerAvatar player={opened} />
+        <h3>{opened.username}</h3>
+      </div>
+      {!won.length && !created.length && <p className="lib-empty">Aucun trophée ne correspond.</p>}
+      {won.length > 0 && (
+        <section>
+          <h3 className="lib-day-title">
+            Obtenus par {opened.username}
+            <span className="lib-day-count">{won.length}</span>
+          </h3>
+          <ul className="trophy-strip">
+            {shown.map(({ o, trophy }) => (
+              <li key={o.trophy}>
+                <WonBy view={view} obtained={o} title={trophy.title} names={[trophy.game]} onClick={() => open({ trophy: o.trophy, player: o.account })} />
+              </li>
+            ))}
+          </ul>
+          {won.length > shown.length && (
+            <button className="n-link" onClick={() => setAll(true)}>
+              Voir les {won.length} trophées
+            </button>
+          )}
+        </section>
+      )}
+      {created.length > 0 && (
+        <section>
+          <h3 className="lib-day-title">
+            Créés par {opened.username}
+            <span className="lib-day-count">{created.length}</span>
+          </h3>
+          <Cards view={view} trophies={created} open={open} />
+        </section>
       )}
     </>
   );
@@ -251,9 +308,12 @@ function Creations({ view, query, open }: Page) {
         </section>
       )}
       {empty && <p className="lib-empty">{query ? "Rien ne correspond." : "Vous n'avez pas encore créé de trophée. Lancez un défi à vos amis."}</p>}
-      <div className={`fiches-toolbar${empty ? " trophy-empty" : ""}`}>
-        <NewTrophyButton view={view} />
-      </div>
+      <section>
+        {!empty && (data.admin || data.proposals) && <h3 className="lib-day-title">Nouveau trophée</h3>}
+        <div className={`fiches-toolbar${empty ? " trophy-empty" : ""}`}>
+          <NewTrophyButton view={view} />
+        </div>
+      </section>
       {proposals.length > 0 && (
         <section>
           <h3 className="lib-day-title">

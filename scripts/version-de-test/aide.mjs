@@ -115,7 +115,7 @@ await onglet("Mes trophées");
 const refusee = el(".trophies li", "Moon");
 await js(`${refusee}.scrollIntoView({block:"center"})`);
 await image("suivi", [el(".trophies li", "Kino der Toten"), refusee, el(".trophies li", "Plus vite")], [[el(".trophies li", "Kino der Toten")], [refusee]], 26);
-await clic(".trophies button", "Der Eisendrache");
+await clic(".trophies button", "ObtenuDer Eisendrache"); // étiquette de la photo, puis titre
 await clic(".dialog-actions button", "Régler le cadre");
 await image("cadre", FENETRE, [[el(".trophy-stage")], [el(".trophy-moves")]]);
 
@@ -130,7 +130,7 @@ const corriger = el(".trophies .inbox-item", "Être très fort");
 await js(`${corriger}.scrollIntoView({block:"center"})`);
 await image("propositions", [proposee, corriger], [[proposee], [corriger]], 26);
 
-await onglet("Tous");
+await onglet("Mes créations");
 await clic(".trophies button", "Proposer un trophée");
 await remplir("input[type=search]", "Jeu factice 2");
 await clic(".dialog button", "Jeu factice 2");

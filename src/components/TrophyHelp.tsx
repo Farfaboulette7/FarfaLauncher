@@ -128,7 +128,7 @@ export function TrophyHelp({ at }: { at?: HelpSection }) {
       {part(
         "creer",
         <>
-          <p>Avec « Proposer un trophée », inventez un défi pour vos amis. Un administrateur le lit, puis le publie.</p>
+          <p>Dans « Mes créations », le bouton « Proposer un trophée » sert à inventer un défi pour vos amis. Un administrateur le lit, puis le publie.</p>
           <Shot src={proposer} alt="Formulaire de proposition. 1 : le jeu. 2 : le titre et la description. 3 : le bouton « Proposer »." />
           <dl className="help-examples">
             <div>

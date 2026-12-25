@@ -21,6 +21,12 @@
 .is-won .trophy-photo { color: var(--nier-high); background: var(--nier-low); }
 .trophy-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .trophy-icon { width: 38%; max-width: 96px; }
+/* « Obtenu » : la coupe sur un bloc d'encre, lisible sur n'importe quelle photo. */
+.trophy-tag {
+  position: absolute; right: 14px; bottom: 14px; display: flex; align-items: center; gap: 7px; padding: 4px 11px;
+  font-size: var(--fs-sm); color: var(--nier-high); background: var(--nier-low); box-shadow: 0 0 0 1px var(--nier-high);
+}
+.trophy-tag .trophy-icon { width: 21px; stroke-width: 2.6; }
 
 /* ---------- Cartes ---------- */
 .trophy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(clamp(210px, 16vw, 320px), 1fr)); gap: clamp(16px, 1.6vw, 28px); }
@@ -41,6 +47,12 @@
 .trophy-state { font-size: var(--fs-xs); color: var(--nier-text-dim); }
 .trophy-faces { display: flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 4px; font-size: var(--fs-xs); }
 .trophy-faces .friend-avatar, .trophy-player .friend-avatar { width: 26px; height: 26px; flex: none; font-size: 13px; }
+/* Joueurs de « Chez les autres ». */
+.trophy-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 16px; }
+.trophy-person { flex-direction: row; align-items: center; gap: 14px; padding: 14px; }
+.trophy-person .friend-avatar, .trophy-person-head .friend-avatar { width: 52px; height: 52px; flex: none; font-size: 22px; }
+.trophy-person-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+.trophy-person-head h3 { margin: 0; font-size: var(--fs-lg); font-weight: 400; }
 .trophy-game { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .trophy-game .trophy-strip { width: 100%; }
 /* Seul trophée d'un jeu : une carte large plutôt qu'une case perdue dans la grille. */

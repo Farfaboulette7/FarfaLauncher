@@ -31,8 +31,16 @@ function TrophyIcon() {
 
 const CENTER = { x: 50, y: 50, zoom: 1 };
 
+/** Sur le cadre d'un trophée que le joueur a. Sans photo, la coupe est déjà en grand. */
+const WonTag = ({ cup }: { cup: boolean }) => (
+  <span className="trophy-tag">
+    {cup && <TrophyIcon />}
+    Obtenu
+  </span>
+);
+
 /** Cadre d'un trophée : la photo recadrée, ou l'icône (pas de photo, ou image disparue de RomM). */
-export function TrophyFrame({ url, crop = CENTER, won }: { url: string | null; crop?: { x: number; y: number; zoom: number }; won: boolean }) {
+export function TrophyFrame({ url, crop = CENTER, won, tag = false }: { url: string | null; crop?: { x: number; y: number; zoom: number }; won: boolean; tag?: boolean }) {
   // La miniature suffit, sauf si on zoome dedans.
   const { src } = useCachedImage(url && (crop.zoom > 1.2 ? url : `${url}#mini`));
   const at = `${crop.x}% ${crop.y}%`;
@@ -41,6 +49,7 @@ export function TrophyFrame({ url, crop = CENTER, won }: { url: string | null; c
       <span className="trophy-photo">
         {src ? <img src={src} alt="" draggable={false} style={{ objectPosition: at, transformOrigin: at, transform: `scale(${crop.zoom})` }} /> : <TrophyIcon />}
       </span>
+      {tag && <WonTag cup={!!src} />}
     </span>
   );
 }
@@ -52,9 +61,9 @@ export function shownPhoto(o: TrophyObtained): { shot: number | null; crop?: Tro
   return { shot: [...o.steps].reverse().find((s) => s.shot)?.shot ?? null };
 }
 
-function ObtainedFrame({ view, obtained }: { view: TrophiesView; obtained: TrophyObtained }) {
+function ObtainedFrame({ view, obtained, tag }: { view: TrophiesView; obtained: TrophyObtained; tag?: boolean }) {
   const { shot, crop } = shownPhoto(obtained);
-  return <TrophyFrame url={shotUrl(view.server, shot)} crop={crop} won />;
+  return <TrophyFrame url={shotUrl(view.server, shot)} crop={crop} won tag={tag} />;
 }
 
 /** Où en est le joueur, en quelques mots. */
@@ -109,7 +118,7 @@ export function TrophyCard({ view, trophy, onClick }: { view: TrophiesView; trop
   const progress = progressText(view, trophy);
   return (
     <button className="trophy-card" onClick={onClick}>
-      {mine ? <ObtainedFrame view={view} obtained={mine} /> : <TrophyFrame url={null} won={false} />}
+      {mine ? <ObtainedFrame view={view} obtained={mine} tag /> : <TrophyFrame url={null} won={false} />}
       <span className="trophy-text">
         <strong className="trophy-title">{trophy.title}</strong>
         {trophy.description && <span className="trophy-desc">{trophy.description}</span>}

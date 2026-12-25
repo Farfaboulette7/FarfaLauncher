@@ -29,7 +29,7 @@ Le texte a changé pendant votre lecture : rien n'est publié, la nouvelle versi
 
 ## Créer un trophée
 
-1. *Trophées → Créer un trophée* (ou *Admin → Trophées*) : le jeu, un titre, une description.
+1. *Trophées → Mes créations → Créer un trophée* (ou *Admin → Trophées*) : le jeu, un titre, une description.
 2. Un seul défi : rien d'autre à faire. Plusieurs : *Découper en étapes*, une ligne par étape.
 3. *Publier*. Il apparaît chez tout le monde, et sur Discord.
 
@@ -75,10 +75,10 @@ d'annonce, tout le reste marche.
 
 ## Sur le Steam Deck
 
-Onglet *Trophées* de NieRDeck, les cinq parties du launcher, plus *Palmarès* (L2 / R2) :
-tous les trophées et ceux qui les ont. Une coupe marque les trophées obtenus par le joueur. On y propose un trophée au clavier virtuel, on
+Onglet *Trophées* de NieRDeck, les cinq parties du launcher (L2 / R2). *Chez les autres* : A ouvre un
+joueur, B revient à la liste. Une coupe marque les trophées obtenus par le joueur. On y propose un trophée au clavier virtuel, on
 demande une validation avec ses captures (STEAM + R1 pendant une partie), on valide celles de ses trophées,
-on archive. Restent sur PC : le cadre de la photo, le filtre par joueur et l'écran *Admin*.
+on archive. Restent sur PC : le cadre de la photo, la recherche et l'écran *Admin*.
 
 ## Refaire les images de l'aide
 
