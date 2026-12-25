@@ -75,7 +75,8 @@ d'annonce, tout le reste marche.
 
 ## Sur le Steam Deck
 
-Onglet *Trophées* de NieRDeck, mêmes cinq parties (L2 / R2). On y propose un trophée au clavier virtuel, on
+Onglet *Trophées* de NieRDeck, les cinq parties du launcher, plus *Palmarès* (L2 / R2) :
+tous les trophées et ceux qui les ont. Une coupe marque les trophées obtenus par le joueur. On y propose un trophée au clavier virtuel, on
 demande une validation avec ses captures (STEAM + R1 pendant une partie), on valide celles de ses trophées,
 on archive. Restent sur PC : le cadre de la photo, le filtre par joueur et l'écran *Admin*.
 
