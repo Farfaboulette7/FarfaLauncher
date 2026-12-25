@@ -31,6 +31,9 @@
   --nier-ink: #48463d;
   --nier-alert: #cd664d;
   --nier-ok: #6f7d5a;
+  /* Fonds d'étiquettes : le texte --nier-high s'y lit (4,5:1). */
+  --nier-alert-fill: #943c27;
+  --nier-ok-fill: #4f5b39;
 
   --nier-high-trans: rgba(218, 212, 187, 0.82);
   --nier-low-trans: rgba(87, 84, 74, 0.6);
@@ -72,6 +75,8 @@
   --nier-line: 1px;
   --nier-fast: 0.12s;
   --nier-normal: 0.2s;
+  /* Fenêtres et menus : ouverture, et fermeture (EXIT_MS, exit.ts). */
+  --nier-pop: 0.15s;
   /* Remplissage des boutons de gauche à droite ; le texte s'inverse à mi-course. */
   --nier-sweep: 0.32s;
   --nier-ease: cubic-bezier(0.2, 0, 0, 1);
@@ -106,6 +111,8 @@
   --nier-ink: #d6d0b6;
   --nier-alert: #d9785f;
   --nier-ok: #93a37a;
+  --nier-alert-fill: #d9785f;
+  --nier-ok-fill: #93a37a;
 
   --nier-high-trans: rgba(42, 41, 35, 0.86);
   --nier-low-trans: rgba(205, 199, 174, 0.82);
@@ -293,6 +300,8 @@ body::after {
   border-width: var(--nier-line) 0;
 }
 .n-btn:disabled { opacity: 0.5; cursor: default; }
+/* Onglet ou filtre actif : déjà plein, le focus s'y voit par un cadre. */
+:is(.n-btn[aria-pressed="true"], .lib-tab, .lib-letter):focus-visible { outline: 2px solid var(--nier-low); outline-offset: 3px; }
 .n-btn--primary { font-size: var(--fs-lg); padding: 12px 28px; }
 .n-btn--block { width: 100%; }
 
@@ -432,7 +441,12 @@ body::after {
 }
 
 /* Barres de défilement fines */
-* { scrollbar-width: thin; scrollbar-color: var(--nier-low) transparent; }
+/* Pas de barre de défilement (demandé le 2026-12-25) : la molette, les flèches et la manette suffisent.
+   Gardée là où l'on se déplace aussi en largeur : à la souris, rien d'autre n'y mène. */
+* { scrollbar-width: none; scrollbar-color: var(--nier-low) transparent; }
+:is(.pdf-area, .fiches-text, .fiches-preview, .svc-table-wrap) { scrollbar-width: thin; }
+/* Anciens WebKit (Mac, Linux), qui ne connaissent pas `scrollbar-width`. */
+:not(.pdf-area, .fiches-text, .fiches-preview, .svc-table-wrap)::-webkit-scrollbar { display: none; }
 
 @keyframes n-cursor {
   0%, 100% { transform: translate(0, -50%); }
@@ -442,7 +456,7 @@ body::after {
 /* Apparition d'un champ (voir src/reveal.ts) : fondu et léger glissement. */
 [data-reveal] { animation: n-reveal 0.16s cubic-bezier(0.2, 0.7, 0.3, 1) var(--reveal-delay, 0ms) backwards; }
 @keyframes n-reveal {
-  from { opacity: 0; transform: translateX(-10px); }
+  from { opacity: 0; transform: translateX(calc(-10px * var(--slide, 1))); }
 }
 /* Copie superposée au texte en cours d'écriture (lettres écrites + parasite) ;
    le texte d'origine, dessous, est transparent le temps de l'écriture. */
@@ -461,6 +475,28 @@ body::after {
   to { opacity: 1; transform: none; }
 }
 .n-appear { animation: n-in var(--nier-normal) var(--nier-ease); }
+:is(.dialog, .settings).n-appear { animation-duration: var(--nier-pop); }
+/* Copie inerte d'une fenêtre ou d'un menu qui se ferme (exit.ts). */
+[data-leaving] { z-index: 150; pointer-events: none; animation: n-leave 0.14s linear forwards !important; }
+[data-leaving] * { animation: none !important; transition: none !important; }
+@keyframes n-leave { to { opacity: 0; } }
+/* Changement d'onglet (Paramètres, fiche d'un jeu, bibliothèque) : l'ancienne page part d'un côté, la nouvelle arrive de l'autre
+   (colonnes de NieRTab). `--slide` : 1 vers la droite, -1 vers la gauche. */
+[data-leaving="slide"] { animation: none !important; }
+[data-leaving="slide"] [data-slide] { animation: n-slide-out 0.2s var(--nier-ease) var(--slide-delay, 0s) both !important; }
+.n-slide-in > * { animation: n-slide-in 0.26s var(--nier-ease) calc(0.08s + var(--slide-delay, 0s)) backwards; }
+/* Les fenêtres se suivent, la première d'abord (au départ, le retard est posé par exit.ts). */
+.n-slide-in > :nth-child(2) { --slide-delay: 0.06s; }
+.n-slide-in > :nth-child(3) { --slide-delay: 0.12s; }
+.n-slide-in > :nth-child(n + 4) { --slide-delay: 0.18s; }
+/* Bibliothèque : chaque carte arrive à son tour (retard et texte écrit : reveal.ts). */
+.lib-slide > .lib-empty, .lib-slide > .lib-day > .lib-day-title, .lib-slide .trophies > :not(.trophy-page, .dialog-backdrop),
+.lib-slide .trophy-page > :not(section, .dialog-backdrop), .lib-slide .trophy-page > section > :not(.trophy-grid, .trophy-strip, .trophy-people) { animation: n-slide-in 0.26s var(--nier-ease) 0.08s backwards; }
+.lib-slide :is(.card, .pcard, .trophy-card, .trophy-won)[data-reveal] { animation: n-slide-in 0.26s var(--nier-ease) calc(0.08s + var(--reveal-delay, 0s)) backwards; }
+/* Trophées : les sous-onglets restent en place quand on en change. */
+[data-leaving="slide"] .trophies > :not([data-slide], .trophy-page) { visibility: hidden; }
+@keyframes n-slide-out { from { opacity: var(--from, 1); } to { opacity: 0; transform: translateX(calc(28px * var(--slide))); } }
+@keyframes n-slide-in { from { opacity: 0; transform: translateX(calc(-28px * var(--slide))); } }
 
 /* Animations réduites (souvent coupées par Windows, ex. AtlasOS) : sauf l'ouverture
    et le passage vers une fiche, courts et demandés explicitement, le remplissage
@@ -469,9 +505,10 @@ body::after {
    que le jeu démarre), ce qui tourne pendant une attente (flèche de Rafraîchir,
    roues de chargement) et l'ouverture des panneaux Musique et Amis (demandées
    par l'utilisateur le 2026-11-19 : sans elles, on croit que rien ne se passe), le curseur
-   de la manette et l'icône de la console choisie (demandés le 2026-12-24). */
+   de la manette et l'icône de la console choisie (demandés le 2026-12-24), le moment
+   « Prêt », les barres d'avancement et la fermeture des fenêtres (demandés le 2026-12-25). */
 @media (prefers-reduced-motion: reduce) {
-  :where(*:not(.intro, .intro *, .launch-overlay, .launch-overlay *, .hack-stage, .n-marquee-track, .n-btn, .card, .pcard, .pcard-icon, .pad-cursor *, .now-playing-pause, .pdf-leaf, .pdf-leaf *, .backdrop *, [data-reveal], .n-appear, .chat-typing span, .is-spinning, .n-spinner, .music-panel, .friends-panel)),
+  :where(*:not(.intro, .intro *, .launch-overlay, .launch-overlay *, .hack-stage, .n-marquee-track, .n-btn, .card, .pcard, .pcard-icon, .pad-cursor *, .now-playing-pause, .pdf-leaf, .pdf-leaf *, .backdrop *, [data-reveal], .n-appear, .chat-typing span, .is-spinning, .n-spinner, .music-panel, .friends-panel, .gd-ready, .gd-ready *, .gd-progress-bar *, .thin-bar *, .ready-toast, [data-leaving], [data-slide], .n-slide-in > *, .lib-slide > *, .lib-day-title, .trophies > *, .trophy-page > *, .trophy-page > section > *, .dialog-backdrop)),
   :where(*:not(.intro, .intro *))::before,
   :where(*:not(.intro, .intro *, .pdf-leaf *))::after {
     animation: none !important;
@@ -581,6 +618,18 @@ input[type="range"]:focus-visible { outline: var(--nier-line) solid var(--nier-l
 input[type="range"]:disabled { opacity: 0.5; cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   input[type="checkbox"], input[type="checkbox"]::before { transition: none; }
+}
+
+/* « Réduire les animations » (Paramètres, display.ts) : tout arrive d'un coup, sauf ce qui montre une
+   attente, l'écran de lancement et les titres trop longs. Les fins d'animation sont gardées (1 ms) :
+   l'ouverture et le passage vers une fiche s'enchaînent dessus. */
+.motion-low :where(*:not(.n-spinner, .is-spinning, .is-indeterminate, .launch-overlay, .launch-overlay *, .n-marquee-track, .chat-typing span)),
+.motion-low *::before,
+.motion-low *::after {
+  animation-duration: 1ms !important;
+  animation-delay: 0s !important;
+  animation-iteration-count: 1 !important;
+  transition: none !important;
 }
 
 /* ---------- Icônes (components/Icon.tsx) : 1 em, carrées, couleur du texte ---------- */

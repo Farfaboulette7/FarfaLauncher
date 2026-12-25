@@ -5,6 +5,7 @@
   "windows": ["main", "ingame"],
   "permissions": [
     "core:default",
+    "core:webview:allow-set-webview-zoom",
     "dialog:allow-open",
     "dialog:allow-ask",
     "dialog:allow-message",

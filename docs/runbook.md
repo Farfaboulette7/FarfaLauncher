@@ -8,7 +8,7 @@ côté serveur (NAS, RomM, gestionnaire arrêté, rapports de bug) :
 
 1. Le joueur fait **« Signaler un problème »** (onglet *Communauté* du jeu) : le rapport part
    avec ses journaux et arrive dans `Z:\FarfaRomManager\data\reports\`.
-2. Sinon, il ouvre ses journaux : *Paramètres → Cache et dépannage → Ouvrir les logs*, et vous
+2. Sinon, il ouvre ses journaux : *Paramètres → Avancé → Ouvrir les logs*, et vous
    envoie le fichier du jour.
 3. Si le problème touche tout le monde : lancer le smoke test (§3).
 
@@ -222,7 +222,7 @@ désinstallation s'est arrêtée.
 | Mac : autorisation demandée | *Réglages Système → Confidentialité → Enregistrement de l'écran*, cocher FaRFa project, puis le relancer. |
 | Steam Deck | STEAM + R1 pendant un jeu lancé depuis l'onglet Farfa project ; elle arrive à la fin de la partie. |
 
-Secours partout : **Importer** dans l'onglet Screenshots du jeu. Dans le journal, chercher `capture`
+Secours partout : **Importer** dans l'onglet Captures du jeu. Dans le journal, chercher `capture`
 et `raccourci`.
 
 ### Une demande de trophée ne part pas
@@ -241,7 +241,7 @@ Les files sont `demandes-trophees.json` et `propositions-trophees.json`, à côt
 ### Plus de musique ni de bruitages
 
 Le serveur des assets (`assets.<domaine>`, servi par le gestionnaire) ne répond pas, ou
-l'adresse est fausse (*Paramètres → Sons*). Le launcher reste simplement muet. *Vider le
+l'adresse est fausse (*Paramètres → Avancé*). Le launcher reste simplement muet. *Vider le
 cache* reprend les fichiers à neuf.
 
 ## 3. Lancer le smoke test

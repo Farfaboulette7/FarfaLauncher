@@ -16,6 +16,7 @@ import { Lightbox } from "../components/Lightbox";
 import { ScreenshotsTab } from "../components/ScreenshotsTab";
 import { AchievementsTab } from "../components/AchievementsTab";
 import { SubTabs } from "../components/SubTabs";
+import { slideTab } from "../exit";
 import { useReveal } from "../reveal";
 import "./GameDetail.css";
 
@@ -57,6 +58,9 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
   const [zoom, setZoom] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  /** Sens du dernier changement d'onglet (`slideTab`), 0 à l'ouverture. */
+  const [slide, setSlide] = useState(0);
   useReveal(root, [], { screen: true });
   useReveal(content, [tab], { skipFirst: true });
   // Le contenu de l'onglet arrive juste après les boutons (plus vite à un changement d'onglet).
@@ -100,9 +104,15 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
     { id: "medias", label: "Médias", count: game.screenshotUrls.length + game.manuals.length },
     { id: "controles", label: "Contrôles" },
     ...(achievements ? [{ id: "succes" as Tab, label: "Succès", count: achievements.total }] : []),
-    { id: "screenshots", label: "Screenshots" },
+    { id: "screenshots", label: "Captures" },
     { id: "communautaire", label: "Communauté" },
   ];
+
+  function changeTab(to: Tab) {
+    if (to === tab) return;
+    setSlide(slideTab(pane.current, tabs.map((t) => t.id), tab, to));
+    setTab(to);
+  }
 
   return (
     <div className="gd" ref={root}>
@@ -168,7 +178,7 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
           <InstallPanel game={game} target={target} installs={installs} onError={onError} autoPlay={autoPlay} onAutoPlayed={onAutoPlayed} />
         </aside>
 
-        <section className="gd-main n-panel">
+        <section className="gd-main">
           <nav className="gd-tabs" role="tablist">
             {tabs.map((t) => (
               <button
@@ -177,25 +187,24 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
                 className="n-btn gd-tab"
                 aria-pressed={tab === t.id}
                 aria-selected={tab === t.id}
-                onClick={() => setTab(t.id)}
+                onClick={() => changeTab(t.id)}
               >
                 {t.label}
                 {t.count !== undefined && <span className="gd-tab-count">{t.count}</span>}
               </button>
             ))}
           </nav>
-          <div
-            className="gd-content n-appear"
-            key={`${tab}-${refreshKey}`}
-            ref={content}
-            style={{ "--appear-delay": contentDelay.current } as CSSProperties}
-          >
-            {tab === "infos" && <InfoTab game={game} target={target} installs={installs} onError={onError} />}
-            {tab === "medias" && <MediaTab game={game} onError={onError} />}
-            {tab === "controles" && <ControlsTab game={game} installs={installs} onError={onError} />}
-            {tab === "succes" && achievements && <AchievementsTab data={achievements} onLink={onLinkRetroAchievements} />}
-            {tab === "screenshots" && <ScreenshotsTab key={game.id} romId={game.id} />}
-            {tab === "communautaire" && <CommunityTab romId={game.id} name={game.name} refreshKey={installs.lastSession.get(game.id)} />}
+          <div className={`gd-pane${slide ? " n-slide-in" : ""}`} key={`${tab}-${refreshKey}`} ref={pane} style={{ "--slide": slide || 1 } as CSSProperties}>
+            <div className="n-panel gd-window">
+              <div className={`gd-content${slide ? "" : " n-appear"}`} ref={content} style={{ "--appear-delay": contentDelay.current } as CSSProperties}>
+                {tab === "infos" && <InfoTab game={game} target={target} installs={installs} onError={onError} />}
+                {tab === "medias" && <MediaTab game={game} onError={onError} />}
+                {tab === "controles" && <ControlsTab game={game} installs={installs} onError={onError} />}
+                {tab === "succes" && achievements && <AchievementsTab data={achievements} onLink={onLinkRetroAchievements} />}
+                {tab === "screenshots" && <ScreenshotsTab key={game.id} romId={game.id} />}
+                {tab === "communautaire" && <CommunityTab romId={game.id} name={game.name} refreshKey={installs.lastSession.get(game.id)} />}
+              </div>
+            </div>
           </div>
         </section>
       </div>
@@ -342,7 +351,7 @@ function MediaTab({ game, onError }: { game: Game; onError: (e: unknown) => Prom
     <>
       <SubTabs
         tabs={[
-          { id: "captures" as const, label: "Captures", count: game.screenshotUrls.length },
+          { id: "captures" as const, label: "Images du jeu", count: game.screenshotUrls.length },
           { id: "livret" as const, label: "Livret", count: game.manuals.length },
         ]}
         value={sub}
@@ -359,11 +368,11 @@ function Screenshots({ game }: { game: Game }) {
   return (
     <>
       {game.summary ? <p className="gd-summary">{game.summary}</p> : <p className="n-hint">Aucun résumé.</p>}
-      {game.screenshotUrls.length === 0 && <p className="n-hint">Aucune capture d'écran.</p>}
+      {game.screenshotUrls.length === 0 && <p className="n-hint">Aucune image.</p>}
       <ul className="gd-shots">
         {game.screenshotUrls.map((url, i) => (
           <li key={url}>
-            <Shot url={url} label={`Capture ${i + 1}`} onClick={() => setOpen(i)} />
+            <Shot url={url} label={`Image ${i + 1}`} onClick={() => setOpen(i)} />
           </li>
         ))}
       </ul>

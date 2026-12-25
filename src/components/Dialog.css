@@ -1,4 +1,5 @@
-.dialog-backdrop {
+.dialog-backdrop,
+.dialog-ghost {
   position: fixed;
   inset: 0;
   z-index: 150;
@@ -9,6 +10,8 @@
   background: var(--nier-scrim);
   cursor: pointer;
 }
+.dialog-backdrop { animation: dialog-veil var(--nier-pop) linear; }
+@keyframes dialog-veil { from { opacity: 0; } }
 .dialog { cursor: auto; }
 /* Fenêtre opaque (le fond semi-transparent des panneaux ne s'applique pas ici). */
 .dialog.n-panel {
@@ -63,7 +66,6 @@
   padding: 10px 12px;
   font: inherit;
   font-size: var(--fs-sm);
-  white-space: pre-wrap;
   background: var(--nier-high-mid);
 }
 /* Modes d'un Call of Duty : nom puis boutons. */

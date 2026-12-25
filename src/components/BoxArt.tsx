@@ -103,7 +103,9 @@ function Box3D({ front, side, back, interactive, autoSpin, ink }: Box3DProps) {
       // Borné : un onglet remis au premier plan ne fait pas un bond.
       const dt = Math.min(now - prev, 50) / 1000;
       prev = now;
-      const on = !drag.current && now - lastInput.current > IDLE_RESUME_MS;
+      // Un jeu tourne, ou animations réduites : la boîte ne tourne plus toute seule.
+      const still = document.documentElement.matches(".game-running, .motion-low");
+      const on = !still && !drag.current && now - lastInput.current > IDLE_RESUME_MS;
       setSpinning(on);
       if (on) setAngle((a) => ({ ...a, ry: a.ry + AUTO_SPIN_DEG_PER_S * dt }));
       raf = requestAnimationFrame(tick);

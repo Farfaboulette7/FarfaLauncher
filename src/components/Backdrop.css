@@ -48,5 +48,8 @@
   to { transform: scaleX(1.04); }
 }
 
+/* Un jeu tourne : le fond s'arrête où il est. */
+.game-running .backdrop * { animation-play-state: paused; }
+
 /* Paramètre « Fond animé » désactivé : fond fixe. */
 .no-backdrop-motion .backdrop * { animation: none !important; will-change: auto; }

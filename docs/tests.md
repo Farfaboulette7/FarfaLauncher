@@ -5,7 +5,7 @@ ce PC, ce que fait chaque workflow GitHub, et comment lire un échec.
 
 ## 1. Lancer les tests sur ce PC (Windows)
 
-Trois vérifications, les mêmes que sur GitHub. Depuis le dossier du dépôt (`FarfaLauncher`).
+Trois vérifications, les mêmes que sur GitHub, plus `npm test` (étapes d'une installation, `tests/`), pas encore lancé par GitHub. Depuis le dossier du dépôt (`FarfaLauncher`).
 
 **PowerShell :**
 

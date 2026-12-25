@@ -38,7 +38,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 - **Adresses déduites.** Le joueur ne saisit que l'adresse de RomM. Celles du gestionnaire et
   des assets s'en déduisent en remplaçant le premier niveau (`romm.exemple.fr` →
   `manager.exemple.fr`, `assets.exemple.fr`). Elles se changent dans *Paramètres →
-  Émulateurs* et *Paramètres → Sons*.
+  Avancé*.
 - **Le launcher ne contacte jamais GitHub pour les jeux.** Les recomps et émulateurs sont
   servis par le gestionnaire, qui suit lui-même leurs nouvelles versions. GitHub ne sert qu'aux
   mises à jour du launcher (et aux clients de quelques jeux PC, `pc/net.rs`).
@@ -80,15 +80,17 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `App.tsx` | Choisit l'écran : connexion ou bibliothèque. Intro, fenêtre de mise à jour. |
 | `screens/Login.tsx` | Adresse du serveur, puis code appareil (ou code d'appairage, ou jeton collé). |
 | `screens/Library.tsx` | Bibliothèque : en-tête (joueur, actions), onglets, recherche, grille. Ouvre les Paramètres et la fiche d'un jeu. |
-| `screens/GameDetail.tsx` | Fiche d'un jeu, onglets Informations, Médias, Contrôles, Succès, Screenshots (`components/ScreenshotsTab.tsx`), Communauté. L'onglet Succès (`components/AchievementsTab.tsx`, succès RetroAchievements) n'apparaît que si le jeu en a : `GameDetail` les lit à l'ouverture, après chaque partie et à chaque « Rafraîchir ». |
+| `screens/GameDetail.tsx` | Fiche d'un jeu, onglets Informations, Médias, Contrôles, Succès, Captures (`components/ScreenshotsTab.tsx`), Communauté. L'onglet Succès (`components/AchievementsTab.tsx`, succès RetroAchievements) n'apparaît que si le jeu en a : `GameDetail` les lit à l'ouverture, après chaque partie et à chaque « Rafraîchir ». |
 | `screens/InstallPanel.tsx` | Installer, Jouer, Mettre à jour, Désinstaller, dossier des sauvegardes. |
 | `screens/ControlsTab.tsx` | Une manette par joueur. |
-| `screens/Settings.tsx`, `PcPanel.tsx` | Paramètres : Compte, RetroAchievements (pseudo lu dans RomM, bouton qui ouvre le profil RomM `<serveur>/user/<id>` où le joueur l'indique ; l'onglet Succès y mène par « Lier mon compte »), Installation, Affichage, Captures et menu en jeu (`components/HotkeySetting.tsx`), Sons, Émulateurs, Cache et dépannage, À propos (mises à jour, canal bêta), puis « Soutenir le projet » (`components/SupportSection.tsx`, infos de don lues dans `soutien.json` du gestionnaire par `commands/support.rs`, cachée si absent ; runbook §4). Informations du PC. |
+| `screens/Settings.tsx`, `PcPanel.tsx` | Paramètres, en onglets (Général, Installation, Compte, Avancé, À propos) : Compte, RetroAchievements (pseudo lu dans RomM, bouton qui ouvre le profil RomM `<serveur>/user/<id>` où le joueur l'indique ; l'onglet Succès y mène par « Lier mon compte »), Installation, Affichage, Captures et menu en jeu (`components/HotkeySetting.tsx`), Sons, Émulateurs, Cache et dépannage, À propos (mises à jour, canal bêta), puis « Soutenir le projet » (`components/SupportSection.tsx`, infos de don lues dans `soutien.json` du gestionnaire par `commands/support.rs`, cachée si absent ; runbook §4). Informations du PC. |
 | `components/` | Éléments communs : `Choice` (listes YoRHa, jamais de `<select>`), `MusicMenu`, `ReportsInbox` (Messages), `Fiches` (fiches du gestionnaire, administrateurs) et son onglet `ServicePanel`, `UpdateDialog`, `Downloads`, `BoxArt` (boîte 3D)… |
 | `api/backend.ts` | Toutes les commandes Rust, typées. |
 | `offline.ts`, `refresh.ts`, `music.ts`, `sounds.ts`, `audioGuard.ts` | Hors ligne, rafraîchissement, musique, bruitages, filet audio (Linux). |
 | `components/TrophiesTab.tsx`, `Trophies.tsx`, `TrophyRequest.tsx`, `TrophyForm.tsx`, `TrophyReview.tsx`, `TrophyHelp.tsx`, `AdminTrophiesPanel.tsx`, `hooks/useTrophies.ts` | Trophées (§11) : onglet et sous-onglets, album, demande, proposition, validation, aide, gestion. |
-| `ingame/Overlay.tsx` | Menu en jeu (Select + Start maintenus, ou Ctrl + Maj + F6) : Reprendre, Prendre un screenshot, Quitter le jeu. |
+| `hooks/useInstalls.ts`, `progress.ts` | Installations en cours : `progress.ts` ajoute aux évènements du Rust l'étape atteinte et la progression gardée pendant une pause (test : `npm test`). Affichées par `InstallPanel.tsx`, `components/Downloads.tsx` (file, barre fine des cartes) et `components/ReadyToast.tsx` (« … est prêt »). |
+| `display.ts`, `exit.ts` | Taille de l'interface (zoom du moteur web, plafonné pour garder 960 × 600), animations réduites (`motion-low` sur `<html>`), thème. `exit.ts` : fermeture animée des fenêtres et départ sur le côté de la page quittée (Paramètres, fiche d'un jeu, bibliothèque) par une copie inerte. L'arrivée : `n-slide-in` et `lib-slide` (`nier.css`), avec le texte écrit par `reveal.ts`. |
+| `ingame/Overlay.tsx` | Menu en jeu (Select + Start maintenus, ou Ctrl + Maj + F6) : Reprendre, Prendre une capture, Quitter le jeu. |
 | `theme/` | Thème NieR (CSS, police). Toutes les couleurs sont des variables de `nier.css` ; le mode sombre les redéfinit sous `:root[data-theme="dark"]`, posé par `display.ts` (clé `farfa.theme`, bouton `components/ThemeButton.tsx` en haut à droite). |
 
 L'apparence est voulue par le propriétaire : voir la section « Interface » de `CLAUDE.md`.
@@ -383,7 +385,7 @@ Envoi : tout de suite, puis toutes les 2 minutes tant qu'il en reste, et à l'ou
 Au clavier, la colonne prend la main (rien n'arrive au jeu) puis la rend. À la manette, la manette agit
 aussi dans le jeu ; sous Windows et Mac la colonne ne prend alors pas non plus le clavier (un jeu en
 plein écran exclusif se réduirait), sous KDE elle le prend toujours. La photo date du premier des deux boutons
-Start / Select ; elle reste en mémoire et n'est écrite que si le joueur choisit « Prendre un screenshot ».
+Start / Select ; elle reste en mémoire et n'est écrite que si le joueur choisit « Prendre une capture ».
 
 **Version de test** : voir [tests.md §1](tests.md#version-de-test-isolée).
 

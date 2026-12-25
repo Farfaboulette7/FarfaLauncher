@@ -7,7 +7,7 @@ import { listen } from "@tauri-apps/api/event";
 import { backend, GAMEPAD_EVENT, PadEvent, PadInfo, PadLayout } from "./api/backend";
 import { confirmButtons } from "./padLayouts";
 
-export type Dir = "up" | "down" | "left" | "right";
+type Dir = "up" | "down" | "left" | "right";
 type Listener = (e: PadEvent) => void;
 
 const listeners = new Set<Listener>();
@@ -85,9 +85,16 @@ function move(dir: Dir) {
     return;
   }
   if (!from) {
-    // Premier appui : la première carte de jeu, sinon le premier élément.
-    const first = all.find((e) => e.classList.contains("card")) ?? all[0];
-    if (first) focus(first);
+    // Premier appui : le bouton Jouer ou Installer d'une fiche, sinon la première carte, sinon le premier élément.
+    const first = all.find((e) => e.matches(".gd-actions .n-btn--primary")) ?? all.find((e) => e.closest(".gd-actions-body") ?? e.classList.contains("card")) ?? all[0];
+    focus(first);
+    return;
+  }
+  // Curseur de volume : gauche et droite le règlent, haut et bas en sortent.
+  if (from instanceof HTMLInputElement && from.type === "range" && (dir === "left" || dir === "right")) {
+    if (dir === "right") from.stepUp();
+    else from.stepDown();
+    from.dispatchEvent(new Event("input", { bubbles: true }));
     return;
   }
   const a = from.getBoundingClientRect();
@@ -116,11 +123,6 @@ function move(dir: Dir) {
     }
   }
   if (best) focus(best);
-}
-
-/** Focus vers l'élément le plus proche dans la direction (flèches du clavier, page « Contrôles »). */
-export function moveFocus(dir: Dir) {
-  move(dir);
 }
 
 function press(dir: Dir) {
@@ -277,9 +279,29 @@ export async function listPads(): Promise<PadInfo[]> {
   return backend.gamepads().catch(() => []);
 }
 
+const ARROWS: Record<string, Dir> = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+
+/** Flèches du clavier : d'un élément à l'autre, comme la croix de la manette. */
+function onArrow(e: KeyboardEvent) {
+  const dir = ARROWS[e.key];
+  if (!dir || !e.isTrusted || e.defaultPrevented || captures > 0 || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const el = e.target instanceof HTMLElement ? e.target : null;
+  if (el?.isContentEditable || el?.matches("textarea, select, input:not([type='checkbox']):not([type='radio']):not([type='range'])")) return;
+  const side = dir === "left" || dir === "right";
+  // Gauche et droite servent déjà : pages du livret, visionneuse, curseur de volume.
+  if (document.querySelector(".pdf--full") || (side && (el?.matches("input[type='range']") || document.querySelector(".pdf-stage")))) return;
+  if (!candidates().length) return;
+  e.preventDefault();
+  move(dir);
+}
+
 /** À appeler au démarrage. */
 export function startGamepad() {
   const root = document.documentElement;
+  window.addEventListener("keydown", onArrow);
+  // Entrée gardée appuyée sur une jaquette : la fiche s'ouvre avec le focus sur « Installer », la
+  // répétition de la touche ne doit pas l'actionner.
+  window.addEventListener("keydown", (e) => e.repeat && e.key === "Enter" && e.target instanceof HTMLButtonElement && e.preventDefault());
   // Curseur (PadCursor.tsx) visible seulement en navigation à la manette.
   // (mousemove sans déplacement : envoyé par le moteur après un défilement.)
   const mouse = (e: MouseEvent) => (e.type === "mousedown" || e.movementX || e.movementY) && root.classList.remove("pad-nav");

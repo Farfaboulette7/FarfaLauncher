@@ -47,7 +47,7 @@ ou *Refuser*. Dans *Admin*, la date se corrige aussi.
 
 - Le joueur voit votre réponse au prochain affichage. Refusé, il peut renvoyer une photo.
 - Tant que ce n'est pas validé, les autres joueurs ne savent rien de la demande. La photo, elle, reste
-  visible dans l'onglet Screenshots du jeu, comme toute capture.
+  visible dans l'onglet Captures du jeu, comme toute capture.
 - « Nouvelle photo » : le joueur a déjà l'étape et veut changer d'image. L'ancienne reste en attendant.
 - « Le défi a changé depuis cette demande » : relisez le défi avant de répondre.
 

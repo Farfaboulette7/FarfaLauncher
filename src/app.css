@@ -13,6 +13,8 @@
 html.pad-nav :focus { outline: none !important; }
 /* La souris oubliée sur une carte ne la choisit pas ; elle revient dès qu'on la bouge. */
 html.pad-nav :is(.card, .pcard) { pointer-events: none; scroll-margin: 16px 0 60px; }
+/* Place des indications des boutons en bas des zones qui défilent : elles n'y cachent rien. */
+html.pad-nav :is(.lib-grid-wrap, .gd-content, .settings-body) { padding-bottom: 72px; scroll-padding-bottom: 60px; }
 
 /* Indications des boutons de la manette (PadHints), en bas à droite, sans prendre les clics. */
 .pad-hints {
@@ -29,7 +31,7 @@ html.pad-nav :is(.card, .pcard) { pointer-events: none; scroll-margin: 16px 0 60
   font-size: var(--fs-xs);
   letter-spacing: var(--nier-tracking-wide);
   color: var(--nier-high);
-  background: var(--nier-low-trans);
+  background: var(--nier-low);
   box-shadow: 4px 4px 0 var(--nier-shadow);
   pointer-events: none;
 }
@@ -44,6 +46,7 @@ html.pad-nav :is(.card, .pcard) { pointer-events: none; scroll-margin: 16px 0 60
 }
 /* Bandeau « Hors ligne » remonté au-dessus des indications. */
 html.pad-nav .offline-banner { bottom: 60px; }
+html.pad-nav .ready-toast, .ready-toast:has(~ .offline-banner) { bottom: 110px; }
 
 /* Liste déroulante YoRHa (components/Choice.tsx). */
 .choice { position: relative; }

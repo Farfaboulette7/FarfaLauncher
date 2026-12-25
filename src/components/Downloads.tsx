@@ -1,13 +1,14 @@
 // File de téléchargements : toutes les installations en cours, en attente ou en pause, avec
 // leur ordre. Le bouton n'apparaît que s'il y a quelque chose dans la file.
 import { useState } from "react";
-import { backend, formatSize, InstallProgress, isWaiting } from "../api/backend";
+import { backend, formatSize, isWaiting } from "../api/backend";
 import { InstallsState } from "../hooks/useInstalls";
+import { percent, ShownProgress } from "../progress";
 import { PAUSABLE, PHASE_LABELS, queuePlace } from "../screens/InstallPanel";
 import { Dialog } from "./Dialog";
 
 /** En cours d'abord, puis la file dans son ordre. */
-function ordered(list: InstallProgress[]): InstallProgress[] {
+function ordered(list: ShownProgress[]): ShownProgress[] {
   return [...list].sort((a, b) => {
     const wa = isWaiting(a.phase) ? 1 : 0;
     const wb = isWaiting(b.phase) ? 1 : 0;
@@ -15,23 +16,36 @@ function ordered(list: InstallProgress[]): InstallProgress[] {
   });
 }
 
-function status(p: InstallProgress): string {
+function status(p: ShownProgress): string {
+  const value = percent(p);
+  const pct = value === null ? "" : ` · ${Math.floor(value)} %`;
   if (p.phase === "queued") return `${PHASE_LABELS.queued} · ${queuePlace(p.done)} sur ${p.total}`;
-  if (p.phase === "paused") return PHASE_LABELS.paused;
-  const pct = p.total > 0 ? ` · ${Math.min(100, (p.done / p.total) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 0 })} %` : "";
+  if (p.phase === "paused") return PHASE_LABELS.paused + pct;
   const size = p.phase === "download" && p.total > 0 ? ` (${formatSize(p.done)} / ${formatSize(p.total)})` : "";
   return `${PHASE_LABELS[p.phase] ?? p.phase}${pct}${size}`;
+}
+
+/** Barre fine d'avancement (carte d'un jeu, bouton et fenêtre des téléchargements). */
+export function ThinBar({ pct }: { pct: number }) {
+  return (
+    <span className="thin-bar" aria-hidden="true">
+      <span style={{ transform: `scaleX(${pct / 100})` }} />
+    </span>
+  );
 }
 
 export function Downloads({ installs, nameOf }: { installs: InstallsState; nameOf: (romId: number) => string }) {
   const [open, setOpen] = useState(false);
   const list = ordered(Array.from(installs.progress.values()));
   if (list.length === 0) return null;
+  // Le premier de la liste est celui qui avance ; sa barre court sous le bouton.
+  const current = percent(list[0]);
   const queued = list.filter((p) => p.phase === "queued");
   return (
     <>
-      <button className="n-btn n-btn--sm" onClick={() => setOpen(true)} title="File des téléchargements">
-        Téléchargements ({list.length})
+      <button className="n-btn n-btn--sm dl-button" onClick={() => setOpen(true)} title="File des téléchargements">
+        Téléchargements ({list.length}){current !== null && <span className="dl-pct">{Math.floor(current)} %</span>}
+        {current !== null && <ThinBar pct={current} />}
       </button>
       {open && (
         <Dialog
@@ -51,6 +65,7 @@ export function Downloads({ installs, nameOf }: { installs: InstallsState; nameO
                 <li key={p.romId}>
                   <span className="dl-name">{nameOf(p.romId)}</span>
                   <span className="n-hint">{status(p)}</span>
+                  {percent(p) !== null && <ThinBar pct={percent(p) ?? 0} />}
                   <span className="dl-actions">
                     {p.phase === "queued" && p.done > 1 && (
                       <button className="n-link" title="Monter dans la file" onClick={() => backend.moveInstall(p.romId, true)}>

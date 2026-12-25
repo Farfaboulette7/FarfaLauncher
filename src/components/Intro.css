@@ -85,6 +85,9 @@
 }
 .is-running .intro-rule { animation: intro-rule 3s ease-in-out forwards; }
 
+/* Passée par le joueur : tout s'efface d'un coup (SKIP_MS, Intro.tsx). */
+.intro.is-skipped { opacity: 0; transition: opacity 0.16s linear; }
+
 /* Papier opaque, puis transparent pendant que le flou s'en va. */
 @keyframes intro-paper {
   0%, 50% { opacity: 1; }

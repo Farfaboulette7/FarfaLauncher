@@ -357,7 +357,7 @@ onglet « Succès » de la page du jeu, commande `succes` du moteur du Deck.
   sur le PC du propriétaire) qui l'appelle avec son propre jeton, **jamais** le jeton du launcher
   (le launcher ne demande pas `tasks.run`).
 
-## 10. Captures des joueurs (onglet « Screenshots », RomM 5.5.2)
+## 10. Captures des joueurs (onglet « Captures », RomM 5.5.2)
 
 Droits `assets.read` et `assets.write`, déjà demandés à la connexion. Code du launcher : `shots.rs`.
 

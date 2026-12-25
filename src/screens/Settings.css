@@ -1,8 +1,10 @@
 .settings {
   height: 100%;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-rows: auto auto auto minmax(0, 1fr);
 }
+.settings-tabs { padding: 14px var(--gutter) 0; }
+.settings-tabs .gd-subtabs { margin: 0; }
 /* Réglages à gauche, informations sur le PC à droite ; chaque colonne défile seule. */
 .settings-columns {
   display: grid;
@@ -12,11 +14,13 @@
   padding: 0 var(--gutter);
 }
 .settings-body {
-  overflow-y: auto;
+  overflow: hidden auto;
   display: flex;
   flex-direction: column;
   gap: 24px;
-  padding: 24px 6px 40px 0;
+  /* Place à gauche pour le glissement des fenêtres (n-slide-in), sinon coupées au bord. */
+  margin-left: -28px;
+  padding: 24px 6px 40px 28px;
 }
 .settings-pc {
   align-self: start;
@@ -24,7 +28,9 @@
   margin: 24px 0 40px;
   overflow-y: auto;
 }
-.settings-pc .gd-facts { gap: 8px 16px; }
+/* Libellé au-dessus de sa valeur : dans une colonne étroite, les mots restent entiers. */
+.settings-pc .gd-facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.settings-pc .gd-facts dd { margin-bottom: 10px; }
 .settings-pc-sub { display: block; }
 .settings-pc-block .n-section-title { margin-bottom: 10px; font-size: var(--fs-sm); }
 .settings-disks, .settings-pads { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: var(--fs-sm); }
@@ -45,7 +51,7 @@
 .settings-meter > div { height: 100%; background: var(--nier-low); }
 .settings-meter.is-high > div { background: var(--nier-alert); }
 @media (max-width: 1100px) {
-  .settings-columns { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .settings-columns { grid-template-columns: minmax(0, 1fr); overflow: hidden auto; }
   .settings-body { overflow: visible; padding-bottom: 0; }
   .settings-pc { max-height: none; overflow: visible; margin-top: 0; }
 }

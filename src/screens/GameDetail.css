@@ -104,7 +104,53 @@
 .gd-actions { flex: none; }
 .gd-actions .n-panel-header { font-size: var(--fs-sm); padding-block: 6px; }
 .gd-actions .n-panel-body { padding: 14px 16px; }
-.gd-actions .n-btn--primary { font-size: var(--fs-md); padding: 9px 24px; }
+/* Jouer, Installer : le seul bouton plein de la page, et le plus haut. Le survol balaie d'encre. */
+.gd-actions .n-btn--primary {
+  flex: none;
+  min-height: 58px;
+  padding: 12px 24px;
+  font-size: var(--fs-lg);
+  color: var(--nier-high);
+  background-color: var(--nier-low);
+  background-image: linear-gradient(var(--nier-ink), var(--nier-ink));
+  box-shadow: var(--nier-drop) var(--nier-drop) 0 var(--nier-shadow);
+}
+.gd-actions { position: relative; }
+/* « Prêt » : l'encre remplit le panneau depuis la gauche, tient un instant, puis s'en va vers la droite. */
+.gd-ready {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--nier-high);
+  background: var(--nier-low);
+  animation: gd-ready 1s both;
+}
+.gd-ready span {
+  padding-left: 0.5em;
+  font-size: var(--fs-xl);
+  font-weight: 400;
+  letter-spacing: 0.5em;
+  text-transform: uppercase;
+  animation: gd-ready-word 1s both;
+}
+@keyframes gd-ready {
+  0% { transform: scaleX(0); transform-origin: left; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+  32% { transform: scaleX(1); transform-origin: left; }
+  33% { transform: scaleX(1); transform-origin: right; }
+  66% { transform: scaleX(1); transform-origin: right; animation-timing-function: cubic-bezier(0.6, 0, 0.4, 1); }
+  100% { transform: scaleX(0); transform-origin: right; }
+}
+@keyframes gd-ready-word {
+  0%, 24% { opacity: 0; }
+  36%, 60% { opacity: 1; }
+  70%, 100% { opacity: 0; }
+}
+.gd-error { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.gd-manage { flex-basis: 100%; padding-top: 6px; border-top: var(--nier-line) solid var(--nier-mid); }
 .gd-actions .gd-launcher { font-size: var(--fs-xs); padding: 4px 12px; }
 .gd-actions .n-btn .n-spinner { background: currentColor; vertical-align: -1px; margin-right: 6px; }
 /* Choix de l'émulateur (console qui en a plusieurs). */
@@ -188,15 +234,31 @@
 .gd-main {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
+  min-height: 0;
+}
+/* Fenêtre de l'onglet, sous les onglets : c'est elle qui glisse quand on en change. */
+.gd-pane, .gd-window {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
 }
 .gd-tabs {
   display: flex;
   gap: 8px;
   flex-wrap: wrap;
-  padding: 14px 16px 0;
 }
 .gd-tab { font-size: var(--fs-sm); padding: 6px 16px; }
+/* Les six onglets tiennent sur une ligne. */
+@media (max-width: 1600px) {
+  .gd-tabs { gap: 6px; }
+  .gd-tabs > .gd-tab { gap: 8px; padding-inline: 16px; }
+  .gd-tab::before { display: none; }
+}
+@media (max-width: 1320px) {
+  .gd-tabs { gap: 4px; }
+  .gd-tabs > .gd-tab { padding-inline: 10px; }
+}
 .gd-tab-count {
   font-size: var(--fs-xs);
   opacity: 0.7;
@@ -205,11 +267,10 @@
 .gd-content {
   min-height: 0;
   overflow-y: auto;
-  margin-top: 4px;
   padding: 30px 24px 24px;
   animation-delay: var(--appear-delay, 0ms);
   animation-fill-mode: backwards;
-  /* Le texte qui remonte s'efface avant d'atteindre les onglets. */
+  /* Le texte qui remonte s'efface avant d'atteindre le haut de la fenêtre. */
   -webkit-mask: linear-gradient(to bottom, transparent, #000 28px);
   mask: linear-gradient(to bottom, transparent, #000 28px);
 }
@@ -295,19 +356,22 @@
 .gd-progress-label {
   font-size: var(--fs-sm);
 }
-/* Chiffres de la progression : colonnes fixes et chiffres à chasse fixe, rien ne bouge ni ne passe à la ligne. */
+.gd-progress-step { display: block; }
+/* Une barre par étape, côte à côte. */
+.gd-steps { display: flex; gap: 6px; }
+.gd-steps > .gd-progress-bar { flex: 1; }
+/* Chiffres de la progression : part faite et débit, puis la taille dessous ; chiffres à chasse fixe, rien ne bouge. */
 .gd-progress-stats {
   display: flex;
-  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 14px;
   font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  overflow: hidden;
 }
-.gd-progress-stats > span { flex: none; text-align: right; }
-.gd-stat-pct { width: 7ch; }
-.gd-stat-size { width: 18ch; }
-.gd-stat-rate { width: 11ch; }
+.gd-stat-pct { font-size: var(--fs-md); }
+.gd-stat-size { flex-basis: 100%; }
 .gd-progress-bar {
   height: 12px;
   background: var(--nier-high-mid);
@@ -421,7 +485,7 @@
 .n-btn--sm.ctl-mini { min-height: 28px; padding: 2px 10px; font-size: var(--fs-xs); }
 .n-btn--sm.ctl-mini::before { width: 6px; height: 6px; }
 /* Le contour de focus (4 px, décalé de 4 px) reste visible dans la zone qui défile. */
-.ctl-block-body { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; padding: 4px 8px; display: flex; flex-direction: column; gap: 10px; }
+.ctl-block-body { flex: 1; min-height: 0; overflow: hidden auto; padding: 4px 8px; display: flex; flex-direction: column; gap: 10px; }
 .ctl-block--rate .ctl-block-body { overflow: visible; }
 .ctl-block-body > * { margin: 0; }
 /* Fenêtre étroite : les blocs les uns sous les autres, dans l'ordre. */

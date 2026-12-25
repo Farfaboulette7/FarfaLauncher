@@ -3,6 +3,7 @@
 // ouvert.
 import { useRef, useState } from "react";
 import { backend, TrophiesView, Trophy, TrophyObtained } from "../api/backend";
+import { useReveal } from "../reveal";
 import { MyProposal, myProposals, myReviews, myStep, shotUrl, useTrophies } from "../hooks/useTrophies";
 import { PlayerAvatar } from "./FriendsMenu";
 import { SubTabs } from "./SubTabs";
@@ -15,7 +16,8 @@ const RECENT = 6;
 /** Photos d'un joueur montrées d'abord dans « Chez les autres ». */
 const PAGE = 48;
 
-export type TrophySub = "tous" | "autres" | "miens" | "creations" | "aide";
+const SUBS = ["tous", "autres", "miens", "creations", "aide"] as const;
+export type TrophySub = (typeof SUBS)[number];
 
 interface Page {
   view: TrophiesView;
@@ -26,16 +28,35 @@ interface Page {
 
 const found = (query: string, ...texts: string[]) => !query || texts.join(" ").toLocaleLowerCase("fr").includes(query);
 
-export function TrophiesTab({ query, sub, onSub }: { query: string; sub: TrophySub; onSub: (sub: TrophySub) => void }) {
+/** `onSlide` : fait partir la page affichée (1 : vers la droite), à appeler avant d'en changer. */
+export function TrophiesTab({ query, sub, onSub, onSlide }: { query: string; sub: TrophySub; onSub: (sub: TrophySub) => void; onSlide: (dir: number) => void }) {
   const { view, error } = useTrophies();
   const [opened, setOpened] = useState<Opened>(null);
+  /** Joueur ouvert dans « Chez les autres ». */
+  const [player, setPlayer] = useState<number | null>(null);
+  const last = useRef<number | null>(null); // au retour, le clavier reprend sur ce joueur
+  const content = useRef<HTMLDivElement>(null);
+  const pageKey = `${sub}:${player}`;
+  useReveal(content, [pageKey], { skipFirst: true });
+  function changeSub(to: TrophySub) {
+    if (to === sub) return;
+    onSlide(SUBS.indexOf(to) < SUBS.indexOf(sub) ? 1 : -1);
+    last.current = null;
+    setPlayer(null);
+    onSub(to);
+  }
+  function openPlayer(id: number | null) {
+    onSlide(id === null ? 1 : -1);
+    if (id !== null) last.current = id;
+    setPlayer(id);
+  }
   const page = view?.data && { view, query, open: setOpened };
   return (
     <div className="trophies">
       <SubTabs
         label="Trophées"
         value={sub}
-        onChange={onSub}
+        onChange={changeSub}
         tabs={[
           { id: "tous", label: "Tous" },
           { id: "autres", label: "Chez les autres" },
@@ -44,12 +65,15 @@ export function TrophiesTab({ query, sub, onSub }: { query: string; sub: TrophyS
           { id: "aide", label: "Comment ça marche" },
         ]}
       />
-      {sub === "aide" ? <TrophyHelp /> : <HelpInvite onOpen={() => onSub("aide")} />}
-      {sub !== "aide" && <Status view={view} error={error} />}
-      {page && sub === "tous" && <All {...page} />}
-      {page && sub === "autres" && <Others {...page} />}
-      {page && sub === "miens" && <Mine {...page} />}
-      {page && sub === "creations" && <Creations {...page} />}
+      {sub !== "aide" && <HelpInvite onOpen={() => changeSub("aide")} />}
+      <div className="trophy-page" key={pageKey} ref={content}>
+        {sub === "aide" && <TrophyHelp />}
+        {sub !== "aide" && <Status view={view} error={error} />}
+        {page && sub === "tous" && <All {...page} />}
+        {page && sub === "autres" && <Others {...page} player={player} last={last.current} onPlayer={openPlayer} />}
+        {page && sub === "miens" && <Mine {...page} />}
+        {page && sub === "creations" && <Creations {...page} />}
+      </div>
       {view && <OpenedTrophy view={view} opened={opened} onClose={() => setOpened(null)} />}
     </div>
   );
@@ -122,10 +146,8 @@ function All({ view, query, open }: Page) {
 
 // ---------------------------------------------------------------- chez les autres
 
-function Others({ view, query, open }: Page) {
+function Others({ view, query, open, player, last, onPlayer }: Page & { player: number | null; last: number | null; onPlayer: (id: number | null) => void }) {
   const data = view.data!;
-  const [player, setPlayer] = useState<number | null>(null);
-  const last = useRef<number | null>(null); // au retour, le clavier reprend sur ce joueur
   const [all, setAll] = useState(false);
   const people = data.players
     .filter((p) => p.id !== data.me)
@@ -156,12 +178,8 @@ function Others({ view, query, open }: Page) {
             <li key={p.id}>
               <button
                 className="trophy-won trophy-person"
-                autoFocus={p.id === last.current}
-                onClick={() => {
-                  setAll(false);
-                  last.current = p.id;
-                  setPlayer(p.id);
-                }}
+                autoFocus={p.id === last}
+                onClick={() => onPlayer(p.id)}
               >
                 <PlayerAvatar player={p} />
                 <span className="trophy-text">
@@ -184,7 +202,7 @@ function Others({ view, query, open }: Page) {
   return (
     <>
       <div className="trophy-person-head">
-        <button className="n-btn n-btn--sm" autoFocus onClick={() => setPlayer(null)}>
+        <button className="n-btn n-btn--sm" autoFocus onClick={() => onPlayer(null)}>
           Tous les joueurs
         </button>
         <PlayerAvatar player={opened} />

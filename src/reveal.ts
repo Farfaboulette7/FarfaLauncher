@@ -18,7 +18,7 @@
 import { DependencyList, RefObject, useLayoutEffect, useRef } from "react";
 
 /** Éléments cliquables : ce sont eux qui apparaissent un par un. */
-const FIELDS = [".n-btn", ".lib-tab", ".n-link", ".n-input", ".card", ".pcard", ".now-playing-pause"].join(",");
+const FIELDS = [".n-btn", ".lib-tab", ".n-link", ".n-input", ".card", ".pcard", ".trophy-card", ".trophy-won", ".now-playing-pause"].join(",");
 
 const STAGGER_MS = 45;
 /** Au-delà, tout le reste arrive en même temps (grandes grilles). */
@@ -148,17 +148,22 @@ function makeCopy(source: HTMLElement): HTMLSpanElement {
 /** Fait apparaître les éléments cliquables de `root` à la manière de NieR. */
 export function reveal(root: Element) {
   stopIn(root);
+  if (document.documentElement.classList.contains("motion-low")) return;
   const now = performance.now();
   const bottom = window.innerHeight;
   const fields = Array.from(root.querySelectorAll<HTMLElement>(FIELDS)).filter((el) => {
     // Un champ dans un autre champ suit son parent.
     if (el.parentElement?.closest(FIELDS) && root.contains(el.parentElement.closest(FIELDS))) return false;
+    // Jouer, Installer : là dès l'arrivée sur la fiche, sans attendre son tour.
+    if (el.matches(".gd-actions *")) return false;
     // Hors de l'écran, personne ne le voit : pas d'animation (une console a des milliers de jeux).
     const r = el.getBoundingClientRect();
     return r.bottom > 0 && r.top < bottom;
   });
-  fields.forEach((el, i) => {
-    const delay = Math.min(i * STAGGER_MS, MAX_DELAY_MS);
+  // La grille part en même temps que l'en-tête : derrière lui, toutes ses cartes arriveraient ensemble (MAX_DELAY_MS).
+  const next = { header: 0, grid: 0 };
+  fields.forEach((el) => {
+    const delay = Math.min(next[el.closest(".lib-grid-wrap") ? "grid" : "header"]++ * STAGGER_MS, MAX_DELAY_MS);
     el.style.setProperty("--reveal-delay", `${delay}ms`);
     // Attribut plutôt que classe : React réécrit `className` quand l'état d'un
     // composant change (ex. une boîte 3D devenue prête) et effacerait la classe.

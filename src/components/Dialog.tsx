@@ -1,4 +1,5 @@
-import { ReactNode, useEffect, useRef } from "react";
+import { ReactNode, useEffect, useLayoutEffect, useRef } from "react";
+import { ghostOnExit } from "../exit";
 import "./Dialog.css";
 
 interface Props {
@@ -17,6 +18,7 @@ export function Dialog({ title, children, actions, onClose, className }: Props) 
   const root = useRef<HTMLDivElement>(null);
   // Lu au premier rendu, avant qu'un autoFocus de la fenêtre ne prenne le focus.
   const before = useRef(document.activeElement as HTMLElement | null);
+  useLayoutEffect(() => ghostOnExit(root.current), []);
   // Focus dans la fenêtre à l'ouverture, rendu à l'élément d'avant à la fermeture
   // (sinon la manette repart de la première carte de la page).
   useEffect(() => {

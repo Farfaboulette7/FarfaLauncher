@@ -1,10 +1,12 @@
 import { CSSProperties, useEffect, useRef, useState } from "react";
 import { Emblem } from "./Emblem";
-import { capturePad } from "../gamepad";
+import { capturePad, onPad } from "../gamepad";
 import "./Intro.css";
 
 /** Filet : l'ouverture se termine au plus tard après ce délai (l'animation dure 3 s, Intro.css). */
 const INTRO_MAX_MS = 6000;
+/** Fondu quand le joueur passe l'ouverture (Intro.css). */
+const SKIP_MS = 160;
 /** Écart d'espacement entre deux lettres du titre au départ (1,1 em → 0,5 em, Intro.css). */
 const TITLE_SPREAD_EM = 0.6;
 
@@ -24,6 +26,7 @@ const TITLE_SPREAD_EM = 0.6;
  */
 export function Intro({ title = "FaRFa", onDone }: { title?: string; onDone: () => void }) {
   const [running, setRunning] = useState(false);
+  const [skipped, setSkipped] = useState(false);
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
@@ -32,12 +35,20 @@ export function Intro({ title = "FaRFa", onDone }: { title?: string; onDone: () 
       second = requestAnimationFrame(() => setRunning(true));
     });
     const timer = setTimeout(() => done.current(), INTRO_MAX_MS);
-    // Rien ne répond pendant l'intro : ni la manette, ni le clavier, ni la souris (l'écran
-    // en dessous est déjà là, on pouvait ouvrir un jeu sans le voir).
+    // Une touche, un clic ou un bouton de manette passe l'ouverture, et ne fait que ça : l'écran
+    // en dessous est déjà là, on pouvait ouvrir un jeu sans le voir.
+    let leaving = 0;
+    const skip = () => {
+      if (leaving) return;
+      setSkipped(true);
+      leaving = window.setTimeout(() => done.current(), SKIP_MS);
+    };
+    const offPad = onPad((e) => e.kind === "button" && e.pressed && skip());
     const releasePad = capturePad();
     const block = (e: Event) => {
       e.preventDefault();
       e.stopImmediatePropagation();
+      if (e.type === "keydown" || e.type === "pointerdown") skip();
     };
     const kinds = ["keydown", "keyup", "keypress", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "wheel", "pointerdown", "pointerup", "touchstart"] as const;
     kinds.forEach((k) => window.addEventListener(k, block, { capture: true, passive: false }));
@@ -45,6 +56,8 @@ export function Intro({ title = "FaRFa", onDone }: { title?: string; onDone: () 
       cancelAnimationFrame(first);
       cancelAnimationFrame(second);
       clearTimeout(timer);
+      clearTimeout(leaving);
+      offPad();
       releasePad();
       kinds.forEach((k) => window.removeEventListener(k, block, { capture: true }));
     };
@@ -53,7 +66,7 @@ export function Intro({ title = "FaRFa", onDone }: { title?: string; onDone: () 
   const middle = (letters.length - 1) / 2;
   return (
     <div
-      className={`intro${running ? " is-running" : ""}`}
+      className={`intro${running ? " is-running" : ""}${skipped ? " is-skipped" : ""}`}
       aria-hidden="true"
       onAnimationEnd={(e) => {
         // Le papier est le dernier à finir (3 s) : c'est la fin de l'ouverture.

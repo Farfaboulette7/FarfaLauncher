@@ -1,6 +1,7 @@
 /* Trophées (Trophies.tsx, TrophiesTab.tsx, Trophy*.tsx, AdminTrophiesPanel.tsx). Le cadre est la seule pièce
    décorée : quatre équerres autour de la photo, comme les coins d'un album. */
-.trophies { display: flex; flex-direction: column; gap: 28px; padding-bottom: 24px; }
+.trophies, .trophy-page { display: flex; flex-direction: column; gap: 28px; }
+.trophies { padding-bottom: 24px; }
 .trophies p { margin: 0; }
 .trophies ul, .trophy-steps, .trophy-album { margin: 0; padding: 0; list-style: none; }
 
@@ -113,5 +114,7 @@
 .trophy-version mark { color: var(--nier-high); background: var(--nier-low); padding: 0 3px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .trophies .trophy-decide-fields { max-width: 640px; }
 .trophy-moved { display: flex; flex-direction: column; gap: 10px; }
+/* Demandes et propositions de « Mes créations » : des cartes, comme les trophées. */
+.trophy-page > section > .inbox-list > .inbox-item { border-color: transparent; background: var(--nier-high-trans); box-shadow: var(--nier-drop) var(--nier-drop) 0 var(--nier-shadow); }
 .trophy-proposal { gap: 8px; }
 .trophy-proposal .friend-avatar { width: 30px; height: 30px; flex: none; }

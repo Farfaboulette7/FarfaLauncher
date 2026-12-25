@@ -270,7 +270,7 @@ mod front {
     }
 }
 
-/// Bouton « Prendre un screenshot » : enregistre la photo prise avant l'ouverture du menu.
+/// Bouton « Prendre une capture » : enregistre la photo prise avant l'ouverture du menu.
 #[tauri::command(async)]
 pub fn ingame_shot(app: AppHandle) -> AppResult<()> {
     let shot = SHOT.lock_or_recover().shot.take().ok_or(AppError::CaptureFailed)?;

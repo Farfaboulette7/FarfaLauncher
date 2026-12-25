@@ -20,7 +20,7 @@ interface MenuInfo {
 type Action = "resume" | "shot" | "quit";
 const ACTIONS: { id: Action; label: string }[] = [
   { id: "resume", label: "Reprendre" },
-  { id: "shot", label: "Prendre un screenshot" },
+  { id: "shot", label: "Prendre une capture" },
   { id: "quit", label: "Quitter le jeu" },
 ];
 
@@ -164,7 +164,7 @@ export function Overlay() {
           {ACTIONS.map((a, i) => (
             <li key={a.id}>
               <button className={`igo-action${i === selected ? " igo-action--on" : ""}`} onMouseMove={(e) => hover(e, i)} onFocus={() => select(i)} onClick={() => run(a.id)}>
-                {a.id === "shot" && shotSaved ? "Screenshot enregistré" : a.label}
+                {a.id === "shot" && shotSaved ? "Capture enregistrée" : a.label}
               </button>
             </li>
           ))}

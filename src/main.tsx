@@ -6,7 +6,7 @@ import { Overlay } from "./ingame/Overlay";
 import { ErrorBoundary, installGlobalErrorLogging } from "./components/ErrorBoundary";
 import { listen } from "@tauri-apps/api/event";
 import { installNavigationSounds, play, playShutter } from "./sounds";
-import { applyDisplaySettings } from "./display";
+import { applyDisplaySettings, startUiScale } from "./display";
 import { startGamepad } from "./gamepad";
 import { installFullscreenKey } from "./components/FullscreenButton";
 import "./theme/nier.css";
@@ -19,6 +19,7 @@ const inGame = getCurrentWebviewWindow().label === "ingame";
 if (inGame) {
   document.documentElement.classList.add("ingame-root");
 } else {
+  startUiScale();
   installNavigationSounds();
   startGamepad();
   installFullscreenKey();

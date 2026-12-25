@@ -24,7 +24,7 @@ impl Action {
     /// Nom interne, et texte montré dans les réglages de KDE.
     fn names(self) -> (&'static str, &'static str) {
         match self {
-            Action::Capture => ("capture", "Prendre un screenshot"),
+            Action::Capture => ("capture", "Prendre une capture"),
             Action::Menu => ("menu", "Ouvrir ou fermer le menu en jeu"),
         }
     }

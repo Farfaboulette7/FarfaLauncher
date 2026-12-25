@@ -42,6 +42,7 @@ import { REPORT_SENT_EVENT } from "../components/ReportsInbox";
 import { LaunchOverlay } from "../components/LaunchOverlay";
 import { ChangelogFact } from "../components/ChangelogButton";
 import { useOffline } from "../offline";
+import { percent, ShownProgress } from "../progress";
 
 export const PHASE_LABELS: Record<InstallPhase, string> = {
   prepare: "Préparation…",
@@ -149,6 +150,24 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
   const progress = installs.progress.get(game.id);
   const error = installs.errors.get(game.id);
   const [message, setMessage] = useState<string | null>(null);
+  /** Liens peu utilisés (exécutable, déplacement, désinstallation…), dépliés par « Gérer ». */
+  const [manage, setManage] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (manage) panel.current?.querySelector(".gd-manage")?.scrollIntoView({ block: "nearest" });
+  }, [manage]);
+  /** Dernière installation finie avant l'ouverture de cette page : elle ne rejoue pas le moment « Prêt ». */
+  const [readyBefore] = useState(installs.ready);
+  const justReady = installs.ready !== readyBefore && installs.ready?.romId === base.id ? installs.ready : null;
+  // Le bouton principal prend le focus dès qu'il apparaît (page ouverte, installation finie), sauf si le joueur
+  // est déjà ailleurs : à la manette et au clavier, un seul appui suffit pour installer ou jouer.
+  const focused = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const main = panel.current?.querySelector<HTMLElement>(".n-btn--primary:not(:disabled)") ?? null;
+    if (!main || main === focused.current) return;
+    focused.current = main;
+    if (document.activeElement === document.body) main.focus({ preventScroll: true });
+  });
   const [dialog, setDialog] = useState<"exe" | "uninstall" | "proton" | "cod" | "report" | "history" | null>(null);
   /** Rapport proposé juste après un plantage (le jeu s'est fermé tout seul). */
   const [reportAfterCrash, setReportAfterCrash] = useState(false);
@@ -384,13 +403,28 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
   const system = target ? ` (${TARGET_LABELS[target]})` : "";
 
   return (
-    <div className="n-panel gd-actions">
+    <div className="n-panel gd-actions" ref={panel}>
       <div className="n-panel-header gd-actions-title" title={panelTitle}>
         {panelTitle}
       </div>
+      {justReady && <ReadyMoment key={justReady.updatedAt + String(justReady.version)} />}
       <div className="n-panel-body gd-actions-body">
+        {error && !progress && (
+          <div className="n-alert gd-error" role="alert">
+            <span>{error.message}</span>
+            <button className="n-link" disabled={offline} title={offline ? OFFLINE_TITLE : undefined} onClick={() => void installs.retry(game.id)}>
+              Réessayer
+            </button>
+          </div>
+        )}
+        {message && (
+          <p className="n-alert" role="alert">
+            {message}
+          </p>
+        )}
         {progress ? (
-          <ProgressView romId={game.id} phase={progress.phase} done={progress.done} total={progress.total} verifying={!!progress.verifying} onCancel={() => backend.cancelInstall(game.id)} />
+          // Émulateur absent ou à mettre à jour : il est téléchargé et installé avant le jeu.
+          <ProgressView progress={progress} steps={mode === "emulator" && !emulatorUpToDate ? 4 : 2} onCancel={() => backend.cancelInstall(game.id)} />
         ) : switching && sel && runningSince === undefined && !busy ? (
           sel.way ? (
             <>
@@ -609,8 +643,6 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
           </p>
         )}
 
-        {error && <p className="n-alert">{error.message}</p>}
-        {message && <p className="n-alert">{message}</p>}
         {saveNotice && <p className="n-notice">{saveNotice}</p>}
         {last?.crashed && !reportSent && runningSince === undefined && inst && (
           <p className="n-notice">
@@ -652,62 +684,69 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
             <button className="n-link" onClick={() => run(() => backend.openGameFolder(game.id))}>
               Ouvrir le dossier du jeu
             </button>
-            {modsFolder && (
-              <button className="n-link" onClick={() => run(() => backend.openModsFolder(game.id))}>
-                Ouvrir le dossier des mods
-              </button>
-            )}
-            {inst.executable && !inst.pc?.cod && !inst.shared && (
-              <button className="n-link" onClick={openExeChoice}>
-                Changer l'exécutable
-              </button>
-            )}
-            {inst.pc?.proton && (
-              <button className="n-link" onClick={() => setDialog("proton")}>
-                Version de Proton…
-              </button>
-            )}
-            {inst.directLaunch && !inst.shared && (
-              <button className="n-link" onClick={togglePreferLauncher}>
-                {inst.preferLauncher ? "Lancer le jeu sans son launcher" : "Passer par le launcher du jeu"}
-              </button>
-            )}
-            {inst.executable && inst.saves.dir && !inst.saves.off && (
-              <button className="n-link" onClick={() => run(() => backend.openSaveFolder(game.id))}>
-                Ouvrir les sauvegardes
-              </button>
-            )}
             {inst.executable && !inst.saves.off && (
               <button className="n-link" disabled={offline} title={offline ? OFFLINE_TITLE : undefined} onClick={() => setDialog("history")}>
                 Historique des sauvegardes…
               </button>
             )}
-            {inst.executable && !inst.shared && (
-              <button className="n-link" onClick={() => setSaveAsk({ kind: "where", suggestions: [], thenPlay: false })}>
-                Dossier des sauvegardes…
-              </button>
-            )}
-            <SteamLink romId={game.id} onError={onError} />
-            {!installedWithEmulator && (
-              <button className="n-link" onClick={moveGame}>
-                {inst.shared ? "Déplacer la recomp…" : "Déplacer le jeu…"}
-              </button>
-            )}
-            <button
-              className="n-link"
-              disabled={offline}
-              title={offline ? OFFLINE_TITLE : undefined}
-              onClick={() => {
-                setReportAfterCrash(false);
-                setReportProposed(false);
-                setDialog("report");
-              }}
-            >
-              Signaler un problème
+            <button className="n-link" aria-expanded={manage} onClick={() => setManage((m) => !m)}>
+              {manage ? "Moins d'options" : "Gérer…"}
             </button>
-            <button className="n-link" onClick={() => setDialog("uninstall")}>
-              Désinstaller
-            </button>
+            {manage && (
+              <div className="gd-inst-actions gd-manage">
+                {modsFolder && (
+                  <button className="n-link" onClick={() => run(() => backend.openModsFolder(game.id))}>
+                    Ouvrir le dossier des mods
+                  </button>
+                )}
+                {inst.executable && !inst.pc?.cod && !inst.shared && (
+                  <button className="n-link" onClick={openExeChoice}>
+                    Changer l'exécutable
+                  </button>
+                )}
+                {inst.pc?.proton && (
+                  <button className="n-link" onClick={() => setDialog("proton")}>
+                    Version de Proton…
+                  </button>
+                )}
+                {inst.directLaunch && !inst.shared && (
+                  <button className="n-link" onClick={togglePreferLauncher}>
+                    {inst.preferLauncher ? "Lancer le jeu sans son launcher" : "Passer par le launcher du jeu"}
+                  </button>
+                )}
+                {inst.executable && inst.saves.dir && !inst.saves.off && (
+                  <button className="n-link" onClick={() => run(() => backend.openSaveFolder(game.id))}>
+                    Ouvrir les sauvegardes
+                  </button>
+                )}
+                {inst.executable && !inst.shared && (
+                  <button className="n-link" onClick={() => setSaveAsk({ kind: "where", suggestions: [], thenPlay: false })}>
+                    Dossier des sauvegardes…
+                  </button>
+                )}
+                <SteamLink romId={game.id} onError={onError} />
+                {!installedWithEmulator && (
+                  <button className="n-link" onClick={moveGame}>
+                    {inst.shared ? "Déplacer la recomp…" : "Déplacer le jeu…"}
+                  </button>
+                )}
+                <button
+                  className="n-link"
+                  disabled={offline}
+                  title={offline ? OFFLINE_TITLE : undefined}
+                  onClick={() => {
+                    setReportAfterCrash(false);
+                    setReportProposed(false);
+                    setDialog("report");
+                  }}
+                >
+                  Signaler un problème
+                </button>
+                <button className="n-link" onClick={() => setDialog("uninstall")}>
+                  Désinstaller
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -1582,22 +1621,63 @@ export function queuePlace(n: number): string {
   return n === 1 ? "1er" : `${n}e`;
 }
 
-type ProgressProps = {
-  romId: number;
-  phase: InstallPhase;
-  done: number;
-  total: number;
-  verifying: boolean;
-  onCancel: () => void;
-};
+type ProgressProps = { progress: ShownProgress; steps: number; onCancel: () => void };
+
+/** « Prêt » : l'encre de la barre remplit le panneau, puis se retire et découvre « Jouer », déjà utilisable dessous. */
+function ReadyMoment() {
+  const [done, setDone] = useState(false);
+  if (done) return null;
+  return (
+    <div className="gd-ready" role="status" onAnimationEnd={(e) => e.target === e.currentTarget && setDone(true)}>
+      <span>Prêt</span>
+    </div>
+  );
+}
+
+/** Une barre par étape : celles déjà faites restent pleines, seule celle en cours avance. */
+function StepBars({ step, steps, pct }: { step: number; steps: number; pct: number | null }) {
+  return (
+    <div className="gd-steps" role="progressbar" aria-valuenow={pct === null ? undefined : Math.round(pct)} aria-valuemin={0} aria-valuemax={100} aria-valuetext={`Étape ${step} sur ${steps}${pct === null ? "" : `, ${Math.round(pct)} %`}`}>
+      {Array.from({ length: steps }, (_, i) => (
+        <div key={i} className="gd-progress-bar">
+          {i + 1 === step && pct === null ? (
+            <div className="is-indeterminate" />
+          ) : (
+            <div className="gd-progress-fill" style={{ transform: `scaleX(${i + 1 < step ? 1 : i + 1 === step ? (pct ?? 0) / 100 : 0})` }} />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function formatPercent(pct: number): string {
+  return `${pct.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %`;
+}
 
 /** Progression d'une installation, ou sa place dans la file de téléchargements. */
 function ProgressView(props: ProgressProps) {
-  const { romId, phase, done, total, onCancel } = props;
-  if (!isWaiting(phase)) return <ActiveProgress {...props} />;
+  const { progress, onCancel } = props;
+  const { romId, phase, done, total, step } = progress;
+  const steps = Math.max(props.steps, step);
+  if (!isWaiting(phase)) return <ActiveProgress {...props} steps={steps} />;
+  const pct = percent(progress);
   return (
     <div className="gd-progress">
       <div className="gd-progress-label">{PHASE_LABELS[phase]}</div>
+      {pct !== null && progress.last && (
+        <>
+          <div className="gd-progress-stats">
+            <span className="gd-stat-pct">{formatPercent(pct)}</span>
+            {BYTE_PHASES.includes(progress.last.phase) && (
+              <span className="gd-stat-size">
+                {fixedSize(progress.last.done)} / {fixedSize(progress.last.total)}
+              </span>
+            )}
+          </div>
+          <StepBars step={step} steps={steps} pct={pct} />
+        </>
+      )}
       <p className="n-hint">
         {phase === "paused"
           ? "Ce qui est déjà téléchargé est gardé : l'installation reprendra là où elle s'est arrêtée."
@@ -1628,21 +1708,26 @@ function ProgressView(props: ProgressProps) {
   );
 }
 
-function ActiveProgress({ romId, phase, done, total, verifying, onCancel }: ProgressProps) {
+function ActiveProgress({ progress, steps, onCancel }: ProgressProps) {
+  const { romId, phase, done, total, step } = progress;
+  const verifying = !!progress.verifying;
   const installing = phase === "installer";
   // Installateur : estimation d'après la place prise, jamais 100 % avant la fin.
-  const pct = total > 0 ? Math.min(installing ? 99 : 100, (done / total) * 100) : null;
+  const real = percent(progress);
+  const pct = real === null ? null : Math.min(installing ? 99 : 100, real);
   const bytes = BYTE_PHASES.includes(phase);
   const { rate, elapsed } = useRate(phase, done);
   // Pas d'estimation sur trop peu de mesures (début d'étape : « 9 h » qui retombe à 20 min).
   const settled = elapsed >= 20000 && total > 0 && done / total >= 0.01;
   const remaining = settled && rate && rate > 0 && total > done && !verifying ? (total - done) / rate : null;
-  // Chiffres sur leur propre ligne, en colonnes de largeur fixe : ils changent sans faire sauter le texte.
   const showRate = bytes && !installing && pct !== null && !verifying && done < total;
   const hint = PHASE_HINTS[phase];
   return (
     <div className="gd-progress">
       <div className="gd-progress-label">
+        <span className="n-hint gd-progress-step">
+          Étape {step} sur {steps}
+        </span>
         {PHASE_LABELS[phase]}
         {verifying && <span className="n-hint"> · vérification du fichier reçu</span>}
       </div>
@@ -1652,20 +1737,18 @@ function ActiveProgress({ romId, phase, done, total, verifying, onCancel }: Prog
             <span className="gd-stat-size">{fixedSize(done)} installés</span>
           ) : (
             <>
-              <span className="gd-stat-pct">{(pct ?? 0).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %</span>
+              <span className="gd-stat-pct">{formatPercent(pct ?? 0)}</span>
+              {showRate && <span className="gd-stat-rate">{rate && rate > 0 ? `${fixedSize(rate)}/s` : "…"}</span>}
               {bytes && (
                 <span className="gd-stat-size">
                   {fixedSize(done)} / {fixedSize(total)}
                 </span>
               )}
-              {showRate && <span className="gd-stat-rate">{rate && rate > 0 ? `${fixedSize(rate)}/s` : "…"}</span>}
             </>
           )}
         </div>
       )}
-      <div className="gd-progress-bar" role="progressbar" aria-valuenow={pct ?? undefined} aria-valuemin={0} aria-valuemax={100}>
-        <div className={pct === null ? "is-indeterminate" : "gd-progress-fill"} style={pct === null ? undefined : { transform: `scaleX(${Math.min(100, Math.max(0, pct)) / 100})` }} />
-      </div>
+      <StepBars step={step} steps={steps} pct={pct} />
       {remaining !== null && remaining >= 5 && <p className="n-hint">Encore environ {formatRemaining(remaining)}.</p>}
       {installing && <p className="n-hint">Installation en cours, elle ne peut plus être annulée.</p>}
       {hint && <p className="n-hint">{hint}</p>}
@@ -2235,6 +2318,10 @@ function SaveConflictDialog({
   onChoose: (choice: SaveChoice) => void;
 }) {
   const server = new Date(serverModified);
+  const local = localModified ? localModified * 1000 : NaN;
+  /** Repère de la plus récente ; aucun si une date manque. */
+  const newest = isNaN(local) || isNaN(server.getTime()) || local === server.getTime() ? null : local > server.getTime() ? "local" : "server";
+  const tag = <span className="settings-tag">la plus récente</span>;
   return (
     <Dialog
       title="Sauvegardes différentes"
@@ -2253,9 +2340,15 @@ function SaveConflictDialog({
       <p>La sauvegarde de cet appareil n'est pas la même que celle du serveur.</p>
       <dl className="gd-facts">
         <dt>Sur cet appareil</dt>
-        <dd>{localModified ? `modifiée le ${formatDate(new Date(localModified * 1000))}` : "aucune sauvegarde"}</dd>
+        <dd>
+          {localModified ? `modifiée le ${formatDate(new Date(localModified * 1000))}` : "aucune sauvegarde"}
+          {newest === "local" && tag}
+        </dd>
         <dt>Sur le serveur</dt>
-        <dd>{isNaN(server.getTime()) ? "présente" : `envoyée le ${formatDate(server)}`}</dd>
+        <dd>
+          {isNaN(server.getTime()) ? "présente" : `envoyée le ${formatDate(server)}`}
+          {newest === "server" && tag}
+        </dd>
       </dl>
       <p className="n-hint">
         « Garder la locale » : vous continuez votre partie d'ici, et le serveur est mis à jour à la fin. « Prendre celle

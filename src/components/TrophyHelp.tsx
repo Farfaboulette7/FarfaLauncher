@@ -84,13 +84,13 @@ export function TrophyHelp({ at }: { at?: HelpSection }) {
               <strong>Au clavier</strong> : {keys ? <kbd>{hotkeyLabel(keys)}</kbd> : "aucun raccourci n'est réglé sur cet ordinateur"} pendant la partie. Il se change dans les Paramètres.
             </li>
             <li>
-              <strong>À la manette</strong> : maintenez Start et Select une seconde, puis choisissez « Prendre un screenshot » dans le menu.
+              <strong>À la manette</strong> : maintenez Start et Select une seconde, puis choisissez « Prendre une capture » dans le menu.
             </li>
             <li>
               <strong>Sur Steam Deck</strong> : STEAM + R1. La capture arrive quand vous fermez le jeu.
             </li>
             <li>
-              <strong>Une ancienne image</strong> : sur la page du jeu, onglet Screenshots, « Importer des images ».
+              <strong>Une ancienne image</strong> : sur la page du jeu, onglet Captures, « Importer des images ».
             </li>
           </ul>
           <p className="n-notice">Vos captures sont visibles par tous les joueurs.</p>
@@ -101,7 +101,7 @@ export function TrophyHelp({ at }: { at?: HelpSection }) {
       {part(
         "obtenir",
         <>
-          <p>Ouvrez le trophée, puis « Demander la validation ». Vous pouvez aussi partir de la capture, dans Screenshots.</p>
+          <p>Ouvrez le trophée, puis « Demander la validation ». Vous pouvez aussi partir de la capture, dans Captures.</p>
           <Shot src={trophee} alt="Trophée ouvert. 1 : le défi à réussir. 2 : le bouton « Demander la validation »." />
           <p>Choisissez la capture qui montre votre réussite.</p>
           <Shot src={demande} alt="Fenêtre de demande. 1 : la capture choisie. 2 : un commentaire si besoin. 3 : le bouton pour l'envoyer." />

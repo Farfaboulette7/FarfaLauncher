@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { backend, ConsoleButton, ControlsInfo, ControlsScope, Game, KEYBOARD_PLAYER, KeyBind, PadInfo, PadLayout, PadRate, PlayerBinds, PlayerPad } from "../api/backend";
 import { Icon } from "../components/Icon";
 import { InstallsState } from "../hooks/useInstalls";
-import { capturePad, Dir, listPads, moveFocus, onPad, padLayoutOf } from "../gamepad";
+import { capturePad, listPads, onPad, padLayoutOf } from "../gamepad";
 import { confirmButtons, LAYOUT_NAMES, padLabel } from "../padLayouts";
 
 // Touches du clavier (position physique, `KeyboardEvent.code`) → nom de
@@ -582,17 +582,8 @@ export function ControlsTab({ game, installs, onError }: Props) {
   const current = devices[Math.min(selected, Math.max(0, devices.length - 1))] ?? null;
   const currentPad = current?.kind === "pad" ? current.pad : undefined;
 
-  // Flèches du clavier : d'un élément à l'autre, comme la croix de la manette.
-  function onBoardKey(e: ReactKeyboardEvent) {
-    if (capturing) return;
-    const dir = ({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" } as Record<string, Dir>)[e.key];
-    if (!dir || (e.target as HTMLElement).closest("input, textarea")) return;
-    e.preventDefault();
-    moveFocus(dir);
-  }
-
   return (
-    <div className="ctl-board" onKeyDown={onBoardKey}>
+    <div className="ctl-board">
       <section className="ctl-block ctl-block--players" aria-labelledby="ctl-players-title">
         <h3 id="ctl-players-title" className="n-section-title">
           Joueurs

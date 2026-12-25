@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { backend, Changelog, InstallMode } from "../api/backend";
-import { noteLines } from "../notes";
+import { NoteLine, noteLines } from "../notes";
 import { Dialog } from "./Dialog";
 
 /** Ligne « Nouveautés » d'une liste `<dl>` ; rien si le catalogue n'a pas de notes. */
@@ -65,23 +65,22 @@ function ChangelogDialog({ log, onClose }: { log: Changelog; onClose: () => void
         {lines.length === 0 ? (
           <p className="n-hint">Pas de notes pour cette version.</p>
         ) : (
-          <div className="gd-changelog-notes">
-            {lines.map((l, i) =>
-              l.kind === "title" ? (
-                <p key={i} className="gd-changelog-title">
-                  {l.text}
-                </p>
-              ) : l.kind === "item" ? (
-                <p key={i} className="gd-changelog-item">
-                  {l.text}
-                </p>
-              ) : (
-                <p key={i}>{l.text}</p>
-              ),
-            )}
-          </div>
+          <NoteLines lines={lines} />
         )}
       </section>
     </Dialog>
+  );
+}
+
+/** Notes de version mises en page : titres, puces et textes. */
+export function NoteLines({ lines }: { lines: NoteLine[] }) {
+  return (
+    <div className="gd-changelog-notes">
+      {lines.map((l, i) => (
+        <p key={i} className={l.kind === "text" ? undefined : `gd-changelog-${l.kind}`}>
+          {l.text}
+        </p>
+      ))}
+    </div>
   );
 }

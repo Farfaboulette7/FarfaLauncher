@@ -12,6 +12,7 @@ import {
   InstalledGame,
   isAvailable,
   isAppError,
+  isWaiting,
   LIBRARY_DONE_EVENT,
   LIBRARY_GAME_EVENT,
   LibraryDone,
@@ -31,7 +32,8 @@ import { useFavorites } from "../hooks/useFavorites";
 import { useInstalls } from "../hooks/useInstalls";
 import { GameDetail } from "./GameDetail";
 import { Settings } from "./Settings";
-import { useReveal } from "../reveal";
+import { slideOut, slideTab } from "../exit";
+import { reveal, useReveal } from "../reveal";
 import { beginAudio } from "../audioGuard";
 import "./Library.css";
 import "./Hack.css";
@@ -40,7 +42,10 @@ import { ThemeButton } from "../components/ThemeButton";
 import { ReportsInbox } from "../components/ReportsInbox";
 import { FichesButton } from "../components/Fiches";
 import { OfflineContext } from "../offline";
-import { Downloads } from "../components/Downloads";
+import { Downloads, ThinBar } from "../components/Downloads";
+import { ReadyToast } from "../components/ReadyToast";
+import { PHASE_LABELS } from "./InstallPanel";
+import { percent, ShownProgress } from "../progress";
 import { RequestGameButton } from "../components/GameRequests";
 import { MusicMenu } from "../components/MusicMenu";
 import { FriendsMenu } from "../components/FriendsMenu";
@@ -121,6 +126,10 @@ const TABS: { id: Tab; label: string }[] = [
 
 /** Nombre de jeux affichés dans « Récent ». */
 const RECENT_COUNT = 24;
+/** Jeux de la rangée « Reprendre » : une seule ligne, même dans la plus petite fenêtre. */
+const RESUME_COUNT = 5;
+/** Ce qui part et arrive une par une quand on change de vue (`lib-slide`, nier.css). */
+const SLIDING = ".card, .pcard, :scope > .lib-empty, :scope > .lib-day > .lib-day-title, .trophy-card, .trophy-won, .trophy-page > :not(section, .dialog-backdrop), .trophy-page > section > :not(.trophy-grid, .trophy-strip, .trophy-people)";
 /** Nom donné par le launcher à la plateforme des jeux PC. */
 const PC_PLATFORM = "Ordinateur";
 /** Distance au bas de la liste à laquelle la page suivante est demandée. */
@@ -129,7 +138,7 @@ const LOAD_MORE_MARGIN_PX = 600;
 const OVERSCAN_ROWS = 2;
 /** Attente après la dernière frappe avant d'interroger le serveur. */
 const SEARCH_DELAY_MS = 300;
-/** Un jeu reste « nouveau » (badge NEW, compteur des plateformes) un jour,
+/** Un jeu reste « nouveau » (badge « Nouveau », compteur des plateformes) un jour,
  *  ou jusqu'à ce que sa fiche soit ouverte. */
 const NEW_FOR_MS = 24 * 3600 * 1000;
 /** Jeux nouveaux déjà ouverts : id → date d'ouverture (ms). */
@@ -227,6 +236,8 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   const openedFrom = useRef({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
   /** Dernier jeu ouvert : sa jaquette sert de cible au zoom arrière. */
   const lastSelected = useRef<number | null>(null);
+  /** … ouvert depuis la rangée « Reprendre ». */
+  const fromResume = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   const grid = useRef<HTMLElement>(null);
 
@@ -305,7 +316,11 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   useEffect(() => setMusicVersion(selectedId !== null ? "eightBit" : "normal"), [selectedId]);
   // Silence pendant qu'un jeu tourne.
   const gameRunning = installs.running.size > 0;
-  useEffect(() => setMusicMuted(gameRunning), [gameRunning]);
+  useEffect(() => {
+    setMusicMuted(gameRunning);
+    // Fond et boîte 3D immobiles : la carte graphique est au jeu.
+    document.documentElement.classList.toggle("game-running", gameRunning);
+  }, [gameRunning]);
 
   /** « Rafraîchir » : tout se relit, la bibliothèque, ce qui s'est chargé à la demande, et
    * ce que gardent les menus (amis, messages) et la page du jeu ouverte. */
@@ -363,27 +378,32 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   // (launcher ouvert par Steam), puis à chaque raccourci lancé pendant que le launcher est ouvert.
   const knownLatest = useRef(known);
   knownLatest.current = known;
-  useEffect(() => {
-    const playFromSteam = (id: number) => {
+  /** Ouvre la fiche d'un jeu et le lance (raccourci Steam, message « … est prêt »). */
+  const playNow = useCallback(
+    (id: number) => {
       if (!knownLatest.current(id)) {
         backend
           .gamesByIds([id])
           .then(addExtra)
           .catch(() => undefined);
       }
+      lastSelected.current = id;
       setShowSettings(false);
       setStatsFor(undefined);
       setAutoPlayId(id);
       setSelectedId(id);
-    };
-    void backend.takePlayRequest().then((id) => id !== null && playFromSteam(id)).catch(() => undefined);
+    },
+    [addExtra],
+  );
+  useEffect(() => {
+    void backend.takePlayRequest().then((id) => id !== null && playNow(id)).catch(() => undefined);
     const off = listen<number>("play-request", () => {
-      void backend.takePlayRequest().then((id) => id !== null && playFromSteam(id)).catch(() => undefined);
+      void backend.takePlayRequest().then((id) => id !== null && playNow(id)).catch(() => undefined);
     });
     return () => {
       void off.then((f) => f());
     };
-  }, [addExtra]);
+  }, [playNow]);
   /** Console d'une plateforme : son slug, ou « Ordinateur » pour les jeux PC. */
   const keyOf = useCallback((p: Platform) => (p.name === PC_PLATFORM ? PC_PLATFORM : p.slug), []);
   const pcPlatforms = useMemo(() => new Set((snapshot?.platforms ?? []).filter((p) => p.name === PC_PLATFORM).map((p) => p.id)), [snapshot]);
@@ -509,6 +529,27 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
       .catch((e) => console.warn("derniers ajouts non chargés", e));
   }, [tab, session.offline, addExtra, snapshot?.fetchedAt]);
 
+  // « Reprendre » : les derniers jeux joués, d'après les statistiques du joueur (relues après chaque partie).
+  const [playedIds, setPlayedIds] = useState<number[]>([]);
+  const lastSession = installs.lastSession;
+  useEffect(() => {
+    if (tab !== "recent" || session.offline) return;
+    let alive = true;
+    backend
+      .playerStats(null)
+      .then((stats) => alive && setPlayedIds((stats?.recent ?? []).map((g) => g.romId)))
+      .catch((e) => console.warn("derniers jeux joués non chargés", e));
+    return () => {
+      alive = false;
+    };
+  }, [tab, session.offline, lastSession]);
+  // Installés seulement : ceux qu'on peut relancer tout de suite.
+  const resumeIds = useMemo(() => playedIds.filter((id) => installs.installed.get(id)?.executable).slice(0, RESUME_COUNT), [playedIds, installs.installed]);
+  useEffect(() => {
+    const missing = resumeIds.filter((id) => !knownLatest.current(id));
+    if (missing.length > 0) backend.gamesByIds(missing).then(addExtra).catch((e) => console.warn("derniers jeux joués non chargés", e));
+  }, [resumeIds, addExtra]);
+
   // Favoris hors de la liste de départ : lus sur le serveur.
   const favoriteIds = favorites.ids;
   useEffect(() => {
@@ -534,13 +575,68 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.defaultPrevented) return;
       if (document.querySelector("[aria-modal='true'], .dialog-backdrop, .lightbox, .music-panel, .friends-panel")) return;
-      listScroll.current = 0;
-      setConsoleKey(null);
+      leaveConsole();
       playSound("retourSelection");
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId, showSettings, tab, consoleKey]);
+
+  /** Sens du dernier changement de vue (onglet, console, filtre, lettre) ; 0 en revenant d'une fiche. */
+  const [slide, setSlide] = useState(0);
+  useEffect(() => {
+    if (selectedId !== null || showSettings) setSlide(0);
+  }, [selectedId, showSettings]);
+  /** Fait partir la vue affichée (1 : vers la droite) ; la suivante arrive de l'autre côté. */
+  function slidePage(dir: number) {
+    if (grid.current) slideOut(grid.current, dir, SLIDING);
+    setSlide(dir);
+  }
+  /** Paramètres refermés : la liste arrive comme à un changement d'onglet. */
+  function closeSettings() {
+    if (selectedId === null) {
+      setSlide(1);
+      listScroll.current = 0;
+    }
+    setShowSettings(false);
+  }
+  function changeKind(to: Kind) {
+    if (to === kind) return;
+    setSlide(slideTab(grid.current, KINDS.map((k) => k.id), kind, to, SLIDING));
+    listScroll.current = 0;
+    setKind(to);
+  }
+  function changeLetter(to: string | null) {
+    if (to === letter) return;
+    setSlide(slideTab(grid.current, [null, ...LETTERS], letter, to, SLIDING));
+    listScroll.current = 0;
+    setLetter(to);
+  }
+
+  // Retour aux plateformes : le focus revient sur celle qu'on quitte.
+  const leftConsole = useRef<string | null>(null);
+  function leaveConsole() {
+    slidePage(1);
+    leftConsole.current = consoleKey;
+    listScroll.current = 0;
+    setLetter(null); // tout de suite : la grille n'est recréée qu'une fois, le focus reste
+    setConsoleKey(null);
+  }
+  useLayoutEffect(() => {
+    if (consoleKey !== null || leftConsole.current === null) return;
+    const card = document.querySelector<HTMLElement>(`[data-console="${CSS.escape(leftConsole.current)}"]`);
+    leftConsole.current = null;
+    card?.focus({ preventScroll: true });
+    card?.scrollIntoView({ block: "nearest" });
+  }, [consoleKey]);
+  // Paramètres refermés : le focus revient sur leur bouton (sur une fiche, « Jouer » l'a déjà pris).
+  const settingsOpen = useRef(false);
+  useEffect(() => {
+    if (settingsOpen.current && !showSettings && document.activeElement === document.body) {
+      document.querySelector<HTMLElement>("[data-settings]")?.focus({ preventScroll: true });
+    }
+    settingsOpen.current = !!showSettings;
+  }, [showSettings]);
 
   // Fiche d'un jeu chargé à la demande : ses fichiers, à l'ouverture de sa page.
   useEffect(() => {
@@ -580,7 +676,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   }, [term, tab, session.offline, addExtra]);
   // Écran révélé à chaque retour dessus, la grille à chaque changement de vue.
   useReveal(root, [showSettings, selectedId === null], { screen: true });
-  useReveal(grid, [tab, consoleKey, !!snapshot], { skipFirst: true });
+  useReveal(grid, [tab, consoleKey, kind, letter, !!snapshot], { skipFirst: true });
 
   /** Jeux de la vue courante, avant recherche. */
   const viewGames = useMemo(() => {
@@ -631,6 +727,8 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
     setTrophySub(sub);
   }
   function openTab(t: Tab) {
+    if (t !== tab) setSlide(slideTab(grid.current, TABS.map((x) => x.id), tab, t, `${SLIDING}, .trophies > :not(.trophy-page, .dialog-backdrop)`));
+    else if (consoleKey !== null || (tab === "trophies" && trophySub !== "tous")) slidePage(1);
     openTrophies("tous");
     setTab(t);
     setConsoleKey(null);
@@ -677,6 +775,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
     const r = from.getBoundingClientRect();
     openedFrom.current = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     lastSelected.current = id;
+    fromResume.current = !!from.closest(".lib-resume");
     if (!seen.has(id)) {
       const next = new Map(seen).set(id, Date.now());
       setSeen(next);
@@ -696,12 +795,29 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
 
   // La bibliothèque vient d'être recréée : on ramène la jaquette du jeu quitté à
   // l'écran et on recentre le zoom arrière sur elle, avant le premier affichage.
+  // Elle reprend aussi le focus : la manette et le clavier repartent d'où ils étaient.
   const returningTo = hack?.phase === "back-in" ? lastSelected.current : null;
   useLayoutEffect(() => {
     if (returningTo === null) return;
-    const card = document.querySelector<HTMLElement>(`[data-game-id="${returningTo}"]`);
-    if (!card) return;
-    card.scrollIntoView({ block: "nearest" });
+    const find = () => {
+      const cards = [...document.querySelectorAll<HTMLElement>(`[data-game-id="${returningTo}"]`)];
+      // Le même jeu peut être dans « Reprendre » et plus bas : celle d'où l'on est parti.
+      return cards.find((c) => !!c.closest(".lib-resume") === fromResume.current) ?? cards[0];
+    };
+    const land = (card: HTMLElement) => {
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: "nearest" });
+    };
+    const card = find();
+    if (!card) {
+      // Longue liste : la rangée du jeu n'est dessinée qu'une fois la position retrouvée.
+      const later = requestAnimationFrame(() => {
+        const late = find();
+        if (late) land(late);
+      });
+      return () => cancelAnimationFrame(later);
+    }
+    land(card);
     const r = card.getBoundingClientRect();
     setHack((h) => h && { ...h, x: r.left + r.width / 2, y: r.top + r.height / 2 });
   }, [returningTo]);
@@ -724,6 +840,13 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
           {node}
         </div>
         {over}
+        <ReadyToast
+          ready={installs.ready}
+          name={installs.ready ? (known(installs.ready.romId)?.name ?? installs.ready.name) : ""}
+          seen={selectedId !== null && selectedId === installs.ready?.romId && !showSettings}
+          hidden={gameRunning}
+          onPlay={playNow}
+        />
         {session.offline && (
           <div className="offline-banner" role="status">
             <strong>Hors ligne</strong> · Serveur injoignable. Les jeux installés restent jouables ; temps de jeu et sauvegardes partiront à son retour.
@@ -767,7 +890,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
         </svg>
       </button>
       <FullscreenButton />
-      <button className="n-btn n-icon-btn" title="Paramètres" aria-label="Paramètres" onClick={() => setShowSettings(true)}>
+      <button className="n-btn n-icon-btn" title="Paramètres" aria-label="Paramètres" data-settings onClick={() => setShowSettings(true)}>
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
           <path d="M4 7h10M18 7h2M4 17h2M10 17h10" fill="none" stroke="currentColor" strokeWidth="1.8" />
           <rect x="14" y="5" width="4" height="4" fill="none" stroke="currentColor" strokeWidth="1.8" />
@@ -791,11 +914,11 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   );
 
   if (showSettings) {
-    return (
+    return stage(
       <Settings
         session={session}
         installs={installs}
-        onBack={() => setShowSettings(false)}
+        onBack={closeSettings}
         focus={showSettings === "retroachievements" ? "retroachievements" : undefined}
         onLogout={onLogout}
         onCheckUpdates={onCheckUpdates}
@@ -803,7 +926,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
           setSnapshot(null);
           if (!session.offline) refresh();
         }}
-      />
+      />,
     );
   }
 
@@ -838,6 +961,23 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
     );
   }
 
+  const card = (g: Game) => {
+    const p = installs.progress.get(g.id);
+    return (
+      <GameCard
+        game={g}
+        fresh={isNew(g, seen)}
+        inst={installs.installed.get(g.id)}
+        busy={p ? busyLabel(p) : null}
+        pct={p ? percent(p) : null}
+        favorite={favorites.ids.has(g.id)}
+        onOpen={onOpenCard}
+      />
+    );
+  };
+
+  const wrapClass = `lib-grid-wrap ${slide ? "lib-slide" : "n-appear"}`;
+  const wrapStyle = { "--slide": slide || 1 } as CSSProperties;
   const fetched = snapshot && new Date(snapshot.fetchedAt * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
 
   return stage(
@@ -874,7 +1014,6 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
             {avatar.src && <img className="lib-avatar" src={avatar.src} alt="" draggable={false} />}
             {/* Hors ligne : le dernier compte connu, gardé par le launcher. */}
             {session.username}
-            {session.offline && <span className="lib-offline">Hors ligne</span>}
           </span>
           <div className="lib-actions">{headerActions}</div>
         </div>
@@ -887,10 +1026,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
           {tab === "library" && group && (
             <button
               className="n-link"
-              onClick={() => {
-                listScroll.current = 0;
-                setConsoleKey(null);
-              }}
+              onClick={leaveConsole}
             >
               ← Plateformes
             </button>
@@ -919,14 +1055,13 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
       {tab !== "recent" && tab !== "trophies" && (
         <div className="lib-kinds" role="group" aria-label="Type de jeu">
           {KINDS.map((k) => (
-            <button key={k.id} className="n-btn lib-kind" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
+            <button key={k.id} className="n-btn lib-kind" aria-pressed={kind === k.id} onClick={() => changeKind(k.id)}>
               {k.label}
             </button>
           ))}
         </div>
       )}
 
-      {session.offline && <p className="n-notice lib-msg">Serveur injoignable : affichage de la dernière liste connue.</p>}
       {error && <p className="n-alert lib-msg" role="alert">{error}</p>}
       {warning && <p className="n-notice lib-msg">{warning}</p>}
       {shotError && (
@@ -968,21 +1103,43 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
 
       <div className="lib-body">
       {tab === "trophies" ? (
-      <main className="lib-grid-wrap n-appear" ref={grid}>
-        <TrophiesTab query={q} sub={trophySub} onSub={openTrophies} />
+      <main className={wrapClass} style={wrapStyle} ref={grid}>
+        <TrophiesTab query={q} sub={trophySub} onSub={openTrophies} onSlide={slidePage} />
       </main>
       ) : (
-      <main className="lib-grid-wrap n-appear" key={`${tab}:${consoleKey}:${letter ?? ""}`} ref={grid}>
+      <main className={wrapClass} style={wrapStyle} key={`${tab}:${consoleKey}:${kind}:${letter ?? ""}`} ref={grid}>
         {!snapshot && loading && (
           <p className="lib-empty">
             <span className="n-spinner" /> Chargement de la bibliothèque…
           </p>
+        )}
+        {/* Rien à montrer : dire pourquoi, avec de quoi réessayer. */}
+        {!loading && !snapshot && shownGames.length === 0 && (
+          <EmptyLibrary
+            text={session.offline ? "Aucune liste de jeux gardée sur cet ordinateur. Elle se chargera dès que le serveur répondra." : "La liste des jeux n'a pas pu être chargée."}
+            onRefresh={session.offline ? null : refreshAll}
+          />
+        )}
+        {showPlatforms && snapshot && !loading && platforms.length === 0 && (
+          <EmptyLibrary text={emptyMessage(tab, q, false, kind)} onRefresh={kind === "all" && !session.offline ? refreshAll : null} />
+        )}
+        {tab === "recent" && !q && resumeIds.some((id) => known(id)) && (
+          <section className="lib-day lib-resume">
+            <h3 className="lib-day-title">Reprendre</h3>
+            <ul className="lib-grid">
+              {resumeIds.map((id) => {
+                const g = known(id);
+                return g && <li key={id}>{card(g)}</li>;
+              })}
+            </ul>
+          </section>
         )}
         {showPlatforms && snapshot && (
           <ul className="lib-platforms">
             {platforms.map(({ group: g, count, fresh }) => (
               <li key={g.key}>
                 <PlatformCard group={g} count={count} fresh={fresh} onOpen={() => {
+                  slidePage(-1);
                   listScroll.current = 0;
                   setConsoleKey(g.key);
                 }} />
@@ -991,15 +1148,16 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
           </ul>
         )}
         {!showPlatforms && snapshot && shownGames.length === 0 && !page?.loading && !searching && !letterLoading && (
-          <p className="lib-empty">{letter ? `Aucun jeu à la lettre ${letter}.` : emptyMessage(tab, q, favorites.loading, shownKind)}</p>
+          <EmptyLibrary
+            text={letter ? `Aucun jeu à la lettre ${letter}.` : emptyMessage(tab, q, favorites.loading, shownKind)}
+            onRefresh={allGames.length === 0 && !loading && !session.offline ? refreshAll : null}
+          />
         )}
         {!showPlatforms && tab !== "recent" && (
           <VirtualGrid
             games={shownGames}
             initialScroll={listScroll}
-            renderCard={(g) => (
-              <GameCard game={g} fresh={isNew(g, seen)} inst={installs.installed.get(g.id)} busy={installs.progress.has(g.id)} favorite={favorites.ids.has(g.id)} onOpen={onOpenCard} />
-            )}
+            renderCard={card}
           />
         )}
         {!showPlatforms &&
@@ -1017,7 +1175,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
               <ul className="lib-grid">
                 {list.map((g) => (
                   <li key={g.id}>
-                    <GameCard game={g} fresh={isNew(g, seen)} inst={installs.installed.get(g.id)} busy={installs.progress.has(g.id)} favorite={favorites.ids.has(g.id)} onOpen={onOpenCard} />
+                    {card(g)}
                   </li>
                 ))}
               </ul>
@@ -1030,7 +1188,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
       )}
       {showLetters && (
         <nav className="lib-letters" aria-label="Filtrer par lettre">
-          <button className="lib-letter lib-letter--all" aria-pressed={letter === null} onClick={() => setLetter(null)} title="Toutes les lettres">
+          <button className="lib-letter lib-letter--all" aria-pressed={letter === null} onClick={() => changeLetter(null)} title="Toutes les lettres">
             Tout
           </button>
           {LETTERS.map((l) => (
@@ -1040,10 +1198,7 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
               aria-pressed={letter === l}
               disabled={letter !== l && !lettersWithGames.has(l)}
               title={l === "#" ? "Chiffres, signes et autres alphabets" : `Jeux en ${l}`}
-              onClick={() => {
-                listScroll.current = 0;
-                setLetter(letter === l ? null : l);
-              }}
+              onClick={() => changeLetter(letter === l ? null : l)}
             >
               {l}
             </button>
@@ -1095,6 +1250,27 @@ function emptyMessage(tab: Tab, q: string, favoritesLoading: boolean, kind: Kind
   if (kind === "emulation") return "Aucun jeu avec un émulateur ici.";
   if (tab === "favorites") return favoritesLoading ? "Chargement des favoris…" : "Aucun favori pour l'instant : ouvrez un jeu et cliquez « ☆ Favori ».";
   return "Aucun jeu sur le serveur.";
+}
+
+/** Page sans rien à montrer : la raison et, si ça peut aider, « Rafraîchir ». */
+function EmptyLibrary({ text, onRefresh }: { text: string; onRefresh: (() => void) | null }) {
+  return (
+    <div className="lib-empty">
+      <p>{text}</p>
+      {onRefresh && (
+        <button className="n-btn" onClick={onRefresh}>
+          Rafraîchir
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Installation en cours, en un mot ou deux sur la carte : « Téléchargement 42 % », « En pause ». */
+function busyLabel(p: ShownProgress): string {
+  if (isWaiting(p.phase)) return PHASE_LABELS[p.phase];
+  const pct = percent(p);
+  return `${p.phase === "download" ? "Téléchargement" : "Installation"}${pct === null ? "…" : ` ${Math.floor(pct)} %`}`;
 }
 
 /** Jeux déjà triés du plus récent au plus ancien → un groupe par jour d'ajout. */
@@ -1178,6 +1354,8 @@ function VirtualGrid({ games, initialScroll, renderCard }: { games: Game[]; init
     const scroller = list.current?.closest(".lib-grid-wrap");
     if (!scroller) return;
     restored.current = true;
+    // Les cartes n'existent que depuis la mesure : c'est maintenant qu'elles arrivent une par une.
+    if (scroller.classList.contains("lib-slide")) reveal(scroller);
     if (initialScroll.current > 0 && games.length > 0) {
       scroller.scrollTop = initialScroll.current;
       setTop(Math.max(0, scroller.scrollTop - (list.current?.offsetTop ?? 0)));
@@ -1224,7 +1402,7 @@ function LoadMore({ loading, onVisible }: { loading: boolean; onVisible: () => v
 function PlatformCard({ group, count, fresh, onOpen }: { group: ConsoleGroup; count: number; fresh: number; onOpen: () => void }) {
   const { src } = useFirstImage(group.iconUrls);
   return (
-    <button className="pcard n-marquee-host" onClick={onOpen} title={group.name}>
+    <button className="pcard n-marquee-host" data-console={group.key} onClick={onOpen} title={group.name}>
       <span className="pcard-icon">{src ? <InkImage ink src={src} /> : <span className="pcard-glyph">◆</span>}</span>
       <span className="pcard-name">{group.name}</span>
       <span className="pcard-foot">
@@ -1233,8 +1411,9 @@ function PlatformCard({ group, count, fresh, onOpen }: { group: ConsoleGroup; co
         </span>
         {fresh > 0 && (
           <span className="pcard-new">
-            <span className="n-new">NEW</span>
-            {fresh} nouveau{fresh > 1 ? "x" : ""}
+            <span className="n-new">
+              {fresh} nouveau{fresh > 1 ? "x" : ""}
+            </span>
           </span>
         )}
       </span>
@@ -1258,18 +1437,21 @@ const GameCard = memo(function GameCard({
   fresh,
   inst,
   busy,
+  pct,
   favorite,
   onOpen,
 }: {
   game: Game;
   fresh: boolean;
   inst: InstalledGame | undefined;
-  busy: boolean;
+  /** Installation en cours : ce que dit l'étiquette (`null` : aucune). */
+  busy: string | null;
+  pct: number | null;
   favorite: boolean;
   onOpen: (id: number, el: HTMLElement) => void;
 }) {
   const badge = busy
-    ? { label: "Installation…", cls: "" }
+    ? { label: busy, cls: "" }
     : hasUpdate(game, inst)
       ? { label: "Mise à jour disponible", cls: "" }
       : inst?.executable
@@ -1281,13 +1463,14 @@ const GameCard = memo(function GameCard({
       <div className="card-cover">
         <BoxArt game={game} ink onKind={setKind} />
         {kind === null && !game.boxFaces && <span className="card-placeholder">{game.name}</span>}
-        {fresh && <span className="n-new card-new">NEW</span>}
+        {fresh && <span className="n-new card-new">Nouveau</span>}
         {(game.variant || badge) && (
           <div className="card-tags">
             {game.variant && <span className="card-variant">{game.variant}</span>}
             {badge && <span className={`card-badge ${badge.cls}`}>{badge.label}</span>}
           </div>
         )}
+        {pct !== null && <ThinBar pct={pct} />}
         {favorite && (
           <span className="card-fav" title="Favori">
             ★

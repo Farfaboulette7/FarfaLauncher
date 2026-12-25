@@ -4,6 +4,8 @@ import { useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { backend, formatSize, UPDATE_PROGRESS_EVENT, UpdateInfo, UpdateProgress } from "../api/backend";
+import { noteLines } from "../notes";
+import { NoteLines } from "./ChangelogButton";
 import { Dialog } from "./Dialog";
 import { logToFile } from "./ErrorBoundary";
 
@@ -66,13 +68,20 @@ export function UpdateDialog({ update, onClose, optional = false }: Props) {
       <p>
         La version <strong>{update.version}</strong> de FaRFa project est disponible (vous avez la {update.currentVersion}).
         {update.beta && " C'est une version de test : merci de signaler ce qui ne va pas."}
-        {optional ? "Le launcher redémarre une fois la mise à jour installée." : "Cette mise à jour est obligatoire."}
+        {optional ? " Le launcher redémarre une fois la mise à jour installée." : " Cette mise à jour est obligatoire."}
       </p>
-      {update.body && <pre className="update-notes">{update.body}</pre>}
+      {update.body && (
+        <div className="update-notes">
+          <NoteLines lines={noteLines(update.body)} />
+        </div>
+      )}
       {state === "downloading" && (
-        <p>
-          <span className="n-spinner" /> Téléchargement… {total > 0 ? `${formatSize(done)} / ${formatSize(total)}` : formatSize(done)}
-        </p>
+        <div className="gd-progress">
+          <span>Téléchargement… {total > 0 ? `${formatSize(done)} / ${formatSize(total)}` : formatSize(done)}</span>
+          <div className="gd-progress-bar" role="progressbar" aria-valuenow={total > 0 ? Math.round((done / total) * 100) : undefined} aria-valuemin={0} aria-valuemax={100}>
+            <div className={total > 0 ? "gd-progress-fill" : "is-indeterminate"} style={total > 0 ? { transform: `scaleX(${Math.min(1, done / total)})` } : undefined} />
+          </div>
+        </div>
       )}
       {state === "installing" && (
         <p>

@@ -402,7 +402,7 @@ export function ReportsInbox({ offline }: { offline: boolean }) {
           <nav className="inbox-tabs" role="tablist">
             <button role="tab" className="inbox-tab" aria-selected={tab === "news"} onClick={() => setTab("news")}>
               Nouvelles versions
-              {newsUnread && <span className="n-new">NEW</span>}
+              {newsUnread && <span className="n-new">Nouveau</span>}
             </button>
             {requests.all && (
               <button role="tab" className="inbox-tab" aria-selected={tab === "allRequests"} onClick={() => setTab("allRequests")}>
@@ -473,7 +473,7 @@ export function ReportsInbox({ offline }: { offline: boolean }) {
                           <div className="inbox-head">
                             <strong>{r.game ?? `Jeu ${r.rom ?? ""}`}</strong>
                             <StatusChip status={r.status} />
-                            {isNew && <span className="n-new">NEW</span>}
+                            {isNew && <span className="n-new">Nouveau</span>}
                           </div>
                           <div className="n-hint inbox-date">Envoyé le {when(r.at)}</div>
                           <p className="inbox-preview">{preview(r)}</p>

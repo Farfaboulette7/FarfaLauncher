@@ -5,6 +5,7 @@ import { musicSettings, musicState, nextTrack, setMusicSettings, subscribeMusic 
 import { play as playSound, setSoundSettings, soundSettings } from "../sounds";
 import { clearAudioNotice } from "../audioGuard";
 import { Marquee } from "./Marquee";
+import { ghostOnExit } from "../exit";
 import "./MusicMenu.css";
 
 export function MusicMenu() {
@@ -65,7 +66,7 @@ export function MusicMenu() {
         </svg>
       </button>
       {open && (
-        <div className="music-panel n-marquee-host" role="dialog" aria-label="Musique et bruitages">
+        <div ref={ghostOnExit} className="music-panel n-marquee-host" role="dialog" aria-label="Musique et bruitages">
           <div className="music-title">
             {music.enabled ? <Marquee text={title ? `♪ ${title}` : "♪ …"} /> : <span className="n-hint">Musique coupée</span>}
           </div>

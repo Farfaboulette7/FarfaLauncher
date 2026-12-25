@@ -19,7 +19,7 @@
   font-size: var(--fs-sm);
   color: var(--nier-low);
   transform-origin: top right;
-  animation: friends-panel-in 280ms var(--nier-ease, ease-out) both;
+  animation: friends-panel-in var(--nier-pop) var(--nier-ease, ease-out) both;
 }
 .friends-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .friends-title { letter-spacing: var(--nier-tracking-wide); text-transform: uppercase; }

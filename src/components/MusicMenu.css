@@ -23,11 +23,11 @@
 .music-mutes { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; border-top: var(--nier-line) solid var(--nier-low); }
 .music-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .music-check input { accent-color: var(--nier-low); }
-/* Ouverture : le panneau se déplie depuis le bouton, assez lentement pour qu'on le voie
+/* Ouverture : le panneau se déplie depuis le bouton, en court
    (gardée même quand le système réduit les animations). */
 .music-panel {
   transform-origin: top right;
-  animation: music-panel-in 280ms var(--nier-ease, ease-out) both;
+  animation: music-panel-in var(--nier-pop) var(--nier-ease, ease-out) both;
 }
 @keyframes music-panel-in {
   from { opacity: 0; transform: translateY(-12px) scale(0.96, 0.6); clip-path: inset(0 0 100% 0); }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { REFRESH_EVENT } from "../refresh";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { backend, type Friend, type Friends } from "../api/backend";
+import { ghostOnExit } from "../exit";
 import "./FriendsMenu.css";
 
 /** Liste relue toutes les minutes (le launcher signale sa présence au même rythme). */
@@ -161,7 +162,7 @@ export function FriendsMenu({
         {present.length > 0 && <span className="n-new friends-count">{present.length}</span>}
       </button>
       {open && (
-        <div className="friends-panel" role="dialog" aria-label="Amis">
+        <div ref={ghostOnExit} className="friends-panel" role="dialog" aria-label="Amis">
           <div className="friends-head">
             <span className="friends-title">Amis</span>
             <span className="n-hint">{present.length > 0 ? `${present.length} en ligne` : "Personne en ligne"}</span>
