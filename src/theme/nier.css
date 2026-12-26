@@ -454,7 +454,7 @@ body::after {
 }
 @keyframes n-blink { to { visibility: hidden; } }
 /* Apparition d'un champ (voir src/reveal.ts) : fondu et léger glissement. */
-[data-reveal] { animation: n-reveal 0.16s cubic-bezier(0.2, 0.7, 0.3, 1) var(--reveal-delay, 0ms) backwards; }
+[data-reveal=""] { animation: n-reveal 0.16s cubic-bezier(0.2, 0.7, 0.3, 1) var(--reveal-delay, 0ms) backwards; }
 @keyframes n-reveal {
   from { opacity: 0; transform: translateX(calc(-10px * var(--slide, 1))); }
 }
@@ -482,8 +482,11 @@ body::after {
 @keyframes n-leave { to { opacity: 0; } }
 /* Changement d'onglet (Paramètres, fiche d'un jeu, bibliothèque) : l'ancienne page part d'un côté, la nouvelle arrive de l'autre
    (colonnes de NieRTab). `--slide` : 1 vers la droite, -1 vers la gauche. */
-[data-leaving="slide"] { animation: none !important; }
-[data-leaving="slide"] [data-slide] { animation: n-slide-out 0.2s var(--nier-ease) var(--slide-delay, 0s) both !important; }
+[data-leaving="slide"], [data-leaving="gone"] { animation: none !important; }
+/* « slide » : la copie se peint, invisible, au-dessus de la page encore là ; « gone » : la page est partie, la copie s'en va. */
+[data-leaving="slide"] { opacity: 0.01; }
+:is([data-leaving="slide"], [data-leaving="gone"]) [data-slide] { opacity: var(--from, 1); will-change: transform, opacity; }
+[data-leaving="gone"] [data-slide] { animation: n-slide-out 0.2s var(--nier-ease) var(--slide-delay, 0s) both !important; }
 .n-slide-in > * { animation: n-slide-in 0.26s var(--nier-ease) calc(0.08s + var(--slide-delay, 0s)) backwards; }
 /* Les fenêtres se suivent, la première d'abord (au départ, le retard est posé par exit.ts). */
 .n-slide-in > :nth-child(2) { --slide-delay: 0.06s; }
@@ -492,9 +495,11 @@ body::after {
 /* Bibliothèque : chaque carte arrive à son tour (retard et texte écrit : reveal.ts). */
 .lib-slide > .lib-empty, .lib-slide > .lib-day > .lib-day-title, .lib-slide .trophies > :not(.trophy-page, .dialog-backdrop),
 .lib-slide .trophy-page > :not(section, .dialog-backdrop), .lib-slide .trophy-page > section > :not(.trophy-grid, .trophy-strip, .trophy-people) { animation: n-slide-in 0.26s var(--nier-ease) 0.08s backwards; }
-.lib-slide :is(.card, .pcard, .trophy-card, .trophy-won)[data-reveal] { animation: n-slide-in 0.26s var(--nier-ease) calc(0.08s + var(--reveal-delay, 0s)) backwards; }
+.lib-slide :is(.card, .pcard, .trophy-card, .trophy-won)[data-reveal=""] { animation: n-slide-in 0.26s var(--nier-ease) calc(0.08s + var(--reveal-delay, 0s)) backwards; }
+/* La carte garde sa couche une fois arrivée : la rendre la ferait repeindre, et disparaître le temps d'une image ou plus. */
+.lib-slide :is(.card, .pcard, .trophy-card, .trophy-won)[data-reveal] { will-change: transform, opacity; }
 /* Trophées : les sous-onglets restent en place quand on en change. */
-[data-leaving="slide"] .trophies > :not([data-slide], .trophy-page) { visibility: hidden; }
+:is([data-leaving="slide"], [data-leaving="gone"]) .trophies > :not([data-slide], .trophy-page) { visibility: hidden; }
 @keyframes n-slide-out { from { opacity: var(--from, 1); } to { opacity: 0; transform: translateX(calc(28px * var(--slide))); } }
 @keyframes n-slide-in { from { opacity: 0; transform: translateX(calc(-28px * var(--slide))); } }
 

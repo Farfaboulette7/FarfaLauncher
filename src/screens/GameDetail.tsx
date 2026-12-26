@@ -111,8 +111,10 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
 
   function changeTab(to: Tab) {
     if (to === tab) return;
-    setSlide(slideTab(pane.current, tabs.map((t) => t.id), tab, to));
-    setTab(to);
+    slideTab(pane.current, tabs.map((t) => t.id), tab, to, (dir) => {
+      setSlide(dir);
+      setTab(to);
+    });
   }
 
   return (

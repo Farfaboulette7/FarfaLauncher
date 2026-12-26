@@ -28,8 +28,8 @@ interface Page {
 
 const found = (query: string, ...texts: string[]) => !query || texts.join(" ").toLocaleLowerCase("fr").includes(query);
 
-/** `onSlide` : fait partir la page affichée (1 : vers la droite), à appeler avant d'en changer. */
-export function TrophiesTab({ query, sub, onSub, onSlide }: { query: string; sub: TrophySub; onSub: (sub: TrophySub) => void; onSlide: (dir: number) => void }) {
+/** `onSlide` : fait partir la page affichée (1 : vers la droite), puis en change. */
+export function TrophiesTab({ query, sub, onSub, onSlide }: { query: string; sub: TrophySub; onSub: (sub: TrophySub) => void; onSlide: (dir: number, next: () => void) => void }) {
   const { view, error } = useTrophies();
   const [opened, setOpened] = useState<Opened>(null);
   /** Joueur ouvert dans « Chez les autres ». */
@@ -40,15 +40,17 @@ export function TrophiesTab({ query, sub, onSub, onSlide }: { query: string; sub
   useReveal(content, [pageKey], { skipFirst: true });
   function changeSub(to: TrophySub) {
     if (to === sub) return;
-    onSlide(SUBS.indexOf(to) < SUBS.indexOf(sub) ? 1 : -1);
-    last.current = null;
-    setPlayer(null);
-    onSub(to);
+    onSlide(SUBS.indexOf(to) < SUBS.indexOf(sub) ? 1 : -1, () => {
+      last.current = null;
+      setPlayer(null);
+      onSub(to);
+    });
   }
   function openPlayer(id: number | null) {
-    onSlide(id === null ? 1 : -1);
-    if (id !== null) last.current = id;
-    setPlayer(id);
+    onSlide(id === null ? 1 : -1, () => {
+      if (id !== null) last.current = id;
+      setPlayer(id);
+    });
   }
   const page = view?.data && { view, query, open: setOpened };
   return (

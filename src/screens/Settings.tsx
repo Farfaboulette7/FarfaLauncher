@@ -50,10 +50,12 @@ export function Settings({ session, installs, onBack, onLogout, onCacheCleared, 
   const body = useRef<HTMLElement>(null);
   function changeTab(to: Tab) {
     if (to === tab) return;
-    setSlide(slideTab(body.current, TABS.map((t) => t.id), tab, to));
-    body.current?.parentElement?.scrollTo(0, 0);
-    setTab(to);
-    setMessage(null);
+    slideTab(body.current, TABS.map((t) => t.id), tab, to, (dir) => {
+      setSlide(dir);
+      body.current?.parentElement?.scrollTo(0, 0);
+      setTab(to);
+      setMessage(null);
+    });
   }
   const [version, setVersion] = useState("");
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);

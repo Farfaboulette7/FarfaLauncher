@@ -162,17 +162,18 @@ export function reveal(root: Element) {
   });
   // La grille part en même temps que l'en-tête : derrière lui, toutes ses cartes arriveraient ensemble (MAX_DELAY_MS).
   const next = { header: 0, grid: 0 };
+  // Relance l'animation là où elle était déjà : une seule mise en page pour tous.
+  fields.forEach((el) => el.removeAttribute("data-reveal"));
+  if (fields.length > 0) void fields[0].offsetWidth;
   fields.forEach((el) => {
     const delay = Math.min(next[el.closest(".lib-grid-wrap") ? "grid" : "header"]++ * STAGGER_MS, MAX_DELAY_MS);
     el.style.setProperty("--reveal-delay", `${delay}ms`);
     // Attribut plutôt que classe : React réécrit `className` quand l'état d'un
     // composant change (ex. une boîte 3D devenue prête) et effacerait la classe.
-    el.removeAttribute("data-reveal");
-    void el.offsetWidth; // relance l'animation si elle était déjà là
     el.setAttribute("data-reveal", "");
     const done = (e: AnimationEvent) => {
       if (e.target !== el) return; // fin d'une animation d'un élément enfant
-      el.removeAttribute("data-reveal");
+      el.setAttribute("data-reveal", "done"); // garde sa couche (nier.css)
       el.removeEventListener("animationend", done);
     };
     el.addEventListener("animationend", done);

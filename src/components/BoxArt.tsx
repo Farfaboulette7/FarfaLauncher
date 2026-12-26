@@ -47,13 +47,13 @@ export function BoxArt({ game, interactive = false, autoSpin = false, ink = fals
   return null;
 }
 
-/** Image d'une carte. `ink` : deux images superposées, à l'encre et en couleur, dont une seule se
+/** Image d'une carte, décodée tout de suite (sinon Chromium, sous Windows, peut la peindre après la carte). `ink` : deux images superposées, à l'encre et en couleur, dont une seule se
  *  voit (BoxArt.css). Pas de filtre qui change au survol : il fait clignoter la carte sous Linux. */
 export function InkImage({ ink, src, className = "", style }: { ink: boolean; src: string; className?: string; style?: CSSProperties }) {
   return (
     <>
-      <img className={`${className}${ink ? " ink-color" : ""}`} style={style} src={src} alt="" draggable={false} />
-      {ink && <img className={`${className} ink-gray`} style={style} src={src} alt="" draggable={false} />}
+      <img className={`${className}${ink ? " ink-color" : ""}`} style={style} src={src} alt="" decoding="sync" draggable={false} />
+      {ink && <img className={`${className} ink-gray`} style={style} src={src} alt="" decoding="sync" draggable={false} />}
     </>
   );
 }

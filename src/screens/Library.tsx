@@ -588,10 +588,12 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   useEffect(() => {
     if (selectedId !== null || showSettings) setSlide(0);
   }, [selectedId, showSettings]);
-  /** Fait partir la vue affichée (1 : vers la droite) ; la suivante arrive de l'autre côté. */
-  function slidePage(dir: number) {
-    if (grid.current) slideOut(grid.current, dir, SLIDING);
-    setSlide(dir);
+  /** Fait partir la vue affichée (1 : vers la droite), puis `next` : la suivante arrive de l'autre côté. */
+  function slidePage(dir: number, next: () => void) {
+    slideOut(grid.current, dir, () => {
+      setSlide(dir);
+      next();
+    }, SLIDING);
   }
   /** Paramètres refermés : la liste arrive comme à un changement d'onglet. */
   function closeSettings() {
@@ -603,25 +605,30 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   }
   function changeKind(to: Kind) {
     if (to === kind) return;
-    setSlide(slideTab(grid.current, KINDS.map((k) => k.id), kind, to, SLIDING));
-    listScroll.current = 0;
-    setKind(to);
+    slideTab(grid.current, KINDS.map((k) => k.id), kind, to, (dir) => {
+      setSlide(dir);
+      listScroll.current = 0;
+      setKind(to);
+    }, SLIDING);
   }
   function changeLetter(to: string | null) {
     if (to === letter) return;
-    setSlide(slideTab(grid.current, [null, ...LETTERS], letter, to, SLIDING));
-    listScroll.current = 0;
-    setLetter(to);
+    slideTab(grid.current, [null, ...LETTERS], letter, to, (dir) => {
+      setSlide(dir);
+      listScroll.current = 0;
+      setLetter(to);
+    }, SLIDING);
   }
 
   // Retour aux plateformes : le focus revient sur celle qu'on quitte.
   const leftConsole = useRef<string | null>(null);
   function leaveConsole() {
-    slidePage(1);
-    leftConsole.current = consoleKey;
-    listScroll.current = 0;
-    setLetter(null); // tout de suite : la grille n'est recréée qu'une fois, le focus reste
-    setConsoleKey(null);
+    slidePage(1, () => {
+      leftConsole.current = consoleKey;
+      listScroll.current = 0;
+      setLetter(null); // tout de suite : la grille n'est recréée qu'une fois, le focus reste
+      setConsoleKey(null);
+    });
   }
   useLayoutEffect(() => {
     if (consoleKey !== null || leftConsole.current === null) return;
@@ -728,12 +735,19 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
     setTrophySub(sub);
   }
   function openTab(t: Tab) {
-    if (t !== tab) setSlide(slideTab(grid.current, TABS.map((x) => x.id), tab, t, `${SLIDING}, .trophies > :not(.trophy-page, .dialog-backdrop)`));
-    else if (consoleKey !== null || (tab === "trophies" && trophySub !== "tous")) slidePage(1);
-    openTrophies("tous");
-    setTab(t);
-    setConsoleKey(null);
-    setQuery("");
+    const open = () => {
+      openTrophies("tous");
+      setTab(t);
+      setConsoleKey(null);
+      setQuery("");
+    };
+    if (t !== tab)
+      slideTab(grid.current, TABS.map((x) => x.id), tab, t, (dir) => {
+        setSlide(dir);
+        open();
+      }, `${SLIDING}, .trophies > :not(.trophy-page, .dialog-backdrop)`);
+    else if (consoleKey !== null || (tab === "trophies" && trophySub !== "tous")) slidePage(1, open);
+    else open();
   }
 
   /** Joue une transition en deux temps ; `swap` change d'écran entre les deux. */
@@ -1140,9 +1154,10 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
             {platforms.map(({ group: g, count, fresh }) => (
               <li key={g.key}>
                 <PlatformCard group={g} count={count} fresh={fresh} onOpen={() => {
-                  slidePage(-1);
-                  listScroll.current = 0;
-                  setConsoleKey(g.key);
+                  slidePage(-1, () => {
+                    listScroll.current = 0;
+                    setConsoleKey(g.key);
+                  });
                 }} />
               </li>
             ))}
