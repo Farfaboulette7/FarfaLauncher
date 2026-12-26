@@ -6,6 +6,7 @@ import { InstallsState } from "../hooks/useInstalls";
 import { InstallFacts, InstallPanel, useCurrentMode } from "./InstallPanel";
 import { ControlsTab } from "./ControlsTab";
 import { useCachedImage } from "../hooks/useCachedImage";
+import { offeredTrophies, useTrophies } from "../hooks/useTrophies";
 import { BoxArt } from "../components/BoxArt";
 import { Marquee } from "../components/Marquee";
 import { FullscreenButton } from "../components/FullscreenButton";
@@ -13,6 +14,7 @@ import { ThemeButton } from "../components/ThemeButton";
 import { MusicMenu } from "../components/MusicMenu";
 import { ReportsInbox } from "../components/ReportsInbox";
 import { CommunityTab } from "../components/CommunityTab";
+import { GameTrophies } from "../components/Trophies";
 import { Lightbox } from "../components/Lightbox";
 import { ScreenshotsTab } from "../components/ScreenshotsTab";
 import { AchievementsTab } from "../components/AchievementsTab";
@@ -24,7 +26,7 @@ import "./GameDetail.css";
 // pdf.js est lourd : chargé seulement à l'ouverture d'un livret.
 const PdfViewer = lazy(() => import("../components/PdfViewer").then((m) => ({ default: m.PdfViewer })));
 
-type Tab = "infos" | "medias" | "controles" | "succes" | "screenshots" | "communautaire";
+type Tab = "infos" | "medias" | "trophees" | "controles" | "succes" | "screenshots" | "communautaire";
 
 interface Props {
   game: Game;
@@ -100,9 +102,11 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
     return () => window.removeEventListener("keydown", onKey);
   }, [onBack]);
 
+  const trophies = offeredTrophies(useTrophies().view).filter((t) => t.rom === game.id).length;
   const tabs: { id: Tab; label: string; count?: number }[] = [
     { id: "infos", label: "Informations" },
     { id: "medias", label: "Médias", count: game.screenshotUrls.length + game.manuals.length },
+    { id: "trophees", label: "Trophées", count: trophies },
     { id: "controles", label: "Contrôles" },
     ...(achievements ? [{ id: "succes" as Tab, label: "Succès", count: achievements.total }] : []),
     { id: "screenshots", label: "Captures" },
@@ -202,10 +206,11 @@ export function GameDetail({ game, platform, target, installs, favorite, onToggl
               <div className={`gd-content${slide ? "" : " n-appear"}`} ref={content} style={{ "--appear-delay": contentDelay.current } as CSSProperties}>
                 {tab === "infos" && <InfoTab game={game} target={target} installs={installs} onError={onError} />}
                 {tab === "medias" && <MediaTab game={game} onError={onError} />}
+                {tab === "trophees" && <GameTrophies romId={game.id} name={game.name} />}
                 {tab === "controles" && <ControlsTab game={game} installs={installs} onError={onError} />}
                 {tab === "succes" && achievements && <AchievementsTab data={achievements} onLink={onLinkRetroAchievements} />}
                 {tab === "screenshots" && <ScreenshotsTab key={game.id} romId={game.id} />}
-                {tab === "communautaire" && <CommunityTab romId={game.id} name={game.name} refreshKey={installs.lastSession.get(game.id)} />}
+                {tab === "communautaire" && <CommunityTab romId={game.id} refreshKey={installs.lastSession.get(game.id)} />}
               </div>
             </div>
           </div>

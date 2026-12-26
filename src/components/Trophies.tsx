@@ -1,6 +1,6 @@
 // Trophées : l'album souvenir. Un défi réussi porte la photo du moment (une capture de RomM) ;
 // sinon, l'icône par défaut. Rien à voir avec l'onglet « Succès » (RetroAchievements).
-// - `GameTrophies` : onglet Communauté d'un jeu (celui de la bibliothèque : `TrophiesTab.tsx`) ;
+// - `GameTrophies` : onglet Trophées d'un jeu (celui de la bibliothèque : `TrophiesTab.tsx`) ;
 // - `TrophyDialog` : un trophée ouvert (étapes, photos, qui l'a) ;
 // - `TrophyNews` : rappel des décisions reçues et des demandes à valider.
 // Textes des joueurs et des administrateurs : toujours du texte, jamais du HTML.
@@ -8,7 +8,7 @@ import { PointerEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { backend, errorMessage, TrophiesView, Trophy, TrophyDisplay, TrophyObtained, TrophyPlayer, TrophyReview } from "../api/backend";
 import { useCachedImage } from "../hooks/useCachedImage";
-import { decidedAt, lastDecision, MyStep, myProposals, myReviews, myStep, openSteps, shotUrl, useTrophies } from "../hooks/useTrophies";
+import { decidedAt, lastDecision, MyStep, myProposals, myReviews, myStep, offeredTrophies, openSteps, shotUrl, useTrophies } from "../hooks/useTrophies";
 import { Dialog } from "./Dialog";
 import { PlayerAvatar } from "./FriendsMenu";
 import { Lightbox } from "./Lightbox";
@@ -20,7 +20,7 @@ import "./Trophies.css";
 const FACES = 5;
 
 /** Icône par défaut, la même pour tous les trophées. */
-function TrophyIcon() {
+export function TrophyIcon() {
   return (
     <svg className="trophy-icon" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
       <path d="M14 7h20v11l-6 10h-8l-6-10z M14 10H7v6l7 6 M34 10h7v6l-7 6 M24 28v7 M17 35h14v5H17z M12 43h24" />
@@ -151,43 +151,38 @@ export function WonBy({ view, obtained, title, names, onClick }: { view: Trophie
   );
 }
 
-/** Onglet Communauté d'un jeu : ses trophées et ceux qui les ont, avec leur photo. */
+export function TrophyGrid({ view, trophies, open }: { view: TrophiesView; trophies: Trophy[]; open: (o: Opened) => void }) {
+  return (
+    <ul className="trophy-grid">
+      {trophies.map((t) => (
+        <li key={t.id}>
+          <TrophyCard view={view} trophy={t} onClick={() => open({ trophy: t.id })} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Onglet Trophées d'un jeu : ceux que le joueur a, puis ceux qui lui restent à débloquer. */
 export function GameTrophies({ romId, name }: { romId: number; name: string }) {
   const { view, error } = useTrophies();
   const [opened, setOpened] = useState<Opened>(null);
-  const data = view?.data;
-  // Archivé : seulement si quelqu'un l'a (son auteur, qui le reçoit toujours, le retrouve dans « Mes créations »).
-  const trophies = (data?.trophies ?? []).filter((t) => t.rom === romId && (!t.archived || data!.mine[t.id] || data!.obtained.some((o) => o.trophy === t.id)));
+  const won = (t: Trophy) => Number(!!view?.data?.mine[t.id]?.obtained);
+  const trophies = offeredTrophies(view)
+    .filter((t) => t.rom === romId)
+    .sort((a, b) => won(b) - won(a));
   return (
     <div className="trophies">
       <Status view={view} error={error} />
-      {view?.data && trophies.length === 0 && <p>Aucun trophée sur ce jeu pour l'instant.</p>}
       {view?.data && (
-        <div className="fiches-toolbar">
-          <NewTrophyButton view={view} game={{ rom: romId, name }} />
-        </div>
+        <>
+          {trophies.length === 0 && <p>Aucun trophée sur ce jeu pour l'instant.</p>}
+          <div className="fiches-toolbar">
+            <NewTrophyButton view={view} game={{ rom: romId, name }} />
+          </div>
+          {trophies.length > 0 && <TrophyGrid view={view} trophies={trophies} open={setOpened} />}
+        </>
       )}
-      {view?.data &&
-        trophies.map((t) => {
-          const winners = view.data!.obtained.filter((o) => o.trophy === t.id);
-          return (
-            <section key={t.id} className="trophy-game">
-              <button className="n-link trophy-title" onClick={() => setOpened({ trophy: t.id })}>
-                {t.title}
-              </button>
-              {t.description && <p className="trophy-desc">{t.description}</p>}
-              {proposedBy(view, t) && <p className="n-hint">{proposedBy(view, t)}</p>}
-              {winners.length === 0 && <p className="n-hint">Personne ne l'a encore obtenu.</p>}
-              <ul className="trophy-strip">
-                {winners.map((o) => (
-                  <li key={o.account}>
-                    <WonBy view={view} obtained={o} onClick={() => setOpened({ trophy: t.id, player: o.account })} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
       {view && <OpenedTrophy view={view} opened={opened} onClose={() => setOpened(null)} />}
     </div>
   );

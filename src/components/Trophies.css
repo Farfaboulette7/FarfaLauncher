@@ -54,8 +54,6 @@
 .trophy-person .friend-avatar, .trophy-person-head .friend-avatar { width: 52px; height: 52px; flex: none; font-size: 22px; }
 .trophy-person-head { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
 .trophy-person-head h3 { margin: 0; font-size: var(--fs-lg); font-weight: 400; }
-.trophy-game { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.trophy-game .trophy-strip { width: 100%; }
 /* Seul trophée d'un jeu : une carte large plutôt qu'une case perdue dans la grille. */
 @media (min-width: 700px) {
   .trophy-grid > li:only-child { grid-column: 1 / -1; max-width: 780px; }

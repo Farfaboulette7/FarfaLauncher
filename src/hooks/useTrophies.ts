@@ -69,6 +69,12 @@ export function useTrophies(): Store {
   return useSyncExternalStore(subscribe, () => store);
 }
 
+/** Trophées proposés au joueur, de tous les jeux. Archivé : seulement s'il l'a ou l'avait commencé. */
+export function offeredTrophies(view: TrophiesView | null): Trophy[] {
+  const data = view?.data;
+  return data ? data.trophies.filter((t) => !t.archived || data.mine[t.id]) : [];
+}
+
 /** Où en est le joueur sur une étape. `local` : sa demande n'est pas encore reçue par le serveur. */
 export interface MyStep {
   valid?: TrophyValid;

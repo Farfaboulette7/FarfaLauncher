@@ -318,6 +318,23 @@
   color: var(--nier-high);
 }
 .card-badge--muted { background: var(--nier-low); }
+/* Trophées obtenus sur proposés, en bas à droite ; les étiquettes lui laissent la place. */
+.card-trophies {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 6px;
+  font-size: var(--fs-xs);
+  line-height: 1.35;
+  background: var(--nier-low);
+  color: var(--nier-high);
+}
+.card-trophies .trophy-icon { width: 1.2em; stroke-width: 3; }
+.card-cover:has(> .card-trophies) .card-tags { max-width: calc(100% - 5 * var(--fs-xs)); }
 /* Ce qui distingue une ROM de ses homonymes (région, révision…), au-dessus du badge. */
 .card-variant {
   max-width: 100%;
@@ -412,7 +429,7 @@
 /* Barre fine d'avancement (ThinBar, components/Downloads.tsx). */
 .thin-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: 4px; overflow: hidden; background: var(--nier-high); }
 .thin-bar > span { display: block; height: 100%; background: var(--nier-alert-fill); transform-origin: left; transition: transform 0.25s linear; }
-.card-cover:has(> .thin-bar) .card-tags { bottom: 4px; }
+.card-cover:has(> .thin-bar) :is(.card-tags, .card-trophies) { bottom: 4px; }
 .dl-button .thin-bar { height: 3px; background: transparent; }
 .dl-button .thin-bar > span { background: var(--nier-low); }
 .dl-button:is(:hover, :focus-visible) .thin-bar > span { background: var(--nier-high); }

@@ -4,10 +4,10 @@
 import { useRef, useState } from "react";
 import { backend, TrophiesView, Trophy, TrophyObtained } from "../api/backend";
 import { useReveal } from "../reveal";
-import { MyProposal, myProposals, myReviews, myStep, shotUrl, useTrophies } from "../hooks/useTrophies";
+import { MyProposal, myProposals, myReviews, myStep, offeredTrophies, shotUrl, useTrophies } from "../hooks/useTrophies";
 import { PlayerAvatar } from "./FriendsMenu";
 import { SubTabs } from "./SubTabs";
-import { nameOf, Opened, OpenedTrophy, playerOf, requestOf, shownPhoto, Status, TrophyCard, TrophyFrame, WonBy } from "./Trophies";
+import { nameOf, Opened, OpenedTrophy, playerOf, requestOf, shownPhoto, Status, TrophyFrame, TrophyGrid, WonBy } from "./Trophies";
 import { HelpInvite, TrophyHelp } from "./TrophyHelp";
 import { NewTrophyButton, TrophyFormDialog } from "./TrophyForm";
 import { RequestCard, stepName, trophyDate, useRun } from "./TrophyReview";
@@ -81,24 +81,11 @@ export function TrophiesTab({ query, sub, onSub, onSlide }: { query: string; sub
   );
 }
 
-function Cards({ view, trophies, open }: { view: TrophiesView; trophies: Trophy[]; open: Page["open"] }) {
-  return (
-    <ul className="trophy-grid">
-      {trophies.map((t) => (
-        <li key={t.id}>
-          <TrophyCard view={view} trophy={t} onClick={() => open({ trophy: t.id })} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 // ---------------------------------------------------------------- tous
 
 function All({ view, query, open }: Page) {
   const data = view.data!;
-  // Archivé : seulement chez ceux qui l'ont ou l'avaient commencé (et dans « Derniers obtenus »).
-  const trophies = data.trophies.filter((t) => found(query, t.title, t.game) && (!t.archived || data.mine[t.id]));
+  const trophies = offeredTrophies(view).filter((t) => found(query, t.title, t.game));
   // Par jeu, dans l'ordre des trophées choisi par l'administrateur.
   const games = new Map<number, Trophy[]>();
   for (const t of trophies) games.set(t.rom, [...(games.get(t.rom) ?? []), t]);
@@ -139,7 +126,7 @@ function All({ view, query, open }: Page) {
               {list.filter((t) => data.mine[t.id]?.obtained).length} sur {list.length}
             </span>
           </h3>
-          <Cards view={view} trophies={list} open={open} />
+          <TrophyGrid view={view} trophies={list} open={open} />
         </section>
       ))}
     </>
@@ -237,7 +224,7 @@ function Others({ view, query, open, player, last, onPlayer }: Page & { player: 
             Créés par {opened.username}
             <span className="lib-day-count">{created.length}</span>
           </h3>
-          <Cards view={view} trophies={created} open={open} />
+          <TrophyGrid view={view} trophies={created} open={open} />
         </section>
       )}
     </>
@@ -266,7 +253,7 @@ function Mine({ view, query, open }: Page) {
           <h3 className="lib-day-title">
             Obtenus<span className="lib-day-count">{won.length}</span>
           </h3>
-          <Cards view={view} trophies={won} open={open} />
+          <TrophyGrid view={view} trophies={won} open={open} />
         </section>
       )}
       {asked.length > 0 && (
@@ -359,7 +346,7 @@ function Creations({ view, query, open }: Page) {
           <h3 className="lib-day-title">
             Trophées créés<span className="lib-day-count">{active.length}</span>
           </h3>
-          <Cards view={view} trophies={active} open={open} />
+          <TrophyGrid view={view} trophies={active} open={open} />
         </section>
       )}
       {archived.length > 0 && (
@@ -367,7 +354,7 @@ function Creations({ view, query, open }: Page) {
           <h3 className="lib-day-title">
             Archivés<span className="lib-day-count">{archived.length}</span>
           </h3>
-          <Cards view={view} trophies={archived} open={open} />
+          <TrophyGrid view={view} trophies={archived} open={open} />
         </section>
       )}
       {answers.length > 0 && (

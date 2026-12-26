@@ -24,7 +24,7 @@ import {
   Target,
 } from "../api/backend";
 import { useCachedImage, useFirstImage } from "../hooks/useCachedImage";
-import { myReviews, useTrophies } from "../hooks/useTrophies";
+import { myReviews, offeredTrophies, useTrophies } from "../hooks/useTrophies";
 import { BoxArt, InkImage } from "../components/BoxArt";
 import { Marquee } from "../components/Marquee";
 import { loadSounds, play as playSound } from "../sounds";
@@ -52,7 +52,7 @@ import { MusicMenu } from "../components/MusicMenu";
 import { FriendsMenu } from "../components/FriendsMenu";
 import { StatsDialog } from "../components/StatsDialog";
 import { UnsortedShots } from "../components/UnsortedShots";
-import { TrophyNews } from "../components/Trophies";
+import { TrophyIcon, TrophyNews } from "../components/Trophies";
 import { TrophiesTab, TrophySub } from "../components/TrophiesTab";
 import { hotkeyNotice, useHotkeys } from "../components/HotkeySetting";
 import { announceRefresh } from "../refresh";
@@ -775,7 +775,17 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
   /** Ouvre la fiche d'un jeu en zoomant vers sa jaquette. */
   const listScroll = useRef(0);
   // Gardés en mémoire pendant qu'une fiche est ouverte : au retour, l'onglet Trophées reprend sa place.
-  const toReview = myReviews(useTrophies().view).length;
+  const trophies = useTrophies().view;
+  const toReview = myReviews(trophies).length;
+  /** Trophées obtenus et proposés, par jeu. */
+  const trophyCounts = useMemo(() => {
+    const counts = new Map<number, { won: number; total: number }>();
+    for (const t of offeredTrophies(trophies)) {
+      const c = counts.get(t.rom) ?? { won: 0, total: 0 };
+      counts.set(t.rom, { won: c.won + (trophies?.data?.mine[t.id]?.obtained ? 1 : 0), total: c.total + 1 });
+    }
+    return counts;
+  }, [trophies]);
   useLayoutEffect(() => {
     if (tab === "trophies" && selectedId === null && grid.current) grid.current.scrollTop = listScroll.current;
   }, [tab, selectedId]);
@@ -986,6 +996,8 @@ export function Library({ session, onLogout, onCheckUpdates, update, onUpdate }:
         busy={p ? busyLabel(p) : null}
         pct={p ? percent(p) : null}
         favorite={favorites.ids.has(g.id)}
+        trophies={trophyCounts.get(g.id)?.total ?? 0}
+        won={trophyCounts.get(g.id)?.won ?? 0}
         onOpen={onOpenCard}
       />
     );
@@ -1455,6 +1467,8 @@ const GameCard = memo(function GameCard({
   busy,
   pct,
   favorite,
+  trophies,
+  won,
   onOpen,
 }: {
   game: Game;
@@ -1464,6 +1478,9 @@ const GameCard = memo(function GameCard({
   busy: string | null;
   pct: number | null;
   favorite: boolean;
+  /** Trophées proposés sur ce jeu (0 : pas de compteur) et, parmi eux, ceux du joueur. */
+  trophies: number;
+  won: number;
   onOpen: (id: number, el: HTMLElement) => void;
 }) {
   const badge = busy
@@ -1485,6 +1502,12 @@ const GameCard = memo(function GameCard({
             {game.variant && <span className="card-variant">{game.variant}</span>}
             {badge && <span className={`card-badge ${badge.cls}`}>{badge.label}</span>}
           </div>
+        )}
+        {trophies > 0 && (
+          <span className="card-trophies" title={`Trophées obtenus : ${won} sur ${trophies}`}>
+            <TrophyIcon />
+            {won}/{trophies}
+          </span>
         )}
         {pct !== null && <ThinBar pct={pct} />}
         {favorite && (
