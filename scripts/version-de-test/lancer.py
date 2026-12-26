@@ -15,6 +15,7 @@ import socket
 import subprocess
 import sys
 import time
+import zlib
 from pathlib import Path
 
 VRAI = "fr.farfaboulette.farfalauncher"
@@ -33,10 +34,11 @@ def lire(chemin, defaut):
         return defaut
 
 
-def jeu(rom_id, nom, dossier):
-    """Un jeu tel que RomM le décrit."""
-    return {"id": rom_id, "platform_id": 1, "platform_slug": "win", "platform_fs_slug": "ordinateur", "platform_name": "Ordinateur",
-            "name": nom, "fs_name": dossier, "full_path": f"roms/ordinateur/{dossier}", "summary": "Jeu de la version de test.",
+def jeu(rom_id, nom, dossier, console="win"):
+    """Un jeu tel que RomM le décrit. `console` : slug RomM."""
+    fs, plateforme = ("ordinateur", "Ordinateur") if console == "win" else (console, console.upper())
+    return {"id": rom_id, "platform_id": 1 if console == "win" else 2 + zlib.crc32(console.encode()), "platform_slug": console, "platform_fs_slug": fs, "platform_name": plateforme,
+            "name": nom, "fs_name": dossier, "full_path": f"roms/{fs}/{dossier}", "summary": "Jeu de la version de test.",
             "created_at": "2026-11-01T00:00:00Z", "updated_at": "2026-11-01T00:00:00Z", "files": []}
 
 
@@ -52,7 +54,9 @@ def preparer(config):
         installes.append(entree)
         # Identifiant négatif : un émulateur partagé, pas un jeu.
         if entree["romId"] > 0 and fiche.get("name"):
-            liste.append(jeu(entree["romId"], fiche["name"], Path(entree["gameDir"]).name))
+            # Jeu d'émulateur : sa ROM est dans Roms/<console>/<jeu>.
+            rom = (fiche.get("shared") or {}).get("romDir")
+            liste.append(jeu(entree["romId"], fiche["name"], Path(entree["gameDir"]).name, Path(rom).parent.name if rom else "win"))
     # Jeux installés sur le Steam Deck, relevés par deck.py.
     connus = {j["id"] for j in liste}
     liste += [jeu(i, nom, dossier) for i, nom, dossier in lire(config / "jeux-deck.json", []) if i not in connus]
