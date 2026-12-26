@@ -374,6 +374,8 @@ export interface ConsoleButton {
   pad: string;
   /** Source par défaut au clavier et à la souris (`key:KeyW`, `mouse:left`…). */
   keys: string;
+  /** Raccourci de l'émulateur : peut n'avoir aucune touche (source vide), joueur 1 seulement. */
+  hotkey: boolean;
 }
 
 /** Boutons réassignés d'un joueur : bouton de la console → source. */

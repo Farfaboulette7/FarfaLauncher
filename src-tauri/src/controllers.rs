@@ -127,6 +127,22 @@ pub fn apply(format: &str, players: &[Option<PlayerPad>], pads: &[PadInfo], exe_
     }
 }
 
+/// Pose les raccourcis de Dolphin (accéléré, états) du joueur 1, après [`apply`]. Launcher PC
+/// seulement : le Deck a L4 et L5 (deck_buttons.rs).
+#[cfg(feature = "gui")]
+pub fn apply_hotkeys(format: &str, players: &[Option<PlayerPad>], pads: &[PadInfo], exe_dir: &Path, binds: &[Option<crate::controls::PlayerBinds>], gamecube: bool) -> Result<(), String> {
+    if format_name(format) != "dolphin" {
+        return Ok(());
+    }
+    let n = ports(format);
+    let pad = resolve(players, pads, n).into_iter().next().flatten();
+    let keyboard = crate::controls::keyboard_here() && keyboard_ports(players, pads, n).first() == Some(&true);
+    if pad.is_none() && !keyboard {
+        return Ok(());
+    }
+    dolphin::apply_hotkeys(pad.as_ref().filter(|_| !keyboard), binds.first().and_then(Option::as_ref), pads, exe_dir, gamecube)
+}
+
 pub(crate) fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
@@ -313,16 +329,131 @@ mod dolphin {
         lines
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], keyboard: &[bool], binds: &[Option<crate::controls::PlayerBinds>], all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
+    /// Dossier de réglages de Dolphin.
+    fn config_dir(exe_dir: &Path) -> Result<PathBuf, String> {
         // Dolphin portable (portable.txt, aussi dans le .app sur Mac) : User/ à côté. Pas sous
         // Linux : l'AppImage ignore portable.txt (son exécutable est dans l'image) et lit
         // ~/.config/dolphin-emu, comme le dit la fiche. Écrire dans User/ y laissait Dolphin
         // avec sa configuration par défaut, au clavier (manette sans effet sur le Deck).
-        let dir = if exe_dir.join("portable.txt").is_file() && !cfg!(target_os = "linux") {
-            exe_dir.join("User").join("Config")
+        if exe_dir.join("portable.txt").is_file() && !cfg!(target_os = "linux") {
+            Ok(exe_dir.join("User").join("Config"))
         } else {
-            path_for("{exedir}/User/Config", "{config}/dolphin-emu", exe_dir)?
-        };
+            path_for("{exedir}/User/Config", "{config}/dolphin-emu", exe_dir)
+        }
+    }
+
+    /// Raccourcis par défaut de Dolphin (`HotkeyManager::LoadDefaults`). Sans Hotkeys.ini, Dolphin les
+    /// a tous ; dès que le fichier existe, il n'a plus que ceux qui y sont : on les écrit tous.
+    const HOTKEYS: &str = "\
+General/Open = @(Ctrl+O)
+General/Toggle Pause = F10
+General/Stop = Escape
+General/Toggle Fullscreen = @(Alt+Return)
+General/Take Screenshot = F9
+General/Open Achievements = @(Alt+A)
+Emulation Speed/Disable Emulation Speed Limit = Tab
+Stepping/Step Into = F11
+Stepping/Step Over = @(Shift+F10)
+Stepping/Step Out = @(Shift+F11)
+Breakpoint/Toggle Breakpoint = @(Shift+F9)
+Wii/Connect Wii Remote 1 = @(Alt+F5)
+Wii/Connect Wii Remote 2 = @(Alt+F6)
+Wii/Connect Wii Remote 3 = @(Alt+F7)
+Wii/Connect Wii Remote 4 = @(Alt+F8)
+Wii/Connect Balance Board = @(Alt+F9)
+Other State Hotkeys/Undo Load State = F12
+Other State Hotkeys/Undo Save State = @(Shift+F12)
+GBA Core/Load ROM = @(`Ctrl`+`Shift`+`O`)
+GBA Core/Unload ROM = @(`Ctrl`+`Shift`+`W`)
+GBA Core/Reset = @(`Ctrl`+`Shift`+`R`)
+GBA Volume/Volume Down = `KP_Subtract`
+GBA Volume/Volume Up = `KP_Add`
+GBA Volume/Volume Toggle Mute = `M`
+GBA Window Size/1x = `KP_1`
+GBA Window Size/2x = `KP_2`
+GBA Window Size/3x = `KP_3`
+GBA Window Size/4x = `KP_4`
+USB Emulation Devices/Show Skylanders Portal = @(Ctrl+P)
+USB Emulation Devices/Show Infinity Base = @(Ctrl+I)
+";
+
+    fn default_hotkeys() -> String {
+        let mut text = format!("[Hotkeys]\nDevice = {}\n{HOTKEYS}", crate::controls::dolphin_keyboard_device());
+        for i in 1..=8 {
+            text += &format!("Load State/Load State Slot {i} = F{i}\nSave State/Save State Slot {i} = @(Shift+F{i})\n");
+        }
+        if cfg!(windows) {
+            for (x11, dinput) in [("Escape", "ESCAPE"), ("Return", "RETURN"), ("= Tab", "= TAB"), ("KP_Subtract", "SUBTRACT"), ("KP_Add", "ADD"), ("KP_", "NUMPAD")] {
+                text = text.replace(x11, dinput);
+            }
+        }
+        text
+    }
+
+    /// Entrée d'un périphérique précis : marche quel que soit le `Device` de Hotkeys.ini.
+    fn input(device: &str, expression: &str) -> String {
+        format!("`{device}:{}`", expression.trim_matches('`'))
+    }
+
+    /// Hotkeys.ini avec les raccourcis du joueur 1. `pad` : sa manette (`None` : clavier et souris).
+    /// `game` : GCPadNew.ini. Un raccourci changé dans Dolphin est gardé, sauf si le joueur a réglé ses
+    /// boutons dans le launcher. `gamecube` faux (Wii) : ceux du launcher sont seulement retirés.
+    pub(super) fn hotkeys(before: &str, game: &str, pad: Option<&str>, mine: Option<&crate::controls::PlayerBinds>, gamecube: bool) -> String {
+        use crate::controls::{dolphin_keyboard_device, dolphin_keys, dolphin_pad, gc_buttons, gc_hotkeys};
+        let kb = dolphin_keyboard_device();
+        let defaults = default_hotkeys();
+        let missing = !before.contains("[Hotkeys]");
+        let mut text = if missing { defaults.clone() } else { before.to_string() };
+        let mut changed = false;
+        for b in gc_hotkeys() {
+            let expression = |source: &str| if pad.is_some() { dolphin_pad(source).map(str::to_string) } else { dolphin_keys(source) };
+            // Par défaut, jamais une touche qui sert déjà au jeu.
+            let taken = |source: &str| {
+                let e = expression(source);
+                gc_buttons().iter().flat_map(|g| g.dolphin).filter_map(|k| ini_value(game, "GCPad1", k)).any(|v| v.split('|').any(|x| Some(x.trim()) == e.as_deref()))
+            };
+            let chosen = mine.and_then(|p| if pad.is_some() { p.pad.get(b.id) } else { p.keys.get(b.id) }).map(String::as_str);
+            let default = if pad.is_some() { b.pad } else { b.keys };
+            let source = if !gamecube { "" } else { chosen.unwrap_or(if taken(default) { "" } else { default }) };
+            for k in b.dolphin {
+                let plain = ini_value(&defaults, "Hotkeys", k).unwrap_or_default();
+                // La touche de Dolphin au clavier reste, à côté de celle de la manette.
+                let own = match plain.strip_prefix("@(").and_then(|p| p.strip_suffix(')')) {
+                    Some(keys) => format!("@({})", keys.split('+').map(|x| input(kb, x)).collect::<Vec<_>>().join("+")),
+                    None => input(kb, plain),
+                };
+                let value = match (pad, expression(source)) {
+                    (Some(device), Some(e)) => format!("{own} | {}", input(device, &e)),
+                    (None, Some(e)) => input(kb, &e),
+                    (None, None) if gamecube && chosen.is_some() => String::new(),
+                    _ => own.clone(),
+                };
+                let current = ini_value(&text, "Hotkeys", k);
+                let ours = current.is_some_and(|c| c.contains(&format!("`{kb}:")));
+                let untouched = current.is_none_or(|c| c.is_empty() || c == plain) || ours;
+                let keep = current == Some(value.as_str())
+                    || (!gamecube && !ours)
+                    || (value == own && !ours && (mine.is_none() || current == Some(plain)))
+                    || (!untouched && mine.is_none());
+                if !keep {
+                    text = set_ini(&text, &format!("Hotkeys.{k}"), &value);
+                    changed = true;
+                }
+            }
+        }
+        if changed { text } else { before.to_string() }
+    }
+
+    pub fn apply_hotkeys(pad: Option<&PadInfo>, mine: Option<&crate::controls::PlayerBinds>, all: &[PadInfo], exe_dir: &Path, gamecube: bool) -> Result<(), String> {
+        let dir = config_dir(exe_dir)?;
+        let path = dir.join("Hotkeys.ini");
+        let before = read(&path);
+        let device = pad.map(|p| device(p, all));
+        write(&path, &before, &hotkeys(&before, &read(&dir.join("GCPadNew.ini")), device.as_deref(), mine, gamecube))
+    }
+
+    pub fn apply(ports: &[Option<PadInfo>], keyboard: &[bool], binds: &[Option<crate::controls::PlayerBinds>], all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
+        let dir = config_dir(exe_dir)?;
         let (gc_path, wii_path, main_path) = (dir.join("GCPadNew.ini"), dir.join("WiimoteNew.ini"), dir.join("Dolphin.ini"));
         let (gc_before, wii_before, main_before) = (read(&gc_path), read(&wii_path), read(&main_path));
         let (mut gc_text, mut wii_text, mut main_text) = (gc_before.clone(), wii_before.clone(), main_before.clone());
@@ -1584,6 +1715,56 @@ mod tests {
         }
         assert_eq!(dolphin::device(&b, &all), "SDL/0/PS5 Controller");
         assert_eq!(dolphin::device(&c, &all), "SDL/1/PS5 Controller");
+    }
+
+    #[test]
+    fn dolphin_hotkeys() {
+        const FAST: &str = "Emulation Speed/Disable Emulation Speed Limit";
+        const LOAD: &str = "Load State/Load State Slot 1";
+        const SAVE: &str = "Save State/Save State Slot 1";
+        let kb = crate::controls::dolphin_keyboard_device();
+        let pad = Some("SDL/0/Pro Controller");
+        let tab = format!("`{kb}:{}`", if cfg!(windows) { "TAB" } else { "Tab" });
+        let fast = format!("{tab} | `SDL/0/Pro Controller:Shoulder L`");
+        let binds = |side: &str, list: &[(&str, &str)]| {
+            let map = list.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            let mut b = crate::controls::PlayerBinds::default();
+            *(if side == "pad" { &mut b.pad } else { &mut b.keys }) = map;
+            b
+        };
+        // Pas de fichier : L1 posé, et tous les autres raccourcis de Dolphin gardés.
+        let new = dolphin::hotkeys("", "", pad, None, true);
+        assert_eq!(ini_value(&new, "Hotkeys", FAST), Some(fast.as_str()));
+        assert_eq!(ini_value(&new, "Hotkeys", LOAD), Some("F1"));
+        assert_eq!(ini_value(&new, "Hotkeys", "Device"), Some(kb));
+        assert!(ini_value(&new, "Hotkeys", "General/Stop").is_some());
+        assert_eq!(dolphin::hotkeys(&new, "", pad, None, true), new, "stable d'un lancement à l'autre");
+        // Autre manette : suivie.
+        assert!(ini_value(&dolphin::hotkeys(&new, "", Some("SDL/0/PS5"), None, true), "Hotkeys", FAST).unwrap().ends_with("`SDL/0/PS5:Shoulder L`"));
+        // Jeu Wii ensuite : L1 retiré, Tab reste. Sans fichier, rien n'est créé.
+        assert_eq!(ini_value(&dolphin::hotkeys(&new, "", pad, None, false), "Hotkeys", FAST), Some(tab.as_str()));
+        assert_eq!(dolphin::hotkeys("", "", pad, None, false), "");
+        // L1 sert déjà au jeu (réglé dans Dolphin) : pas d'accéléré par défaut.
+        assert_eq!(dolphin::hotkeys("", "[GCPad1]\nButtons/Z = `Shoulder L`\n", pad, None, true), "");
+        // Raccourci changé dans Dolphin : gardé, sauf si le joueur a réglé ses boutons ici.
+        let custom = "[Hotkeys]\nDevice = SDL/0/Pro Controller\nEmulation Speed/Disable Emulation Speed Limit = `Thumb R`\n";
+        assert_eq!(dolphin::hotkeys(custom, "", pad, None, true), custom);
+        assert_eq!(dolphin::hotkeys(custom, "", pad, Some(&binds("pad", &[])), false), custom);
+        let mine = binds("pad", &[("fast", ""), ("save-state", "select"), ("load-state", "start")]);
+        let set = dolphin::hotkeys(custom, "", pad, Some(&mine), true);
+        assert_eq!(ini_value(&set, "Hotkeys", FAST), Some(tab.as_str()));
+        assert_eq!(ini_value(&set, "Hotkeys", SAVE), Some(format!("@(`{kb}:Shift`+`{kb}:F1`) | `SDL/0/Pro Controller:Back`").as_str()));
+        assert_eq!(ini_value(&set, "Hotkeys", LOAD), Some(format!("`{kb}:F1` | `SDL/0/Pro Controller:Start`").as_str()));
+        // Le jeu suivant n'a pas ces réglages : ils ne le suivent pas.
+        let next = dolphin::hotkeys(&set, "", pad, None, true);
+        assert_eq!(ini_value(&next, "Hotkeys", LOAD), Some(format!("`{kb}:F1`").as_str()));
+        assert_eq!(ini_value(&next, "Hotkeys", FAST), Some(fast.as_str()));
+        // Au clavier : rien à écrire par défaut, la touche choisie remplace celle de Dolphin.
+        assert_eq!(dolphin::hotkeys("", "", None, None, true), "");
+        let keys = dolphin::hotkeys("", "", None, Some(&binds("keys", &[("load-state", "key:F5"), ("fast", "")])), true);
+        assert_eq!(ini_value(&keys, "Hotkeys", LOAD), Some(format!("`{kb}:F5`").as_str()));
+        assert_eq!(ini_value(&keys, "Hotkeys", FAST), Some(""));
+        assert_eq!(ini_value(&keys, "Hotkeys", SAVE), Some("@(Shift+F1)"));
     }
 
     #[test]

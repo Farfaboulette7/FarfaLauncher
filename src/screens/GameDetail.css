@@ -594,6 +594,11 @@
 .ctl-table tr.is-on .n-link { color: inherit; }
 .ctl-table th:first-child, .ctl-table-console { width: 32%; letter-spacing: var(--nier-tracking-wide); }
 .ctl-table th:last-child:not(:first-child), .ctl-table-action { width: 6.5em; text-align: right; text-overflow: clip; }
+/* Raccourcis de l'émulateur : place pour « Retirer » à côté de « Changer ». */
+.ctl-table--hotkeys { margin-top: 12px; }
+.ctl-table--hotkeys .ctl-table-action, .ctl-table--hotkeys th:last-child:not(:first-child) { width: 15em; }
+.ctl-table--hotkeys .n-link + .n-link { margin-left: 12px; }
+.ctl-table-none { color: var(--nier-text-dim); }
 .ctl-waiting { font-style: italic; color: var(--nier-text-dim); }
 
 /* Réactivité. */

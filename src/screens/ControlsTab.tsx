@@ -855,11 +855,18 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
   const livePad = padInfo ? live.pads.get(padInfo.pad) : undefined;
   const kbm = keys ? live.kbm : null;
   const [row, setRow] = useState<string | null>(null);
+  /** Pourquoi la dernière touche choisie n'a pas été prise. */
+  const [refused, setRefused] = useState<string | null>(null);
   const changeButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const binds = info?.binds ?? [];
   const mine = binds[selected] ?? null;
-  const sourceOf = (b: ConsoleButton) => (keys ? mine?.keys[b.id] : mine?.pad[b.id]) ?? (keys ? b.keys : b.pad);
+  const sourceOf = (b: ConsoleButton): string => {
+    const chosen = keys ? mine?.keys[b.id] : mine?.pad[b.id];
+    const source = chosen ?? (keys ? b.keys : b.pad);
+    // Raccourci par défaut : jamais sur une touche qui sert déjà au jeu (même règle que controllers.rs).
+    return chosen === undefined && b.hotkey && info?.buttons.some((g) => !g.hotkey && sourceOf(g) === source) ? "" : source;
+  };
 
   async function save(next: PlayerBinds) {
     const all = Array.from({ length: Math.max(binds.length, selected + 1) }, (_, i) => (i === selected ? next : (binds[i] ?? null)));
@@ -876,7 +883,11 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
     const next: PlayerBinds = { pad: { ...(mine?.pad ?? {}) }, keys: { ...(mine?.keys ?? {}) } };
     // Source déjà prise par un autre bouton : les deux échangent leur place.
     const before = info.buttons.find((b) => b.id === id);
-    const other = info.buttons.find((b) => b.id !== id && sourceOf(b) === source);
+    const other = source && info.buttons.find((b) => b.id !== id && sourceOf(b) === source);
+    // Un raccourci sans touche n'a rien à donner en échange : le jeu perdrait son bouton.
+    if (before && other && !other.hotkey && !sourceOf(before)) {
+      return setRefused(`${sourceName(source, layout)} sert déjà à ${other.label}. Choisissez une autre touche, ou changez d'abord ${other.label}.`);
+    }
     if (before && other) next[side][other.id] = sourceOf(before);
     next[side][id] = source;
     for (const b of info.buttons) if (next[side][b.id] === (keys ? b.keys : b.pad)) delete next[side][b.id];
@@ -886,6 +897,7 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
   // Capture du prochain bouton, de la prochaine touche ou du prochain clic.
   useEffect(() => {
     if (!row) return;
+    setRefused(null);
     onCapturing(true);
     let finished = false;
     const stop = (source: string | null) => {
@@ -963,7 +975,10 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
   }, [row]);
 
   // Joueur changé : capture abandonnée.
-  useEffect(() => setRow(null), [selected]);
+  useEffect(() => {
+    setRow(null);
+    setRefused(null);
+  }, [selected]);
 
   const selector = devices.length > 0 && (
     <div className="ctl-select" role="group" aria-label={byPlayer ? "Joueur affiché" : "Appareil affiché"}>
@@ -1018,6 +1033,9 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
     );
   }
 
+  // Une seule manette commande l'émulateur : celle du joueur 1.
+  const hotkeys = selected === 0 ? info.buttons.filter((b) => b.hotkey) : [];
+
   return (
     <div className="ctl-buttons">
       {head &&
@@ -1036,11 +1054,11 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
         )}
       {!slot && <p className="n-hint">Aucune manette pour ce joueur : réglage de la manette qu'il aura.</p>}
       <div className="ctl-table-cols">
-        {buttonColumns(info.buttons).map((half, n) => (
-          <table key={n} className="ctl-table">
+        {[...buttonColumns(info.buttons.filter((b) => !b.hotkey)), hotkeys].filter((h) => h.length > 0).map((half, n) => (
+          <table key={n} className={`ctl-table${half === hotkeys ? " ctl-table--hotkeys" : ""}`}>
             <thead>
               <tr>
-                <th>GameCube</th>
+                <th>{half === hotkeys ? info.emulator : "GameCube"}</th>
                 <th className="ctl-table-device">{deviceName}</th>
                 <th aria-label="Action" />
               </tr>
@@ -1057,11 +1075,21 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
                         <span className="ctl-waiting" role="status">
                           {keys ? "Touche ou clic…" : "Appuie sur un bouton…"}
                         </span>
-                      ) : (
+                      ) : source ? (
                         sourceName(source, layout)
+                      ) : (
+                        <span className="ctl-table-none">Aucune touche</span>
                       )}
                     </td>
                     <td className="ctl-table-action">
+                      {b.hotkey && source && !waiting && (
+                        <button className="n-link" disabled={capturing} aria-label={`Retirer la touche : ${b.label}`} onClick={() => {
+                          changeButtons.current.get(b.id)?.focus({ preventScroll: true }); // ce lien-ci disparaît
+                          record(b.id, "");
+                        }}>
+                          Retirer
+                        </button>
+                      )}
                       <button
                         ref={(el) => {
                           if (el) changeButtons.current.set(b.id, el);
@@ -1082,6 +1110,16 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
           </table>
         ))}
       </div>
+      {refused && (
+        <p className="n-alert" role="alert">
+          {refused}
+        </p>
+      )}
+      {hotkeys.length > 0 && !row && (
+        <p className="n-hint">
+          Accéléré : tant que la touche est maintenue. {keys ? "Sans touche choisie, celles de Dolphin restent : Maj + F1 pour sauver, F1 pour charger." : "Au clavier, les touches de Dolphin marchent aussi : Tab, Maj + F1 pour sauver, F1 pour charger."}
+        </p>
+      )}
       {row && <p className="n-hint">{keys ? "Échap pour annuler." : "Maintiens B ou appuie sur Échap pour annuler."}</p>}
     </div>
   );

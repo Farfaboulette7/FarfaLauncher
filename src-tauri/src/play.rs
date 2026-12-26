@@ -187,6 +187,10 @@ pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: 
             if let Err(e) = crate::controllers::apply(&format, &st.players, pads, &exe_dir, &binds) {
                 tracing::warn!("manettes non attribuées: {e}");
             }
+            #[cfg(feature = "gui")]
+            if let Err(e) = crate::controllers::apply_hotkeys(&format, &st.players, pads, &exe_dir, &binds, crate::controls::is_gamecube(state, st.rom_id)) {
+                tracing::warn!("raccourcis non posés: {e}");
+            }
         }
         // Steam Deck : raccourcis de L4 et L5 (deck_buttons.rs) chez les émulateurs qui n'en ont pas.
         #[cfg(all(target_os = "linux", not(feature = "gui")))]

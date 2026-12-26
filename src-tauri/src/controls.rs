@@ -6,7 +6,8 @@
 //! jamais été touché : la configuration de l'émulateur reste alors telle quelle (réglages faits
 //! dans Dolphin gardés) ; « Par défaut » laisse une entrée vide, qui remet les boutons du launcher.
 //!
-//! Aujourd'hui, seul Dolphin (GameCube) sait recevoir ces réglages (controllers.rs).
+//! Aujourd'hui, seul Dolphin (GameCube) sait recevoir ces réglages (controllers.rs), avec ses
+//! raccourcis d'émulateur ([`gc_hotkeys`]) sur le launcher PC.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -150,15 +151,17 @@ pub struct ConsoleButton {
     pub pad: &'static str,
     /// Source par défaut au clavier et à la souris.
     pub keys: &'static str,
-    /// Clés de Dolphin (GCPadNew.ini) qui reçoivent ce bouton.
+    /// Clés de Dolphin (GCPadNew.ini, ou Hotkeys.ini pour un raccourci) qui reçoivent ce bouton.
     #[serde(skip)]
     pub dolphin: &'static [&'static str],
+    /// Raccourci de l'émulateur : peut n'avoir aucune touche (source vide), joueur 1 seulement.
+    pub hotkey: bool,
 }
 
 /// Manette GameCube. Par défaut : comme avant (controllers.rs), et au clavier le préréglage
 /// Espace, Maj, E, R, Q, clic droit, clic gauche, Entrée, ZQSD (WASD en QWERTY), souris.
 pub fn gc_buttons() -> Vec<ConsoleButton> {
-    let b = |id, label, pad, keys, dolphin| ConsoleButton { id, label, pad, keys, dolphin };
+    let b = |id, label, pad, keys, dolphin| ConsoleButton { id, label, pad, keys, dolphin, hotkey: false };
     vec![
         b("a", "A", "south", "key:Space", &["Buttons/A"]),
         b("b", "B", "east", "key:ShiftLeft", &["Buttons/B"]),
@@ -183,6 +186,25 @@ pub fn gc_buttons() -> Vec<ConsoleButton> {
     ]
 }
 
+/// Raccourcis de Dolphin réglables avec les boutons GameCube. L'accéléré tient tant que la touche
+/// est maintenue ; les états sont ceux de l'emplacement 1.
+pub fn gc_hotkeys() -> Vec<ConsoleButton> {
+    let b = |id, label, pad, keys, dolphin| ConsoleButton { id, label, pad, keys, dolphin, hotkey: true };
+    vec![
+        b("fast", "Accéléré", "lb", "key:Tab", &["Emulation Speed/Disable Emulation Speed Limit"]),
+        b("save-state", "Sauver l'état", "", "", &["Save State/Save State Slot 1"]),
+        b("load-state", "Charger l'état", "", "", &["Load State/Load State Slot 1"]),
+    ]
+}
+
+/// Jeu GameCube, d'après la dernière bibliothèque lue. Dolphin sert aussi la Wii, où L1 secoue la
+/// Wiimote : pas de raccourcis là-bas. Jeu inconnu : `false`.
+pub fn is_gamecube(state: &AppState, rom_id: i64) -> bool {
+    let Some(lib) = state.server_url().ok().and_then(|url| crate::cache::load_library(&state.cache_dir, &url)) else { return false };
+    let platform = lib.games.iter().find(|g| g.id == rom_id).map(|g| g.platform_id);
+    lib.platforms.iter().any(|p| Some(p.id) == platform && p.slug == "ngc")
+}
+
 /// Boutons d'une famille (vide : famille inconnue).
 pub fn buttons_of(layout: &str) -> Vec<ConsoleButton> {
     match layout {
@@ -200,6 +222,8 @@ pub fn keyboard_here() -> bool {
 pub fn dolphin_keyboard_device() -> &'static str {
     if cfg!(windows) {
         "DInput/0/Keyboard Mouse"
+    } else if cfg!(target_os = "macos") {
+        "Quartz/0/Keyboard & Mouse"
     } else {
         "XInput2/0/Virtual core pointer"
     }
@@ -423,10 +447,15 @@ pub fn info_of(state: &AppState, rom_id: i64) -> AppResult<ControlsInfo> {
         return Ok(ControlsInfo { ports, layout: None, buttons: Vec::new(), keyboard: false, scope: Default::default(), binds: Vec::new(), emulator: None });
     };
     let (scope, binds) = current(&state.config_dir, &Target { rom_id, emulator: &id, layout });
+    let mut buttons = buttons_of(layout);
+    // Le Deck a ses propres raccourcis (L4 et L5, deck_buttons.rs).
+    if cfg!(feature = "gui") && layout == "gc" && is_gamecube(state, rom_id) {
+        buttons.extend(gc_hotkeys());
+    }
     Ok(ControlsInfo {
         ports,
         layout: Some(layout),
-        buttons: buttons_of(layout),
+        buttons,
         keyboard: keyboard_here(),
         scope,
         binds,
