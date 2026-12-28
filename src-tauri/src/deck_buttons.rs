@@ -1,9 +1,11 @@
-//! Steam Deck, pendant un jeu d'émulateur : L4 ouvre le menu de l'émulateur (ou le sort du
-//! plein écran, pour atteindre sa barre de menus), L5 accélère le jeu. Steam ne transmet pas
-//! les boutons arrière aux jeux : la manette du Deck est lue directement (hidraw, lisible par
+//! Steam Deck, pendant un jeu d'émulateur : raccourcis de l'émulateur sur les boutons du Deck.
+//! Par défaut, L4 ouvre le menu (ou sort du plein écran, pour atteindre la barre de menus) et L5
+//! accélère le jeu ; Dolphin sait aussi sauver et charger l'état, sans bouton par défaut. Le joueur
+//! les change dans la page « Contrôles » de NieRDeck (controls.rs). Steam ne transmet pas les
+//! boutons arrière aux jeux : la manette du Deck est lue directement (hidraw, lisible par
 //! l'utilisateur sous SteamOS) et les touches sont tapées par `xdotool` dans la fenêtre du jeu.
-//! Ce sont les touches par défaut des émulateurs, ou celles que `write_hotkeys` leur pose. Une touche que la disposition Steam du
-//! jeu donne aussi à L4 ou L5 part en plus : ces dispositions doivent laisser L4 et L5 libres.
+//! Ce sont les touches par défaut des émulateurs, ou celles que `write_hotkeys` leur pose. Une touche
+//! que la disposition Steam du jeu donne aussi à ces boutons part en plus.
 
 use std::io::Read;
 use std::path::PathBuf;
@@ -11,40 +13,56 @@ use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-/// Avance rapide : maintenue tant que L5 l'est, ou basculée à chaque appui.
+/// Touche (syntaxe xdotool) : tapée à chaque appui, ou tenue tant que le bouton l'est.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Fast {
+pub enum Press {
+    Tap(&'static str),
     Hold(&'static str),
-    Toggle(&'static str),
 }
+use Press::{Hold, Tap};
 
-/// Touches (syntaxe xdotool) d'un émulateur : menu (L4) et avance rapide (L5).
+/// Raccourci d'un émulateur. `pad` : bouton du Deck par défaut (vide : aucun).
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Keys {
-    pub menu: Option<&'static str>,
-    pub fast: Option<Fast>,
+pub struct Shortcut {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub pad: &'static str,
+    press: Press,
 }
 
 const YUZU: &[&str] = &["citron", "lichii", "eden", "eden-ssbu", "fritchii", "eglantine"];
 
-pub fn keys_for(emulator_id: &str) -> Option<Keys> {
+/// Raccourcis d'un émulateur (vide : aucun).
+pub fn shortcuts(emulator_id: &str) -> Vec<Shortcut> {
     let (menu, fast) = match emulator_id {
         // Menu de pause en plein écran.
-        "duckstation" | "ppsspp" => (Some("Escape"), Some(Fast::Hold("Tab"))),
-        "pcsx2" => (Some("Escape"), Some(Fast::Hold("period"))),
+        "duckstation" | "ppsspp" => ("Escape", Hold("Tab")),
+        "pcsx2" => ("Escape", Hold("period")),
         // Bascule du plein écran : la fenêtre et sa barre de menus reviennent.
         // yuzu et ses dérivés : pas d'avance rapide maintenue, Ctrl+U coupe la limite d'images.
-        id if YUZU.contains(&id) => (Some("F11"), Some(Fast::Toggle("ctrl+u"))),
-        "mgba" => (Some("ctrl+f"), Some(Fast::Hold("Tab"))),
+        id if YUZU.contains(&id) => ("F11", Tap("ctrl+u")),
+        "mgba" => ("ctrl+f", Hold("Tab")),
         // Avec `deck_args` : le jeu est dans la fenêtre principale, qui a les menus.
-        "dolphin" => (Some("alt+Return"), Some(Fast::Hold("Tab"))),
+        "dolphin" => ("alt+Return", Hold("Tab")),
         // Touches posées par `write_hotkeys` (aucune par défaut chez eux).
-        "azahar" | "melonds" | "snes9x" => (Some("F11"), Some(Fast::Hold("Tab"))),
+        "azahar" | "melonds" | "snes9x" => ("F11", Hold("Tab")),
         // puNES : Échap montre la barre de menus en plein écran.
-        "punes" => (Some("Escape"), Some(Fast::Hold("Tab"))),
-        _ => return None,
+        "punes" => ("Escape", Hold("Tab")),
+        _ => return Vec::new(),
     };
-    Some(Keys { menu, fast })
+    let s = |id, label, pad, press| Shortcut { id, label, pad, press };
+    let mut out = vec![s("menu", "Menu de l'émulateur", "l4", Tap(menu)), s("fast", "Accéléré", "l5", fast)];
+    if emulator_id == "dolphin" {
+        // Emplacement 1, touches par défaut de Dolphin.
+        out.extend([s("save-state", "Sauver l'état", "", Tap("shift+F1")), s("load-state", "Charger l'état", "", Tap("F1"))]);
+    }
+    out
+}
+
+/// Raccourcis qui ont un bouton : celui du joueur (`mine`), sinon celui par défaut.
+pub fn bound(emulator_id: &str, mine: Option<&crate::controls::PlayerBinds>) -> Vec<(u64, Press)> {
+    let source = |s: &Shortcut| mine.and_then(|m| m.pad.get(s.id)).map_or(s.pad, String::as_str).to_string();
+    shortcuts(emulator_id).iter().filter_map(|s| Some((mask(&source(s))?, s.press))).collect()
 }
 
 /// Arguments du Deck : Dolphin sans `-b` (qui cache la fenêtre principale et ses menus) et
@@ -74,7 +92,7 @@ fn hotkeys(emulator_id: &str) -> Option<(&'static str, &'static [(&'static str, 
         "snes9x" => ("{config}/snes9x/snes9x.conf", &[("Shortcuts.EmuTurbo", "Keyboard Tab"), ("Shortcuts.GTK_fullscreen", "Keyboard F11")]),
         // Avance rapide maintenue plutôt que basculée (Tab bascule par défaut) ; F11 y est la
         // remise à zéro, d'où Échap.
-        "punes" => ("{exedir}/input.cfg", &[("shortcuts.fast forward", "NULL,NULL"), ("shortcuts.hold fast forward", "Tab,NULL"), ("shortcuts.toggle menubar in fullscreen", "Esc,NULL")]),
+        "punes" => ("{config}/puNES/input.cfg", &[("shortcuts.fast forward", "NULL,NULL"), ("shortcuts.hold fast forward", "Tab,NULL"), ("shortcuts.toggle menubar in fullscreen", "Esc,NULL")]),
         _ => return None,
     })
 }
@@ -97,10 +115,38 @@ pub fn write_hotkeys(emulator_id: &str, exe_dir: &std::path::Path) {
     }
 }
 
-/// État L4 / L5 d'un rapport de la manette (`ID_CONTROLLER_DECK_STATE`, bits comme dans SDL :
-/// L5 = 0x8000 des boutons bas, octets 8-11 ; L4 = 0x200 des boutons hauts, octets 12-15).
-fn back_buttons(report: &[u8]) -> Option<(bool, bool)> {
-    (report.len() >= 16 && report[0] == 0x01 && report[2] == 0x09).then(|| (report[13] & 0x02 != 0, report[9] & 0x80 != 0))
+/// Bit d'un bouton dans un rapport de la manette (comme dans SDL : `ulButtonsL`, puis `ulButtonsH`).
+fn mask(source: &str) -> Option<u64> {
+    let bit = match source {
+        "rt" => 0,
+        "lt" => 1,
+        "rb" => 2,
+        "lb" => 3,
+        "north" => 4,
+        "east" => 5,
+        "west" => 6,
+        "south" => 7,
+        "up" => 8,
+        "right" => 9,
+        "left" => 10,
+        "down" => 11,
+        "select" => 12,
+        "start" => 14,
+        "l5" => 15,
+        "r5" => 16,
+        "ls" => 22,
+        "rs" => 26,
+        "l4" => 41,
+        "r4" => 42,
+        _ => return None,
+    };
+    Some(1 << bit)
+}
+
+/// Boutons tenus d'après un rapport de la manette (`ID_CONTROLLER_DECK_STATE`).
+fn held(report: &[u8]) -> Option<u64> {
+    let bits = report.get(8..16)?.try_into().ok()?;
+    (report[0] == 0x01 && report[2] == 0x09).then(|| u64::from_le_bytes(bits))
 }
 
 /// Nœud hidraw de la manette intégrée du Deck (28DE:1205, interface 2).
@@ -118,33 +164,38 @@ fn xdotool(action: &str, key: &str) {
     }
 }
 
-/// Surveille L4 et L5 jusqu'à ce que `done` soit levé (fil à part, la manette envoie ~250
+/// Surveille ces boutons jusqu'à ce que `done` soit levé (fil à part, la manette envoie ~250
 /// rapports/s même au repos).
-pub fn watch(keys: Keys, done: Arc<AtomicBool>) {
+pub fn watch(shortcuts: Vec<(u64, Press)>, done: Arc<AtomicBool>) {
+    if shortcuts.is_empty() {
+        return;
+    }
     std::thread::spawn(move || {
         let Some(path) = deck_hidraw() else { return };
         let mut dev = match std::fs::File::open(&path) {
             Ok(f) => f,
-            Err(e) => return tracing::warn!("boutons arrière : {} illisible ({e})", path.display()),
+            Err(e) => return tracing::warn!("raccourcis du Deck : {} illisible ({e})", path.display()),
         };
-        tracing::info!("L4 → {:?}, L5 → {:?}", keys.menu, keys.fast);
-        let (mut buf, mut was) = ([0u8; 64], (false, false));
+        tracing::info!("raccourcis du Deck : {shortcuts:x?}");
+        let (mut buf, mut was) = ([0u8; 64], 0);
         while !done.load(Ordering::Relaxed) {
             let Ok(n) = dev.read(&mut buf) else { break };
-            let Some(now) = back_buttons(&buf[..n]) else { continue };
-            if let (Some(key), true, false) = (keys.menu, now.0, was.0) {
-                xdotool("key", key);
-            }
-            match keys.fast {
-                Some(Fast::Hold(key)) if now.1 != was.1 => xdotool(if now.1 { "keydown" } else { "keyup" }, key),
-                Some(Fast::Toggle(key)) if now.1 && !was.1 => xdotool("key", key),
-                _ => {}
+            let Some(now) = held(&buf[..n]) else { continue };
+            for (mask, press) in &shortcuts {
+                match (press, was & mask != 0, now & mask != 0) {
+                    (Tap(key), false, true) => xdotool("key", key),
+                    (Hold(key), false, true) => xdotool("keydown", key),
+                    (Hold(key), true, false) => xdotool("keyup", key),
+                    _ => {}
+                }
             }
             was = now;
         }
-        // Partie finie L5 enfoncé : la touche ne doit pas rester appuyée.
-        if let (Some(Fast::Hold(key)), true) = (keys.fast, was.1) {
-            xdotool("keyup", key);
+        // Partie finie bouton enfoncé : la touche ne doit pas rester appuyée.
+        for (mask, press) in &shortcuts {
+            if let (Hold(key), true) = (press, was & mask != 0) {
+                xdotool("keyup", key);
+            }
         }
     });
 }
@@ -154,26 +205,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn back_button_bits() {
+    fn button_bits() {
         let mut r = [0u8; 64];
         r[..4].copy_from_slice(&[0x01, 0x00, 0x09, 0x40]);
-        assert_eq!(back_buttons(&r), Some((false, false)));
+        assert_eq!(held(&r), Some(0));
         r[13] = 0x02;
-        assert_eq!(back_buttons(&r), Some((true, false)));
+        assert_eq!(held(&r), mask("l4"));
         r[9] = 0x80;
-        assert_eq!(back_buttons(&r), Some((true, true)));
+        assert_eq!(held(&r), Some(mask("l4").unwrap() | mask("l5").unwrap()));
         r[2] = 0x04; // autre type de rapport
-        assert_eq!(back_buttons(&r), None);
+        assert_eq!(held(&r), None);
+        assert_eq!(held(&r[..10]), None);
+    }
+
+    #[test]
+    fn player_shortcuts() {
+        let (l4, l5, r4) = (mask("l4").unwrap(), mask("l5").unwrap(), mask("r4").unwrap());
+        assert_eq!(bound("dolphin", None), [(l4, Tap("alt+Return")), (l5, Hold("Tab"))]);
+        let mut mine = crate::controls::PlayerBinds::default();
+        for (id, source) in [("menu", ""), ("save-state", "r4"), ("load-state", "inconnu")] {
+            mine.pad.insert(id.into(), source.into());
+        }
+        assert_eq!(bound("dolphin", Some(&mine)), [(l5, Hold("Tab")), (r4, Tap("shift+F1"))]);
     }
 
     #[test]
     fn hotkeys_written() {
         let dir = std::env::temp_dir().join(format!("farfa-hotkeys-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("input.cfg"), "[shortcuts]\nfast forward = Tab,NULL\nhard reset = F11,NULL\n").unwrap();
-        write_hotkeys("punes", &dir);
-        let cfg = std::fs::read_to_string(dir.join("input.cfg")).unwrap();
-        assert!(cfg.contains("fast forward=NULL,NULL") && cfg.contains("hold fast forward=Tab,NULL") && cfg.contains("hard reset = F11,NULL"), "{cfg}");
+        std::fs::create_dir_all(dir.join("portable")).unwrap();
+        std::fs::write(dir.join("portable/melonDS.toml"), "[Instance0.Keyboard]\nHK_FastForward = -1\nHK_Reset = -1\n").unwrap();
+        write_hotkeys("melonds", &dir);
+        let toml = std::fs::read_to_string(dir.join("portable/melonDS.toml")).unwrap();
+        assert!(toml.contains("HK_FastForward=16777217") && toml.contains("HK_Reset = -1"), "{toml}");
         write_hotkeys("azahar", &dir);
         let ini = std::fs::read_to_string(dir.join("user/config/qt-config.ini")).unwrap();
         assert!(ini.starts_with("[UI]") && ini.contains("Shortcuts\\Main%20Window\\Turbo%20Mode%20%28Hold%29\\KeySeq=Tab"), "{ini}");
@@ -182,9 +245,9 @@ mod tests {
 
     #[test]
     fn emulator_keys() {
-        assert_eq!(keys_for("dolphin"), Some(Keys { menu: Some("alt+Return"), fast: Some(Fast::Hold("Tab")) }));
-        assert_eq!(keys_for("eden-ssbu").unwrap().fast, Some(Fast::Toggle("ctrl+u")));
-        assert_eq!(keys_for("citra"), None);
+        assert_eq!(bound("eden-ssbu", None)[1].1, Tap("ctrl+u"));
+        assert_eq!(shortcuts("pcsx2").len(), 2);
+        assert!(shortcuts("citra").is_empty());
         let args: Vec<String> = ["-C", "Dolphin.Display.Fullscreen=True", "-b", "-e", "/r.iso"].map(String::from).into();
         assert_eq!(deck_args("dolphin", &args).unwrap(), ["-C", "Dolphin.Display.RenderToMain=True", "-C", "Dolphin.Display.Fullscreen=True", "-e", "/r.iso"]);
         assert_eq!(deck_args("pcsx2", &args), None);

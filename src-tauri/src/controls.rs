@@ -2,12 +2,14 @@
 //! leur portée (ce jeu, tous les jeux du même émulateur, tous les jeux).
 //!
 //! Gardés dans `controles.json` du dossier de config. Seuls les changements du joueur y sont :
-//! un bouton absent garde le réglage par défaut ([`gc_buttons`]). Un joueur sans entrée n'a
+//! un bouton absent garde le réglage par défaut ([`buttons_of`]). Un joueur sans entrée n'a
 //! jamais été touché : la configuration de l'émulateur reste alors telle quelle (réglages faits
-//! dans Dolphin gardés) ; « Par défaut » laisse une entrée vide, qui remet les boutons du launcher.
+//! dans l'émulateur gardés) ; « Par défaut » laisse une entrée vide, qui remet les boutons du launcher.
 //!
-//! Aujourd'hui, seul Dolphin (GameCube) sait recevoir ces réglages (controllers.rs), avec ses
-//! raccourcis d'émulateur ([`gc_hotkeys`]) sur le launcher PC.
+//! Tous les émulateurs reçoivent les boutons de leur console (buttons.rs, posés par
+//! controllers.rs). Le clavier et la souris, et les raccourcis d'émulateur du launcher PC
+//! ([`gc_hotkeys`]), ne servent qu'aux jeux GameCube. Sur le Deck, les raccourcis de tous les
+//! émulateurs se règlent aussi ici, mais c'est deck_buttons.rs qui les joue.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -15,6 +17,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
+use crate::buttons::{buttons_of, layout_of, ConsoleButton};
 use crate::error::{AppError, AppResult, LockOrRecover};
 use crate::state::AppState;
 
@@ -93,15 +96,6 @@ impl Target<'_> {
     }
 }
 
-/// Famille de boutons qu'un format de manettes sait recevoir (`None` : boutons réglés dans
-/// l'émulateur lui-même).
-pub fn layout_of(format: &str) -> Option<&'static str> {
-    match format.split('|').next().unwrap_or("").trim() {
-        "dolphin" => Some("gc"),
-        _ => None,
-    }
-}
-
 /// Portée et boutons en vigueur pour ce jeu.
 pub fn current(dir: &Path, t: &Target) -> (Scope, Vec<Option<PlayerBinds>>) {
     let _guard = LOCK.lock_or_recover();
@@ -141,27 +135,10 @@ pub fn set_scope(dir: &Path, t: &Target, scope: Scope) -> std::io::Result<()> {
     save(dir, &store)
 }
 
-/// Bouton de la console émulée, avec ses réglages par défaut.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ConsoleButton {
-    pub id: &'static str,
-    pub label: &'static str,
-    /// Source par défaut à la manette.
-    pub pad: &'static str,
-    /// Source par défaut au clavier et à la souris.
-    pub keys: &'static str,
-    /// Clés de Dolphin (GCPadNew.ini, ou Hotkeys.ini pour un raccourci) qui reçoivent ce bouton.
-    #[serde(skip)]
-    pub dolphin: &'static [&'static str],
-    /// Raccourci de l'émulateur : peut n'avoir aucune touche (source vide), joueur 1 seulement.
-    pub hotkey: bool,
-}
-
 /// Manette GameCube. Par défaut : comme avant (controllers.rs), et au clavier le préréglage
 /// Espace, Maj, E, R, Q, clic droit, clic gauche, Entrée, ZQSD (WASD en QWERTY), souris.
 pub fn gc_buttons() -> Vec<ConsoleButton> {
-    let b = |id, label, pad, keys, dolphin| ConsoleButton { id, label, pad, keys, dolphin, hotkey: false };
+    let b = |id, label, pad, keys, config| ConsoleButton { id, label, pad, keys, config, hotkey: false };
     vec![
         b("a", "A", "south", "key:Space", &["Buttons/A"]),
         b("b", "B", "east", "key:ShiftLeft", &["Buttons/B"]),
@@ -189,7 +166,7 @@ pub fn gc_buttons() -> Vec<ConsoleButton> {
 /// Raccourcis de Dolphin réglables avec les boutons GameCube. L'accéléré tient tant que la touche
 /// est maintenue ; les états sont ceux de l'emplacement 1.
 pub fn gc_hotkeys() -> Vec<ConsoleButton> {
-    let b = |id, label, pad, keys, dolphin| ConsoleButton { id, label, pad, keys, dolphin, hotkey: true };
+    let b = |id, label, pad, keys, config| ConsoleButton { id, label, pad, keys, config, hotkey: true };
     vec![
         b("fast", "Accéléré", "lb", "key:Tab", &["Emulation Speed/Disable Emulation Speed Limit"]),
         b("save-state", "Sauver l'état", "", "", &["Save State/Save State Slot 1"]),
@@ -197,20 +174,16 @@ pub fn gc_hotkeys() -> Vec<ConsoleButton> {
     ]
 }
 
-/// Jeu GameCube, d'après la dernière bibliothèque lue. Dolphin sert aussi la Wii, où L1 secoue la
-/// Wiimote : pas de raccourcis là-bas. Jeu inconnu : `false`.
-pub fn is_gamecube(state: &AppState, rom_id: i64) -> bool {
-    let Some(lib) = state.server_url().ok().and_then(|url| crate::cache::load_library(&state.cache_dir, &url)) else { return false };
-    let platform = lib.games.iter().find(|g| g.id == rom_id).map(|g| g.platform_id);
-    lib.platforms.iter().any(|p| Some(p.id) == platform && p.slug == "ngc")
-}
-
-/// Boutons d'une famille (vide : famille inconnue).
-pub fn buttons_of(layout: &str) -> Vec<ConsoleButton> {
-    match layout {
-        "gc" => gc_buttons(),
-        _ => Vec::new(),
+/// Console d'un jeu d'émulateur (nom court RomM : `ngc`, `wii`, `gbc`…), d'après le dossier de sa
+/// ROM (`Roms/<console>/<jeu>`), sinon la dernière bibliothèque lue.
+pub fn console_of(state: &AppState, st: &crate::install::state::InstalledGame) -> Option<String> {
+    let folder = st.shared.as_ref().and_then(|s| s.rom_dir.as_ref()).and_then(|d| d.parent());
+    if let Some(slug) = folder.filter(|f| f.parent().is_some_and(|p| p.ends_with("Roms"))).and_then(|f| f.file_name()) {
+        return Some(slug.to_string_lossy().into_owned());
     }
+    let lib = state.server_url().ok().and_then(|url| crate::cache::load_library(&state.cache_dir, &url))?;
+    let platform = lib.games.iter().find(|g| g.id == st.rom_id)?.platform_id;
+    lib.platforms.iter().find(|p| p.id == platform).map(|p| p.slug.clone())
 }
 
 /// Clavier et souris possibles ici (Dolphin : DInput sous Windows, XInput2 sous Linux).
@@ -418,8 +391,10 @@ fn x11_key(code: &str) -> Option<String> {
 pub struct ControlsInfo {
     /// Joueurs dont le launcher pose la manette (0 : le jeu choisit lui-même).
     ports: usize,
-    /// Famille des boutons réglables ici (`gc`), sinon `None` : boutons réglés dans l'émulateur.
+    /// Famille des boutons réglables ici (`gc`, `psp`…), sinon `None` : réglés dans le jeu.
     layout: Option<&'static str>,
+    /// Nom de la console de cette famille.
+    console: &'static str,
     buttons: Vec<ConsoleButton>,
     /// Clavier et souris possibles comme joueur.
     keyboard: bool,
@@ -429,40 +404,75 @@ pub struct ControlsInfo {
     emulator: Option<String>,
 }
 
-pub fn target_of(state: &AppState, rom_id: i64) -> AppResult<(usize, Option<(&'static str, String, String)>)> {
-    let st = crate::install::state::find(&state.config_dir, rom_id).ok_or(AppError::NotInstalled)?;
+/// Famille de boutons d'un jeu d'émulateur, avec l'émulateur qui le joue.
+pub struct Buttons {
+    pub layout: &'static str,
+    pub emulator: String,
+    name: String,
+    /// Jeu GameCube : Dolphin sert aussi la Wii, où L1 secoue la Wiimote (pas de raccourcis là-bas).
+    pub gamecube: bool,
+}
+
+/// Joueurs dont le launcher pose la manette, et boutons réglables ici.
+pub fn target_of(state: &AppState, st: &crate::install::state::InstalledGame) -> (usize, Option<Buttons>) {
     let catalog = state.catalog();
-    let Some(format) = catalog.controllers_for_install(&st) else { return Ok((0, None)) };
-    let ports = crate::controllers::ports(&format);
-    let target = match (layout_of(&format), catalog.emulator_for_install(&st)) {
-        (Some(layout), Some(e)) => Some((layout, e.id.clone(), e.name.clone())),
-        _ => None,
-    };
-    Ok((ports, target))
+    let format = catalog.controllers_for_install(st);
+    let ports = format.as_deref().map_or(0, crate::controllers::ports);
+    let target = format.zip(catalog.emulator_for_install(st)).and_then(|(format, e)| {
+        let console = console_of(state, st);
+        let layout = layout_of(&format, console.as_deref())?;
+        Some(Buttons { layout, emulator: e.id.clone(), name: e.name.clone(), gamecube: console.as_deref() == Some("ngc") })
+    });
+    (ports, target)
+}
+
+fn installed(state: &AppState, rom_id: i64) -> AppResult<crate::install::state::InstalledGame> {
+    crate::install::state::find(&state.config_dir, rom_id).ok_or(AppError::NotInstalled)
+}
+
+/// Enregistre les boutons de chaque joueur (appliqués au prochain lancement).
+pub fn save_binds(state: &AppState, rom_id: i64, binds: Vec<Option<PlayerBinds>>) -> AppResult<ControlsInfo> {
+    change(state, rom_id, |dir, t| set_binds(dir, t, binds))
+}
+
+/// Enregistre la portée des boutons de ce jeu.
+pub fn save_scope(state: &AppState, rom_id: i64, scope: Scope) -> AppResult<ControlsInfo> {
+    change(state, rom_id, |dir, t| set_scope(dir, t, scope))
+}
+
+fn change(state: &AppState, rom_id: i64, write: impl FnOnce(&Path, &Target) -> std::io::Result<()>) -> AppResult<ControlsInfo> {
+    let b = target_of(state, &installed(state, rom_id)?).1.ok_or(AppError::Internal)?;
+    write(&state.config_dir, &Target { rom_id, emulator: &b.emulator, layout: b.layout }).map_err(|e| {
+        tracing::warn!("{FILE} non écrit : {e}");
+        AppError::Internal
+    })?;
+    info_of(state, rom_id)
 }
 
 pub fn info_of(state: &AppState, rom_id: i64) -> AppResult<ControlsInfo> {
-    let (ports, target) = target_of(state, rom_id)?;
-    let Some((layout, id, name)) = target else {
-        return Ok(ControlsInfo { ports, layout: None, buttons: Vec::new(), keyboard: false, scope: Default::default(), binds: Vec::new(), emulator: None });
+    let (ports, target) = target_of(state, &installed(state, rom_id)?);
+    let Some(b) = target else {
+        return Ok(ControlsInfo { ports, layout: None, console: "", buttons: Vec::new(), keyboard: false, scope: Default::default(), binds: Vec::new(), emulator: None });
     };
-    let (scope, binds) = current(&state.config_dir, &Target { rom_id, emulator: &id, layout });
-    let mut buttons = buttons_of(layout);
-    // Le Deck a ses propres raccourcis (L4 et L5, deck_buttons.rs).
-    if cfg!(feature = "gui") && layout == "gc" && is_gamecube(state, rom_id) {
+    let (scope, binds) = current(&state.config_dir, &Target { rom_id, emulator: &b.emulator, layout: b.layout });
+    let mut buttons = buttons_of(b.layout);
+    // Le Deck a ses propres raccourcis, pour tous les émulateurs.
+    #[cfg(all(target_os = "linux", not(feature = "gui")))]
+    buttons.extend(crate::deck_buttons::shortcuts(&b.emulator).iter().map(|s| ConsoleButton { id: s.id, label: s.label, pad: s.pad, keys: "", config: &[], hotkey: true }));
+    if cfg!(feature = "gui") && b.gamecube {
         buttons.extend(gc_hotkeys());
     }
     Ok(ControlsInfo {
         ports,
-        layout: Some(layout),
+        layout: Some(b.layout),
+        console: crate::buttons::console_name(b.layout),
         buttons,
-        keyboard: keyboard_here(),
+        keyboard: b.layout == "gc" && keyboard_here(),
         scope,
         binds,
-        emulator: Some(name),
+        emulator: Some(b.name),
     })
 }
-
 
 #[cfg(test)]
 mod tests {

@@ -531,7 +531,7 @@ pub fn controller_ports(state: State<'_, AppState>, rom_id: i64) -> AppResult<us
     Ok(state.catalog().controllers_for_install(&st).map(|f| crate::controllers::ports(&f)).unwrap_or(0))
 }
 
-use crate::controls::{info_of as controls_info_of, target_of as controls_target, ControlsInfo};
+use crate::controls::{info_of as controls_info_of, ControlsInfo};
 
 #[tauri::command]
 pub fn controls_info(state: State<'_, AppState>, rom_id: i64) -> AppResult<ControlsInfo> {
@@ -541,25 +541,13 @@ pub fn controls_info(state: State<'_, AppState>, rom_id: i64) -> AppResult<Contr
 /// Boutons réassignés de chaque joueur (appliqués au prochain lancement).
 #[tauri::command]
 pub fn set_controls(state: State<'_, AppState>, rom_id: i64, binds: Vec<Option<crate::controls::PlayerBinds>>) -> AppResult<ControlsInfo> {
-    let (_, target) = controls_target(&state, rom_id)?;
-    let (layout, id, _) = target.ok_or(AppError::Internal)?;
-    crate::controls::set_binds(&state.config_dir, &crate::controls::Target { rom_id, emulator: &id, layout }, binds).map_err(|e| {
-        tracing::warn!("controles.json non écrit : {e}");
-        AppError::Internal
-    })?;
-    controls_info_of(&state, rom_id)
+    crate::controls::save_binds(&state, rom_id, binds)
 }
 
 /// Portée des boutons de ce jeu : ce jeu, tous les jeux du même émulateur, tous les jeux.
 #[tauri::command]
 pub fn set_controls_scope(state: State<'_, AppState>, rom_id: i64, scope: crate::controls::Scope) -> AppResult<ControlsInfo> {
-    let (_, target) = controls_target(&state, rom_id)?;
-    let (layout, id, _) = target.ok_or(AppError::Internal)?;
-    crate::controls::set_scope(&state.config_dir, &crate::controls::Target { rom_id, emulator: &id, layout }, scope).map_err(|e| {
-        tracing::warn!("controles.json non écrit : {e}");
-        AppError::Internal
-    })?;
-    controls_info_of(&state, rom_id)
+    crate::controls::save_scope(&state, rom_id, scope)
 }
 
 /// Manette de chaque joueur (appliquée au prochain lancement).

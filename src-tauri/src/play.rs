@@ -180,15 +180,16 @@ pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: 
         // Manette de chaque joueur, posée avant que le jeu ne prenne les manettes.
         if let Some(format) = state.catalog().controllers_for_install(&st) {
             // Boutons réassignés dans la page « Contrôles » (formats qui les savent recevoir).
-            let binds = match (crate::controls::layout_of(&format), state.catalog().emulator_for_install(&st)) {
-                (Some(layout), Some(e)) => crate::controls::current(&state.config_dir, &crate::controls::Target { rom_id: st.rom_id, emulator: &e.id, layout }).1,
-                _ => Vec::new(),
-            };
-            if let Err(e) = crate::controllers::apply(&format, &st.players, pads, &exe_dir, &binds) {
+            let buttons = crate::controls::target_of(state, &st).1;
+            let binds = buttons.as_ref().map_or_else(Vec::new, |b| {
+                crate::controls::current(&state.config_dir, &crate::controls::Target { rom_id: st.rom_id, emulator: &b.emulator, layout: b.layout }).1
+            });
+            let layout = buttons.as_ref().map_or("", |b| b.layout);
+            if let Err(e) = crate::controllers::apply(&format, &st.players, pads, &exe_dir, layout, &binds) {
                 tracing::warn!("manettes non attribuées: {e}");
             }
             #[cfg(feature = "gui")]
-            if let Err(e) = crate::controllers::apply_hotkeys(&format, &st.players, pads, &exe_dir, &binds, crate::controls::is_gamecube(state, st.rom_id)) {
+            if let Err(e) = crate::controllers::apply_hotkeys(&format, &st.players, pads, &exe_dir, &binds, buttons.is_some_and(|b| b.gamecube)) {
                 tracing::warn!("raccourcis non posés: {e}");
             }
         }

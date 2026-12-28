@@ -59,6 +59,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `links.rs` | Clé `lien:` : un dossier hors du jeu remplacé par un lien vers un dossier du jeu. |
 | `language.rs` | Clé `langue:` et jokers `{exedir}`, `{appdata}`, `{localappdata}`, `{config}`, `{documents}`, suivis seulement de `/nom/nom` (ni `..`, ni `.`, ni `\`, ni `:`, ni chemin absolu), jamais vers un dossier protégé (liste `SENSITIVE` : `Microsoft`, Démarrage, `autostart`, `.ssh`…), pour toutes les clés. |
 | `controllers.rs`, `gamepad.rs` | Manettes (SDL 3) et leur écriture dans la configuration de l'émulateur ou de la recomp. |
+| `controls.rs`, `buttons.rs` | Boutons choisis par le joueur (`controles.json`), et boutons de chaque console avec les clés que l'émulateur attend. `Posed` note dans `<émulateur>/.farfalauncher/commandes.json` les valeurs remplacées pour un jeu : `controllers.rs` les remet au lancement suivant, avant de poser celles du nouveau jeu. |
 | `optimize.rs`, `hardware.rs` | Réglages optimisés selon le PC (clé `optimiser:`). |
 | `shaders.rs`, `switch_content.rs`, `switch_saves.rs`, `n3ds.rs` | Cas propres à Switch et 3DS, pilotés par les clés des fiches. |
 | `switch_profile.rs` | Émulateurs Switch (règle `sauvegardes:` en `{profil}`) : avant la partie, nom du profil (`profiles.dat`, 10 caractères) et pseudo des salons (`Multiplayer\nickname`) au nom du compte RomM. L'UUID du profil, sous lequel sont les sauvegardes, ne change jamais. |
@@ -82,7 +83,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `screens/Library.tsx` | Bibliothèque : en-tête (joueur, actions), onglets, recherche, grille. Ouvre les Paramètres et la fiche d'un jeu. |
 | `screens/GameDetail.tsx` | Fiche d'un jeu, onglets Informations, Médias, Trophées (`GameTrophies`, §11 : ceux du joueur d'abord), Contrôles, Succès, Captures (`components/ScreenshotsTab.tsx`), Communauté. L'onglet Succès (`components/AchievementsTab.tsx`, succès RetroAchievements) n'apparaît que si le jeu en a : `GameDetail` les lit à l'ouverture, après chaque partie et à chaque « Rafraîchir ». |
 | `screens/InstallPanel.tsx` | Installer, Jouer, Mettre à jour, Désinstaller, dossier des sauvegardes. |
-| `screens/ControlsTab.tsx` | Une manette par joueur, boutons réassignés. Jeux GameCube (Dolphin) : aussi accéléré, sauver et charger l'état, joueur 1 seulement ; `controllers.rs` les écrit dans `Hotkeys.ini` à chaque lancement. Pas sur le Deck, qui a L4 et L5 (`deck_buttons.rs`). |
+| `screens/ControlsTab.tsx` | Une manette par joueur, boutons réassignés pour tous les émulateurs (`buttons.rs` ; sticks des jeux Switch et 3DS non réglables). Clavier et souris : GameCube seulement. Jeux GameCube (Dolphin) : aussi accéléré, sauver et charger l'état, joueur 1 seulement ; `controllers.rs` les écrit dans `Hotkeys.ini` à chaque lancement. Le Deck a ses propres raccourcis (`deck_buttons.rs`). |
 | `screens/Settings.tsx`, `PcPanel.tsx` | Paramètres, en onglets (Général, Installation, Compte, Avancé, À propos) : Compte, RetroAchievements (pseudo lu dans RomM, bouton qui ouvre le profil RomM `<serveur>/user/<id>` où le joueur l'indique ; l'onglet Succès y mène par « Lier mon compte »), Installation, Affichage, Captures et menu en jeu (`components/HotkeySetting.tsx`), Sons, Émulateurs, Cache et dépannage, À propos (mises à jour, canal bêta), puis « Soutenir le projet » (`components/SupportSection.tsx`, infos de don lues dans `soutien.json` du gestionnaire par `commands/support.rs`, cachée si absent ; runbook §4). Informations du PC. |
 | `components/` | Éléments communs : `Choice` (listes YoRHa, jamais de `<select>`), `MusicMenu`, `ReportsInbox` (Messages), `Fiches` (fiches du gestionnaire, administrateurs) et son onglet `ServicePanel`, `UpdateDialog`, `Downloads`, `BoxArt` (boîte 3D)… |
 | `api/backend.ts` | Toutes les commandes Rust, typées. |
@@ -318,7 +319,10 @@ chaque release.
   `manual_path`). Le navigateur de Steam n'affiche pas les PDF : NieRDeck rend chaque page en PNG
   avec `pdftoppm` (poppler, fourni par SteamOS).
 - `commandes <id>` : la page Contrôles d'un jeu installé (`controls::info_of`, aussi utilisé par
-  `controls_info`), affichée en lecture seule sur le Deck.
+  `controls_info`). `commandes-regler <id>` (boutons des joueurs en JSON sur l'entrée standard) et
+  `commandes-portee <id> <jeu|emulateur|tous>` la changent. Elle donne en plus les raccourcis de
+  l'émulateur (`deck_buttons.rs`) : menu (L4) et accéléré (L5), et pour Dolphin sauver et charger
+  l'état, sans bouton par défaut. Le moteur lit ces boutons lui-même : rien dans `Hotkeys.ini`.
 - Rapports de bug, avis, signalements et demandes : `community.rs` (sans Tauri) porte le code de
   `commands/report.rs` et `commands/community.rs`, que le moteur appelle aussi (`signaler`,
   `mes-rapports`, `repondre-rapport`, `avis`, `avis-publier`, `signalements`, `mes-demandes`…).

@@ -389,8 +389,10 @@ export type ControlsScope = "jeu" | "emulateur" | "tous";
 export interface ControlsInfo {
   /** Joueurs dont le launcher pose la manette (0 : le jeu choisit lui-même). */
   ports: number;
-  /** Famille de boutons réglables dans le launcher (`gc`), sinon `null`. */
+  /** Famille de boutons réglables dans le launcher (`gc`, `psp`…), sinon `null`. */
   layout: string | null;
+  /** Nom de la console de cette famille. */
+  console: string;
   buttons: ConsoleButton[];
   /** Clavier et souris possibles comme joueur. */
   keyboard: boolean;

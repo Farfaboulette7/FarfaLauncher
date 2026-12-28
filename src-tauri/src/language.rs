@@ -340,10 +340,14 @@ fn documents() -> Option<PathBuf> {
 
 /// INI ou TOML : `section.clé` (ou `clé` avant toute section), remplacée ou ajoutée.
 pub(crate) fn set_ini(text: &str, key: &str, value: &str) -> String {
-    let (section, name) = match key.rsplit_once('.') {
-        Some((s, n)) => (Some(s), n),
-        None => (None, key),
-    };
+    match key.rsplit_once('.') {
+        Some((s, n)) => set_ini_key(text, Some(s), n, value),
+        None => set_ini_key(text, None, key, value),
+    }
+}
+
+/// Comme [`set_ini`], pour une clé qui contient elle-même un point (`An.Up` de PPSSPP).
+pub(crate) fn set_ini_key(text: &str, section: Option<&str>, name: &str, value: &str) -> String {
     let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
     let mut current: Option<String> = None;
     let mut section_end = None;

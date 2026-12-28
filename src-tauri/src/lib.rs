@@ -3,6 +3,7 @@
 
 mod achievements;
 mod assets;
+mod buttons;
 mod cache;
 #[cfg(feature = "gui")]
 mod capture;

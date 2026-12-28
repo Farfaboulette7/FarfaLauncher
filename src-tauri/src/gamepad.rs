@@ -75,6 +75,9 @@ pub struct PadInfo {
     /// Numéro de la manette pour cette session de SDL (change à chaque rebranchement).
     pub pad: usize,
     pub name: String,
+    /// Nom brut du joystick : `name` peut venir de Steam ou de la table des manettes de SDL.
+    #[serde(skip)]
+    pub joystick: String,
     /// Disposition des boutons : `xbox`, `playstation`, `nintendo` ou `generic`.
     pub layout: &'static str,
     /// Identifiant durable : GUID SDL et numéro de série (sinon chemin du périphérique).
@@ -259,6 +262,7 @@ fn open(id: SDL_JoystickID, order: u64) -> Option<(*mut SDL_Gamepad, PadInfo)> {
         }
         let guid = SDL_GetGamepadGUIDForID(id);
         let name = text(SDL_GetGamepadName(pad)).unwrap_or_else(|| "Manette".into());
+        let joystick = text(sdl3_sys::joystick::SDL_GetJoystickName(SDL_GetGamepadJoystick(pad))).unwrap_or_else(|| name.clone());
         let vendor = SDL_GetGamepadVendor(pad);
         let product = SDL_GetGamepadProduct(pad);
         let layout = match SDL_GetGamepadType(pad) {
@@ -286,6 +290,7 @@ fn open(id: SDL_JoystickID, order: u64) -> Option<(*mut SDL_Gamepad, PadInfo)> {
         let info = PadInfo {
             pad: id.0 as usize,
             name,
+            joystick,
             layout,
             key: format!("{guid_text}/{place}"),
             guid: guid_text,

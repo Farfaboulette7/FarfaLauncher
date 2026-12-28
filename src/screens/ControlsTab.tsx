@@ -453,13 +453,13 @@ export function ControlsTab({ game, installs, onError }: Props) {
   const rates = usePadRates();
   const live = useLive();
   const count = info?.ports ?? 0;
-  // Boutons réglables ici : Dolphin, jeux GameCube.
-  const remap = !!info?.layout && game.console === "ngc";
+  // Boutons réglables ici : tous les jeux d'émulateur.
+  const remap = !!info?.layout;
   const keyboardWhy = !installedHere
     ? null
-    : !info?.layout
-      ? "Ce jeu se joue à la manette : son émulateur ne reçoit pas le clavier et la souris du launcher."
-      : !remap
+    : !remap
+      ? "Ce jeu se joue à la manette : il ne reçoit pas le clavier et la souris du launcher."
+      : info.layout !== "gc"
         ? "Clavier et souris : seulement pour les jeux GameCube pour l'instant."
         : !info.keyboard
           ? "Clavier et souris : pas encore sur ce système."
@@ -1000,15 +1000,13 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
   const deviceName = keys ? KEYBOARD_NAME : padInfo ? padInfo.name : slot?.kind === "pad" ? `${slot.want.name} (non branchée)` : "Aucune manette";
 
   if (!remap || !info) {
-    // Test seulement : les boutons se règlent dans l'émulateur (ou le jeu).
+    // Test seulement : les boutons se règlent dans le jeu.
     const rows = keys ? [...[...live.kbm.keys].map((c) => `key:${c}`), ...TEST_KEYS] : TEST_SOURCES;
     return (
       <div className="ctl-buttons">
         {head && selector && createPortal(selector, head)}
         <p className="n-hint">
-          {info?.emulator
-            ? `Les boutons de ce jeu se règlent dans ${info.emulator}. Ce tableau sert de test : chaque ligne s'allume quand vous appuyez.`
-            : "Ce tableau sert de test : chaque ligne s'allume quand vous appuyez."}
+          Ce tableau sert de test : chaque ligne s'allume quand vous appuyez.
         </p>
         <div className="ctl-table-cols">
           {halves(rows).map((half, n) => (
@@ -1053,12 +1051,15 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
           head,
         )}
       {!slot && <p className="n-hint">Aucune manette pour ce joueur : réglage de la manette qu'il aura.</p>}
+      {info.layout === "switch" && padInfo?.vendor === 0x057e && padInfo.product === 0x0337 && (
+        <p className="n-hint">L'adaptateur GameCube garde ses boutons d'origine dans les jeux Switch : ces réglages valent pour les autres manettes.</p>
+      )}
       <div className="ctl-table-cols">
         {[...buttonColumns(info.buttons.filter((b) => !b.hotkey)), hotkeys].filter((h) => h.length > 0).map((half, n) => (
           <table key={n} className={`ctl-table${half === hotkeys ? " ctl-table--hotkeys" : ""}`}>
             <thead>
               <tr>
-                <th>{half === hotkeys ? info.emulator : "GameCube"}</th>
+                <th>{half === hotkeys ? info.emulator : info.console}</th>
                 <th className="ctl-table-device">{deviceName}</th>
                 <th aria-label="Action" />
               </tr>
@@ -1131,12 +1132,12 @@ function halves<T>(list: T[]): T[][] {
   return [list.slice(0, cut), list.slice(cut)].filter((h) => h.length > 0);
 }
 
-/** GameCube : boutons et croix à gauche, gâchettes et sticks à droite. */
-const LEFT_COLUMN = new Set(["a", "b", "x", "y", "z", "start", "d-up", "d-down", "d-left", "d-right"]);
+/** Gâchettes et sticks à droite, le reste à gauche ; deux moitiés quand la console en a peu. */
+const RIGHT_COLUMN = /^(z?[lr]|[lr][123s]|(c-|r-|ir-)?(up|down|left|right))$/;
 function buttonColumns(buttons: ConsoleButton[]): ConsoleButton[][] {
-  const left = buttons.filter((b) => LEFT_COLUMN.has(b.id));
-  if (left.length === 0 || left.length === buttons.length) return halves(buttons);
-  return [left, buttons.filter((b) => !LEFT_COLUMN.has(b.id))];
+  const right = buttons.filter((b) => RIGHT_COLUMN.test(b.id));
+  if (right.length * 3 < buttons.length) return halves(buttons);
+  return [buttons.filter((b) => !right.includes(b)), right];
 }
 
 // ——— Réactivité ———
@@ -1185,10 +1186,10 @@ function Reactivity({ slot, rate, measured }: { slot: Slot; rate: PadRate | unde
 
 // ——— Profil ———
 
-const SCOPES: { scope: ControlsScope; label: (emulator: string | null) => string }[] = [
+const SCOPES: { scope: ControlsScope; label: (emulator: string | null, console?: string) => string }[] = [
   { scope: "jeu", label: () => "Ce jeu uniquement" },
   { scope: "emulateur", label: (e) => (e ? `Tous les jeux de ${e}` : "Tous les jeux du même émulateur") },
-  { scope: "tous", label: () => "Tous les jeux" },
+  { scope: "tous", label: (_, console) => (console ? `Tous les jeux ${console}` : "Tous les jeux") },
 ];
 
 function Profile(p: {
@@ -1225,11 +1226,11 @@ function Profile(p: {
             disabled={!p.info}
             onClick={() => p.info?.scope !== s.scope && choose(s.scope)}
           >
-            {s.label(p.info?.emulator ?? null)}
+            {s.label(p.info?.emulator ?? null, p.info?.console)}
           </button>
         ))}
       </div>
-      {!p.info && <p className="n-hint">Les boutons de ce jeu se règlent dans son émulateur.</p>}
+      {!p.info && <p className="n-hint">Les boutons se règlent dans le jeu.</p>}
       <div className="ctl-profile-foot">
         {p.chosen && (
           <button className="n-link" onClick={p.onRevert}>

@@ -640,6 +640,17 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
             let info = crate::controls::info_of(&open_state(), rom_id(rest.first())?)?;
             serde_json::to_value(info).map_err(|_| AppError::Internal)
         }
+        "commandes-regler" => {
+            // Boutons de chaque joueur, en JSON sur l'entrée standard.
+            let binds = serde_json::from_str(&read_text()?).map_err(|_| AppError::Internal)?;
+            let info = crate::controls::save_binds(&open_state(), rom_id(rest.first())?, binds)?;
+            serde_json::to_value(info).map_err(|_| AppError::Internal)
+        }
+        "commandes-portee" => {
+            let scope = serde_json::from_value(json!(rest.get(1))).map_err(|_| AppError::Internal)?;
+            let info = crate::controls::save_scope(&open_state(), rom_id(rest.first())?, scope)?;
+            serde_json::to_value(info).map_err(|_| AppError::Internal)
+        }
         "langue" => language(&open_state(), rom_id(rest.first())?, rest.get(1).map(String::as_str)).await,
         "historique" => {
             let state = open_state();
@@ -1558,11 +1569,12 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
     let running_marker = running_file(state, id);
     let _ = std::fs::write(&running_marker, std::process::id().to_string());
     let presence = presence_while_playing(state, id);
-    // Jeu d'émulateur : L4 ouvre son menu et L5 l'accélère, jusqu'à la fin de la partie.
+    // Jeu d'émulateur : ses raccourcis sur les boutons du Deck, jusqu'à la fin de la partie.
     let game_over = Arc::new(std::sync::atomic::AtomicBool::new(false));
     #[cfg(target_os = "linux")]
-    if let Some(keys) = state.catalog().emulator_for_install(&st).and_then(|e| crate::deck_buttons::keys_for(&e.id)) {
-        crate::deck_buttons::watch(keys, game_over.clone());
+    if let Some(b) = crate::controls::target_of(state, &st).1 {
+        let (_, binds) = crate::controls::current(&state.config_dir, &crate::controls::Target { rom_id: id, emulator: &b.emulator, layout: b.layout });
+        crate::deck_buttons::watch(crate::deck_buttons::bound(&b.emulator, binds.first().and_then(Option::as_ref)), game_over.clone());
     }
     let mut game = tokio::task::spawn_blocking(move || running.wait_outcome(|| {}));
     let suspend = suspend_notify();

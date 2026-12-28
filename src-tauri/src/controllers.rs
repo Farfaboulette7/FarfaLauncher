@@ -8,8 +8,10 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::buttons::{raw, wanted, Posed, Raw};
+use crate::controls::PlayerBinds;
 use crate::gamepad::PadInfo;
-use crate::language::{expand, set_ini};
+use crate::language::{expand, set_ini, set_ini_key};
 
 /// Manette choisie pour un joueur, gardée dans l'état du jeu installé.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -102,35 +104,59 @@ pub fn keyboard_ports(players: &[Option<PlayerPad>], pads: &[PadInfo], ports: us
 }
 
 /// Pose l'attribution pour ce format. `exe_dir` : dossier de l'exécutable. `binds` : boutons
-/// réassignés de chaque joueur (page « Contrôles », formats qui les savent recevoir).
-pub fn apply(format: &str, players: &[Option<PlayerPad>], pads: &[PadInfo], exe_dir: &Path, binds: &[Option<crate::controls::PlayerBinds>]) -> Result<(), String> {
+/// réassignés de chaque joueur (page « Contrôles »), de la famille `layout` (buttons.rs).
+pub fn apply(format: &str, players: &[Option<PlayerPad>], pads: &[PadInfo], exe_dir: &Path, layout: &str, binds: &[Option<PlayerBinds>]) -> Result<(), String> {
     let n = ports(format);
     let ports = resolve(players, pads, n);
-    let keyboard = if crate::controls::layout_of(format).is_some() && crate::controls::keyboard_here() { keyboard_ports(players, pads, n) } else { Vec::new() };
+    let keyboard = if format_name(format) == "dolphin" && crate::controls::keyboard_here() { keyboard_ports(players, pads, n) } else { Vec::new() };
     if ports.iter().all(Option::is_none) && !keyboard.contains(&true) {
         return Ok(()); // aucune manette : la configuration du joueur reste telle quelle
     }
-    match format_name(format) {
-        "dolphin" => dolphin::apply(&ports, &keyboard, binds, pads, exe_dir),
-        "eden" => eden::apply(&ports, pads, exe_dir),
-        "punes" => punes::apply(&ports, pads, exe_dir),
+    let mut posed = Posed::open(exe_dir);
+    let mine = Mine { layout, binds, posed: &mut posed };
+    let result = match format_name(format) {
+        "dolphin" => dolphin::apply(&ports, &keyboard, mine, pads, exe_dir),
+        "eden" => eden::apply(&ports, mine, pads, exe_dir),
+        "punes" => punes::apply(&ports, mine, pads, exe_dir),
         "aurora" => aurora::apply(&ports, &params(format), exe_dir),
         "recharged" => recharged::apply(&ports, pads, exe_dir),
-        "mgba" => mgba::apply(&ports, exe_dir),
-        "ppsspp" => ppsspp::apply(&ports, exe_dir),
-        "melonds" => melonds::apply(&ports, pads, exe_dir),
-        "azahar" => azahar::apply(&ports, exe_dir),
-        "snes9x" => snes9x::apply(&ports, pads, exe_dir),
-        "duckstation" => duckstation::apply(&ports, pads, exe_dir),
-        "pcsx2" => pcsx2::apply(&ports, pads, exe_dir),
+        "mgba" => mgba::apply(&ports, mine, exe_dir),
+        "ppsspp" => ppsspp::apply(&ports, mine, exe_dir),
+        "melonds" => melonds::apply(&ports, mine, pads, exe_dir),
+        "azahar" => azahar::apply(&ports, mine, exe_dir),
+        "snes9x" => snes9x::apply(&ports, mine, pads, exe_dir),
+        "duckstation" => duckstation::apply(&ports, mine, pads, exe_dir),
+        "pcsx2" => pcsx2::apply(&ports, mine, pads, exe_dir),
         other => Err(format!("format de manettes inconnu : {other}")),
+    };
+    // Recomps : rien à retenir, et leur dossier n'a pas à recevoir de carnet.
+    if layout.is_empty() { result } else { result.and(posed.save()) }
+}
+
+/// Boutons réglés dans le launcher, et ce qu'ils remplacent. Chaque émulateur suit le même ordre :
+/// remettre ce que le jeu d'avant avait changé, poser la manette, puis les boutons du joueur.
+struct Mine<'a> {
+    layout: &'a str,
+    binds: &'a [Option<PlayerBinds>],
+    posed: &'a mut Posed,
+}
+
+impl<'a> Mine<'a> {
+    /// Boutons du joueur `i` (`None` : jamais réglés, la configuration de l'émulateur reste).
+    fn player(&self, i: usize) -> Option<&'a PlayerBinds> {
+        self.binds.get(i)?.as_ref()
+    }
+
+    /// Joueurs réglés dans le launcher et dont la manette est branchée.
+    fn players<'p>(&self, ports: &'p [Option<PadInfo>]) -> Vec<(usize, &'p PadInfo, &'a PlayerBinds)> {
+        ports.iter().enumerate().filter_map(|(i, p)| Some((i, p.as_ref()?, self.player(i)?))).collect()
     }
 }
 
 /// Pose les raccourcis de Dolphin (accéléré, états) du joueur 1, après [`apply`]. Launcher PC
 /// seulement : le Deck a L4 et L5 (deck_buttons.rs).
 #[cfg(feature = "gui")]
-pub fn apply_hotkeys(format: &str, players: &[Option<PlayerPad>], pads: &[PadInfo], exe_dir: &Path, binds: &[Option<crate::controls::PlayerBinds>], gamecube: bool) -> Result<(), String> {
+pub fn apply_hotkeys(format: &str, players: &[Option<PlayerPad>], pads: &[PadInfo], exe_dir: &Path, binds: &[Option<PlayerBinds>], gamecube: bool) -> Result<(), String> {
     if format_name(format) != "dolphin" {
         return Ok(());
     }
@@ -302,14 +328,14 @@ mod dolphin {
 
     /// Boutons réglés dans le launcher, posés un à un (les autres réglages de la section, faits
     /// dans Dolphin, restent). `keys` : au clavier et à la souris.
-    fn set_binds(text: &str, section: &str, binds: Option<&crate::controls::PlayerBinds>, keys: bool) -> String {
+    fn set_binds(text: &str, section: &str, binds: Option<&PlayerBinds>, keys: bool) -> String {
         let mut text = text.to_string();
         for b in crate::controls::gc_buttons() {
             let chosen = binds.and_then(|p| if keys { p.keys.get(b.id) } else { p.pad.get(b.id) });
             let source = chosen.map(String::as_str).unwrap_or(if keys { b.keys } else { b.pad });
             let value = if keys { crate::controls::dolphin_keys(source) } else { crate::controls::dolphin_pad(source).map(str::to_string) };
             let Some(value) = value else { continue };
-            for k in b.dolphin {
+            for k in b.config {
                 if ini_value(&text, section, k) != Some(value.as_str()) {
                     text = set_ini(&text, &format!("{section}.{k}"), &value);
                 }
@@ -323,7 +349,7 @@ mod dolphin {
         let mut lines = vec![format!("Device = {}", crate::controls::dolphin_keyboard_device())];
         for b in crate::controls::gc_buttons() {
             if let Some(v) = crate::controls::dolphin_keys(b.keys) {
-                lines.extend(b.dolphin.iter().map(|k| format!("{k} = {v}")));
+                lines.extend(b.config.iter().map(|k| format!("{k} = {v}")));
             }
         }
         lines
@@ -398,7 +424,7 @@ USB Emulation Devices/Show Infinity Base = @(Ctrl+I)
     /// Hotkeys.ini avec les raccourcis du joueur 1. `pad` : sa manette (`None` : clavier et souris).
     /// `game` : GCPadNew.ini. Un raccourci changé dans Dolphin est gardé, sauf si le joueur a réglé ses
     /// boutons dans le launcher. `gamecube` faux (Wii) : ceux du launcher sont seulement retirés.
-    pub(super) fn hotkeys(before: &str, game: &str, pad: Option<&str>, mine: Option<&crate::controls::PlayerBinds>, gamecube: bool) -> String {
+    pub(super) fn hotkeys(before: &str, game: &str, pad: Option<&str>, mine: Option<&PlayerBinds>, gamecube: bool) -> String {
         use crate::controls::{dolphin_keyboard_device, dolphin_keys, dolphin_pad, gc_buttons, gc_hotkeys};
         let kb = dolphin_keyboard_device();
         let defaults = default_hotkeys();
@@ -410,12 +436,12 @@ USB Emulation Devices/Show Infinity Base = @(Ctrl+I)
             // Par défaut, jamais une touche qui sert déjà au jeu.
             let taken = |source: &str| {
                 let e = expression(source);
-                gc_buttons().iter().flat_map(|g| g.dolphin).filter_map(|k| ini_value(game, "GCPad1", k)).any(|v| v.split('|').any(|x| Some(x.trim()) == e.as_deref()))
+                gc_buttons().iter().flat_map(|g| g.config).filter_map(|k| ini_value(game, "GCPad1", k)).any(|v| v.split('|').any(|x| Some(x.trim()) == e.as_deref()))
             };
             let chosen = mine.and_then(|p| if pad.is_some() { p.pad.get(b.id) } else { p.keys.get(b.id) }).map(String::as_str);
             let default = if pad.is_some() { b.pad } else { b.keys };
             let source = if !gamecube { "" } else { chosen.unwrap_or(if taken(default) { "" } else { default }) };
-            for k in b.dolphin {
+            for k in b.config {
                 let plain = ini_value(&defaults, "Hotkeys", k).unwrap_or_default();
                 // La touche de Dolphin au clavier reste, à côté de celle de la manette.
                 let own = match plain.strip_prefix("@(").and_then(|p| p.strip_suffix(')')) {
@@ -444,7 +470,7 @@ USB Emulation Devices/Show Infinity Base = @(Ctrl+I)
         if changed { text } else { before.to_string() }
     }
 
-    pub fn apply_hotkeys(pad: Option<&PadInfo>, mine: Option<&crate::controls::PlayerBinds>, all: &[PadInfo], exe_dir: &Path, gamecube: bool) -> Result<(), String> {
+    pub fn apply_hotkeys(pad: Option<&PadInfo>, mine: Option<&PlayerBinds>, all: &[PadInfo], exe_dir: &Path, gamecube: bool) -> Result<(), String> {
         let dir = config_dir(exe_dir)?;
         let path = dir.join("Hotkeys.ini");
         let before = read(&path);
@@ -452,21 +478,23 @@ USB Emulation Devices/Show Infinity Base = @(Ctrl+I)
         write(&path, &before, &hotkeys(&before, &read(&dir.join("GCPadNew.ini")), device.as_deref(), mine, gamecube))
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], keyboard: &[bool], binds: &[Option<crate::controls::PlayerBinds>], all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
+    pub fn apply(ports: &[Option<PadInfo>], keyboard: &[bool], mine: Mine, all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
         let dir = config_dir(exe_dir)?;
         let (gc_path, wii_path, main_path) = (dir.join("GCPadNew.ini"), dir.join("WiimoteNew.ini"), dir.join("Dolphin.ini"));
         let (gc_before, wii_before, main_before) = (read(&gc_path), read(&wii_path), read(&main_path));
-        let (mut gc_text, mut wii_text, mut main_text) = (gc_before.clone(), wii_before.clone(), main_before.clone());
+        let mut gc_text = mine.posed.undo("GCPadNew.ini", &gc_before);
+        let mut wii_text = mine.posed.undo("WiimoteNew.ini", &wii_before);
+        let mut main_text = main_before.clone();
         for i in 0..4 {
             let (gc_section, wii_section) = (format!("GCPad{}", i + 1), format!("Wiimote{}", i + 1));
-            let mine = binds.get(i).cloned().flatten();
             if keyboard.get(i) == Some(&true) {
                 let dev = crate::controls::dolphin_keyboard_device();
                 if ini_value(&gc_text, &gc_section, "Device") != Some(dev) {
                     gc_text = replace_section(&gc_text, &gc_section, &gc_keyboard());
                 }
                 // Toujours les touches du launcher (préréglage, ou celles choisies).
-                gc_text = set_binds(&gc_text, &gc_section, mine.as_ref(), true);
+                let keys = if mine.layout == "gc" { mine.player(i) } else { None };
+                gc_text = set_binds(&gc_text, &gc_section, keys, true);
                 main_text = set_ini(&main_text, &format!("Core.SIDevice{i}"), "6");
                 if i > 0 && wii_text.contains(&format!("[{wii_section}]")) {
                     wii_text = set_ini(&wii_text, &format!("{wii_section}.Source"), "0");
@@ -476,13 +504,13 @@ USB Emulation Devices/Show Infinity Base = @(Ctrl+I)
             match ports.get(i).cloned().flatten() {
                 Some(pad) => {
                     let dev = device(&pad, all);
-                    // Même manette qu'avant : les réglages faits dans Dolphin sont gardés,
-                    // sauf les boutons réglés dans le launcher.
+                    // Même manette qu'avant : les réglages faits dans Dolphin sont gardés.
                     if ini_value(&gc_text, &gc_section, "Device") != Some(dev.as_str()) {
                         gc_text = replace_section(&gc_text, &gc_section, &gc(&dev));
                     }
-                    if mine.is_some() {
-                        gc_text = set_binds(&gc_text, &gc_section, mine.as_ref(), false);
+                    // Avant le carnet, les boutons réglés pour un jeu restaient pour tous les autres.
+                    if mine.posed.first && mine.layout == "gc" && mine.player(i).is_some() {
+                        gc_text = set_binds(&gc_text, &gc_section, None, false);
                     }
                     if ini_value(&wii_text, &wii_section, "Device") != Some(dev.as_str()) {
                         wii_text = replace_section(&wii_text, &wii_section, &wiimote(&dev));
@@ -501,6 +529,19 @@ USB Emulation Devices/Show Infinity Base = @(Ctrl+I)
                 }
             }
         }
+        // Boutons réglés dans le launcher, pour la console de ce jeu.
+        let (file, text) = if mine.layout == "wii" { ("WiimoteNew.ini", &mut wii_text) } else { ("GCPadNew.ini", &mut gc_text) };
+        let base = text.clone();
+        for (i, _, binds) in mine.players(ports) {
+            if mine.layout == "wii" {
+                for (key, value) in wanted("wii", binds, |s| crate::controls::dolphin_pad(s).map(str::to_string)) {
+                    *text = set_ini(text, &format!("Wiimote{}.{key}", i + 1), &value);
+                }
+            } else {
+                *text = set_binds(text, &format!("GCPad{}", i + 1), Some(binds), false);
+            }
+        }
+        mine.posed.record(file, &base, text);
         // Steam Deck (moteur sans interface) : sous gamescope, Dolphin ne voit pas toujours sa
         // fenêtre comme active et ignore alors la manette ; le jeu est seul à l'écran.
         #[cfg(not(feature = "gui"))]
@@ -641,10 +682,19 @@ mod eden {
         out
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
+    /// Bouton de la Switch lu sur cette source : bouton, croix, gâchette ou sens d'un stick.
+    fn button(pad: &PadInfo, src: &str, source: &str) -> Option<String> {
+        Some(match raw(pad, source)? {
+            Raw::Button(n) => format!("\"engine:sdl,{src},button:{n}\""),
+            Raw::Hat(h, d) => format!("\"engine:sdl,{src},hat:{h},direction:{d}\""),
+            Raw::Axis { axis, positive, .. } => format!("\"engine:sdl,{src},axis:{axis},threshold:0.500000,invert:{}\"", if positive { '+' } else { '-' }),
+        })
+    }
+
+    pub fn apply(ports: &[Option<PadInfo>], mine: Mine, all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
         let path = path_for("{exedir}/user/config/qt-config.ini", "{exedir}/user/config/qt-config.ini", exe_dir)?;
         let before = read(&path);
-        let mut text = before.clone();
+        let mut text = mine.posed.undo("qt-config.ini", &before);
         for i in 0..8 {
             let connected = format!("Controls.player_{i}_connected");
             match ports.get(i).cloned().flatten() {
@@ -686,6 +736,19 @@ mod eden {
                 }
             }
         }
+        let base = text.clone();
+        for (i, pad, binds) in mine.players(ports) {
+            // Lue par l'émulateur, sans SDL : elle garde ses boutons d'origine.
+            if is_gc_adapter(pad) {
+                continue;
+            }
+            let src = source(pad, all);
+            for (key, value) in wanted(mine.layout, binds, |s| button(pad, &src, s)) {
+                text = set_ini(&text, &format!("Controls.player_{i}_{key}\\default"), "false");
+                text = set_ini(&text, &format!("Controls.player_{i}_{key}"), &value);
+            }
+        }
+        mine.posed.record("qt-config.ini", &base, &text);
         write(&path, &before, &text)
     }
 }
@@ -719,6 +782,40 @@ mod duckstation {
         let taken: Vec<usize> = all.iter().filter_map(|p| p.xinput.map(usize::from)).collect();
         let n = rank(pad, all, |p| p.xinput.is_none());
         (0..).filter(|i| !taken.contains(i)).nth(n).unwrap_or(n)
+    }
+
+    /// Nom d'une source dans DuckStation et PCSX2, qui ne nomment pas pareil les quatre boutons
+    /// de façade (`face` : bas, droite, gauche, haut).
+    pub fn input(source: &str, face: [&str; 4]) -> Option<String> {
+        let name = match source {
+            "south" => face[0],
+            "east" => face[1],
+            "west" => face[2],
+            "north" => face[3],
+            "lb" => "LeftShoulder",
+            "rb" => "RightShoulder",
+            "lt" => "+LeftTrigger",
+            "rt" => "+RightTrigger",
+            "select" => "Back",
+            "start" => "Start",
+            "mode" => "Guide",
+            "ls" => "LeftStick",
+            "rs" => "RightStick",
+            "up" => "DPadUp",
+            "down" => "DPadDown",
+            "left" => "DPadLeft",
+            "right" => "DPadRight",
+            "lx-" => "-LeftX",
+            "lx+" => "+LeftX",
+            "ly-" => "-LeftY",
+            "ly+" => "+LeftY",
+            "rx-" => "-RightX",
+            "rx+" => "+RightX",
+            "ry-" => "-RightY",
+            "ry+" => "+RightY",
+            _ => return None,
+        };
+        Some(name.to_string())
     }
 
     pub fn section(device: &str) -> Vec<String> {
@@ -757,10 +854,10 @@ mod duckstation {
         out
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
+    pub fn apply(ports: &[Option<PadInfo>], mine: Mine, all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
         let path = path_for("{exedir}/settings.ini", "{exedir}/settings.ini", exe_dir)?;
         let before = read(&path);
-        let mut text = before.clone();
+        let mut text = mine.posed.undo("settings.ini", &before);
         for i in 0..2 {
             let section_name = format!("Pad{}", i + 1);
             match ports.get(i).cloned().flatten() {
@@ -781,6 +878,14 @@ mod duckstation {
                 }
             }
         }
+        let base = text.clone();
+        for (i, pad, binds) in mine.players(ports) {
+            let dev = device(pad, all);
+            for (key, value) in wanted(mine.layout, binds, |s| input(s, ["A", "B", "X", "Y"])) {
+                text = set_ini(&text, &format!("Pad{}.{key}", i + 1), &format!("{dev}/{value}"));
+            }
+        }
+        mine.posed.record("settings.ini", &base, &text);
         write(&path, &before, &text)
     }
 }
@@ -826,10 +931,10 @@ mod pcsx2 {
         out
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
+    pub fn apply(ports: &[Option<PadInfo>], mine: Mine, all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
         let path = path_for("{exedir}/PCSX2/inis/PCSX2.ini", "{exedir}/PCSX2/inis/PCSX2.ini", exe_dir)?;
         let before = read(&path);
-        let mut text = before.clone();
+        let mut text = mine.posed.undo("PCSX2.ini", &before);
         for i in 0..2 {
             let section_name = format!("Pad{}", i + 1);
             match ports.get(i).cloned().flatten() {
@@ -850,6 +955,14 @@ mod pcsx2 {
                 }
             }
         }
+        let base = text.clone();
+        for (i, pad, binds) in mine.players(ports) {
+            let dev = format!("SDL-{}", super::duckstation::sdl_player(pad, all));
+            for (key, value) in wanted(mine.layout, binds, |s| super::duckstation::input(s, ["FaceSouth", "FaceEast", "FaceWest", "FaceNorth"])) {
+                text = set_ini(&text, &format!("Pad{}.{key}", i + 1), &format!("{dev}/{value}"));
+            }
+        }
+        mine.posed.record("PCSX2.ini", &base, &text);
         write(&path, &before, &text)
     }
 }
@@ -893,29 +1006,64 @@ mod azahar {
         ]
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], exe_dir: &Path) -> Result<(), String> {
+    /// Source de la manette : mêmes numéros que ci-dessus.
+    fn input(source: &str) -> Option<String> {
+        let button = match source {
+            "south" => 0,
+            "east" => 1,
+            "west" => 2,
+            "north" => 3,
+            "select" => 4,
+            "mode" => 5,
+            "start" => 6,
+            "ls" => 7,
+            "rs" => 8,
+            "lb" => 9,
+            "rb" => 10,
+            "up" => 11,
+            "down" => 12,
+            "left" => 13,
+            "right" => 14,
+            _ => {
+                let (axis, sign) = match source {
+                    "lt" => (4, '+'),
+                    "rt" => (5, '+'),
+                    _ => (["lx", "ly", "rx", "ry"].iter().position(|a| source.strip_prefix(a).is_some_and(|s| s == "-" || s == "+"))?, source.chars().last()?),
+                };
+                return Some(format!("\"{ALL},axis:{axis},direction:{sign},threshold:{}0.500000\"", if sign == '-' { "-" } else { "" }));
+            }
+        };
+        Some(format!("\"{ALL},button:{button}\""))
+    }
+
+    pub fn apply(ports: &[Option<PadInfo>], mine: Mine, exe_dir: &Path) -> Result<(), String> {
         if ports.first().cloned().flatten().is_none() {
             return Ok(()); // joueur 1 sans manette : le clavier d'Azahar reste
         }
         let path = path_for("{exedir}/user/config/qt-config.ini", "{exedir}/user/config/qt-config.ini", exe_dir)?;
         let before = read(&path);
-        let mut text = before.clone();
+        let mut text = mine.posed.undo("qt-config.ini", &before);
         let index = ini_value(&text, "Controls", "profile").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) + 1;
         let prefix = format!("profiles\\{index}\\");
         // Déjà sur une manette (posée par le launcher ou réglée dans Azahar) : rien ne change.
-        if ini_value(&text, "Controls", &format!("{prefix}button_a")).is_some_and(|v| v.contains("engine:sdl")) {
-            return Ok(());
+        if !ini_value(&text, "Controls", &format!("{prefix}button_a")).is_some_and(|v| v.contains("engine:sdl")) {
+            for (key, value) in entries() {
+                text = set_ini(&text, &format!("Controls.{prefix}{key}\\default"), "false");
+                text = set_ini(&text, &format!("Controls.{prefix}{key}"), &value);
+            }
+            text = set_ini(&text, &format!("Controls.{prefix}input_maptype\\default"), "false");
+            text = set_ini(&text, &format!("Controls.{prefix}input_maptype"), "0");
+            if ini_value(&text, "Controls", "profiles\\size").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) < index {
+                text = set_ini(&text, "Controls.profiles\\size", &index.to_string());
+            }
+            tracing::info!("manettes : Azahar sur toutes les manettes (profil {index})");
         }
-        for (key, value) in entries() {
+        let base = text.clone();
+        for (key, value) in mine.player(0).map(|b| wanted(mine.layout, b, input)).unwrap_or_default() {
             text = set_ini(&text, &format!("Controls.{prefix}{key}\\default"), "false");
             text = set_ini(&text, &format!("Controls.{prefix}{key}"), &value);
         }
-        text = set_ini(&text, &format!("Controls.{prefix}input_maptype\\default"), "false");
-        text = set_ini(&text, &format!("Controls.{prefix}input_maptype"), "0");
-        if ini_value(&text, "Controls", "profiles\\size").and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) < index {
-            text = set_ini(&text, "Controls.profiles\\size", &index.to_string());
-        }
-        tracing::info!("manettes : Azahar sur toutes les manettes (profil {index})");
+        mine.posed.record("qt-config.ini", &base, &text);
         write(&path, &before, &text)
     }
 }
@@ -982,7 +1130,58 @@ mod punes {
         }
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
+    /// Nom d'une source dans puNES : codes evdev du noyau sous Linux, qui ne range pas pareil les
+    /// boutons gauche et haut des manettes Xbox et des autres ; XInput ou DirectInput sous Windows.
+    fn input(pad: &PadInfo, source: &str) -> Option<String> {
+        // Axes des sticks et de la croix : communs à tous.
+        let direct = cfg!(windows) && pad.xinput.is_none();
+        let axis = |name: &str, positive: bool| Some(format!("{name} {}", if positive { "PLS" } else { "MIN" }));
+        match source {
+            "lx-" | "lx+" => return axis("AXS X", source.ends_with('+')),
+            "ly-" | "ly+" => return axis("AXS Y", source.ends_with('+')),
+            "rx-" | "rx+" => return axis(if direct { "AXS Z" } else { "AXS RX" }, source.ends_with('+')),
+            "ry-" | "ry+" => return axis(if direct { "AXS RZ" } else { "AXS RY" }, source.ends_with('+')),
+            "left" | "right" if !cfg!(windows) || direct => return axis("HAT0X", source == "right"),
+            "up" | "down" if !cfg!(windows) || direct => return axis("HAT0Y", source == "down"),
+            "lt" if !direct && pad.layout != "nintendo" => return axis("AXS Z", true),
+            "rt" if !direct && pad.layout != "nintendo" => return axis("AXS RZ", true),
+            _ => {}
+        }
+        if direct {
+            return super::snes9x::winmm_button(pad.layout, match source {
+                "lb" => "leftshoulder",
+                "rb" => "rightshoulder",
+                "select" => "back",
+                "ls" => "leftstick",
+                "rs" => "rightstick",
+                s => s,
+            }).map(|n| format!("BTN{:02}", n + 1));
+        }
+        let xbox = cfg!(windows) || matches!(pad.layout, "xbox" | "generic");
+        let n = match source {
+            "south" => 1,
+            "east" => 2,
+            "west" => if xbox { 4 } else { 5 },
+            "north" => if xbox { 5 } else { 4 },
+            "lb" => 7,
+            "rb" => 8,
+            "lt" => 9,
+            "rt" => 10,
+            "select" => 11,
+            "start" => 12,
+            "mode" => 13,
+            "ls" => 14,
+            "rs" => 15,
+            "up" => 16,
+            "down" => 17,
+            "left" => 18,
+            "right" => 19,
+            _ => return None,
+        };
+        Some(format!("BTN{n:02}"))
+    }
+
+    pub fn apply(ports: &[Option<PadInfo>], mine: Mine, all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
         let path = path_for("{exedir}/input.cfg", "{config}/puNES/input.cfg", exe_dir)?;
         let before = read(&path);
         let mut text = before.clone();
@@ -998,6 +1197,19 @@ mod punes {
                 players = n;
             }
             text = set_ini(&text, &format!("port {n}.P{n}J GUID"), id.as_deref().unwrap_or("NULL"));
+            // Les boutons sont dans un fichier par modèle de manette, pas par joueur.
+            if let (Some(pad), Some(id)) = (&pad, &id) {
+                let file = format!("jsc/{}.jsc", id.replace(['{', '}', '-'], ""));
+                let path = path.with_file_name(&file);
+                let before = read(&path);
+                let base = mine.posed.undo(&file, &before);
+                let mut jsc = base.clone();
+                for (key, value) in mine.player(i).map(|b| wanted(mine.layout, b, |s| input(pad, s))).unwrap_or_default() {
+                    jsc = set_ini(&jsc, &format!("standard controller.{key}"), &value);
+                }
+                mine.posed.record(&file, &base, &jsc);
+                write(&path, &before, &jsc)?;
+            }
             // Joueur 1 : toujours branché (clavier sinon).
             let on = pad.is_some() || i == 0;
             text = set_ini(&text, &format!("port {n}.controller {n}"), if on { "standard" } else { "disable" });
@@ -1044,20 +1256,156 @@ mod ppsspp {
         join_lines_like(lines, text)
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], exe_dir: &Path) -> Result<(), String> {
+    /// Touches de PPSSPP au clavier (celles de sa première ouverture), pour un `controls.ini` pas
+    /// encore écrit : dès que le fichier existe, une fonction qui n'y est pas n'a plus de touche.
+    const KEYBOARD: &str = "\
+[ControlMapping]
+Up = 1-19
+Down = 1-20
+Left = 1-21
+Right = 1-22
+Circle = 1-52
+Cross = 1-54
+Square = 1-29
+Triangle = 1-47
+Start = 1-62
+Select = 1-66
+L = 1-45
+R = 1-51
+An.Up = 1-37
+An.Down = 1-39
+An.Left = 1-38
+An.Right = 1-40
+Analog limiter = 1-60
+RapidFire = 1-59
+Fast-forward = 1-61
+Pause = 1-111,10-4
+Rewind = 1-67
+";
+
+    /// Appareil et codes d'une source (`KeyCodes.h` ; axe : 4000 + 2 × axe, + 1 vers le négatif).
+    /// Deux codes sous Linux : les versions récentes ont renuméroté stick droit et gâchettes.
+    pub fn codes(pad: &PadInfo, source: &str) -> Vec<String> {
+        let dpad = match source {
+            "up" => Some(19),
+            "down" => Some(20),
+            "left" => Some(21),
+            "right" => Some(22),
+            _ => None,
+        };
+        let sdl = !cfg!(windows);
+        let (device, codes): (u32, Vec<u32>) = match (pad.xinput, dpad) {
+            (slot, Some(code)) => (slot.map_or(10, |s| 20 + u32::from(s)), vec![code]),
+            // XInput : le haut des sticks est positif.
+            (Some(slot), None) => (20 + u32::from(slot), match source {
+                "south" => vec![96],
+                "east" => vec![97],
+                "west" => vec![99],
+                "north" => vec![100],
+                "lb" => vec![102],
+                "rb" => vec![103],
+                "ls" => vec![106],
+                "rs" => vec![107],
+                "start" => vec![108],
+                "select" => vec![109],
+                "lt" => vec![4034],
+                "rt" => vec![4036],
+                "lx+" => vec![4000],
+                "lx-" => vec![4001],
+                "ly-" => vec![4002],
+                "ly+" => vec![4003],
+                "rx+" => vec![4022],
+                "rx-" => vec![4023],
+                "ry-" => vec![4028],
+                "ry+" => vec![4029],
+                _ => vec![],
+            }),
+            (None, None) => (10, match source {
+                "lx+" => vec![4000],
+                "lx-" => vec![4001],
+                "ly+" => vec![4002],
+                "ly-" => vec![4003],
+                "rx+" => if sdl { vec![4004, 4022] } else { vec![4022] },
+                "rx-" => if sdl { vec![4005, 4023] } else { vec![4023] },
+                "ry+" => if sdl { vec![4006, 4028] } else { vec![4028] },
+                "ry-" => if sdl { vec![4007, 4029] } else { vec![4029] },
+                "lt" if sdl => vec![4008, 4034],
+                "rt" if sdl => vec![4010, 4036],
+                "ls" if sdl => vec![106],
+                "rs" if sdl => vec![107],
+                // DirectInput : boutons dans l'ordre de la manette.
+                _ if !sdl => super::snes9x::winmm_button(pad.layout, match source {
+                    "lb" => "leftshoulder",
+                    "rb" => "rightshoulder",
+                    "select" => "back",
+                    "ls" => "leftstick",
+                    "rs" => "rightstick",
+                    s => s,
+                }).map(|n| 188 + u32::from(n)).into_iter().collect(),
+                "north" => vec![188],
+                "south" => vec![189],
+                "east" => vec![190],
+                "west" => vec![191],
+                "rb" => vec![192],
+                "lb" => vec![193],
+                "select" => vec![196],
+                "start" => vec![197],
+                _ => vec![],
+            }),
+        };
+        codes.into_iter().map(|c| format!("{device}-{c}")).collect()
+    }
+
+    /// Pose les boutons du joueur. Les touches du clavier restent ; un bouton choisi ici perd les
+    /// autres fonctions que PPSSPP lui donnait (vitesse, pause…).
+    pub fn pose(text: &str, pad: &PadInfo, layout: &str, mine: &PlayerBinds) -> String {
+        const SECTION: &str = "ControlMapping";
+        let on_pad = |entry: &str| entry.split_once('-').and_then(|(d, _)| d.parse::<u32>().ok()).is_some_and(|d| (10..=23).contains(&d));
+        let list = |value: &str| value.split(',').map(str::trim).filter(|e| !e.is_empty()).map(str::to_string).collect::<Vec<_>>();
+        let ours = wanted(layout, mine, |s| Some(codes(pad, s).join(",")).filter(|c| !c.is_empty()));
+        let chosen: Vec<String> = mine.pad.values().flat_map(|s| codes(pad, s)).collect();
+        let mut out = text.to_string();
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=').map(|(k, v)| (k.trim(), v)) else { continue };
+            let old = list(value);
+            let kept: Vec<String> = old.iter().filter(|e| ours.iter().any(|(k, _)| *k == key) || !chosen.contains(e)).cloned().collect();
+            if kept != old {
+                out = set_ini_key(&out, Some(SECTION), key, &kept.join(","));
+            }
+        }
+        for (key, value) in ours {
+            let mut all = list(ini_value(&out, SECTION, key).unwrap_or_default());
+            all.retain(|e| !on_pad(e));
+            all.push(value);
+            out = set_ini_key(&out, Some(SECTION), key, &all.join(","));
+        }
+        out
+    }
+
+    pub fn apply(ports: &[Option<PadInfo>], mine: Mine, exe_dir: &Path) -> Result<(), String> {
         let Some(Some(pad)) = ports.first() else { return Ok(()) };
-        // Manette hors XInput (PlayStation, Switch) : PPSSPP la lit déjà par ses autres voies.
-        let Some(slot) = pad.xinput else { return Ok(()) };
         let path = path_for("{exedir}/memstick/PSP/SYSTEM/controls.ini", "{config}/ppsspp/PSP/SYSTEM/controls.ini", exe_dir)?;
-        // Pas encore de controls.ini : PPSSPP l'écrit à sa première fermeture, avec l'emplacement 1.
-        if slot == 0 && !path.is_file() {
-            return Ok(());
+        let file = read(&path);
+        // Le fichier de PPSSPP commence par une marque d'ordre des octets, qui cacherait sa section.
+        let (mark, before) = file.strip_prefix('\u{feff}').map_or(("", file.as_str()), |rest| ("\u{feff}", rest));
+        let mut text = mine.posed.undo("controls.ini", before);
+        if text.is_empty() {
+            // Pas encore de fichier : PPSSPP l'écrit à sa première fermeture.
+            if mine.player(0).is_none() {
+                return Ok(());
+            }
+            text = pose(KEYBOARD, pad, "psp", &PlayerBinds::default());
         }
-        let before = read(&path);
-        if before.is_empty() {
-            return Ok(());
+        // Manette hors XInput (PlayStation, Switch) : PPSSPP la lit déjà par ses autres voies.
+        if let Some(slot) = pad.xinput {
+            text = retarget(&text, slot);
         }
-        write(&path, &before, &retarget(&before, slot))
+        if let Some(binds) = mine.player(0) {
+            let base = text.clone();
+            text = pose(&base, pad, mine.layout, binds);
+            mine.posed.record("controls.ini", &base, &text);
+        }
+        write(&path, &file, &format!("{mark}{text}"))
     }
 }
 
@@ -1085,7 +1433,59 @@ mod mgba {
         }
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], exe_dir: &Path) -> Result<(), String> {
+    /// Boutons du joueur dans une section. Une touche de la GBA a un bouton (`keyA`), mais la croix
+    /// et les axes se lisent à l'envers : chaque sens dit quelle touche il fait (`hat0Up`).
+    fn pose(text: &str, section: &str, pad: &PadInfo, layout: &str, mine: &PlayerBinds) -> String {
+        const KEYS: [&str; 10] = ["A", "B", "Select", "Start", "Right", "Left", "Up", "Down", "R", "L"];
+        // SDL 2 : la croix des manettes lues par HIDAPI est faite de boutons.
+        let hidapi = !matches!(pad.layout, "xbox" | "generic");
+        let mut out = text.to_string();
+        let mut set = |key: &str, value: &str| out = set_ini_key(&out, Some(section), key, value);
+        for dir in ["Up", "Down", "Left", "Right"] {
+            set(&format!("hat0{dir}"), "-1");
+        }
+        for b in crate::buttons::buttons_of(layout) {
+            let source = mine.pad.get(b.id).map_or(b.pad, String::as_str);
+            let Some(name) = b.config.first() else { continue };
+            let Some(number) = KEYS.iter().position(|k| k == name) else { continue };
+            let input = match (source, raw(pad, source)) {
+                ("up", _) if hidapi => Some(Raw::Button(11)),
+                ("down", _) if hidapi => Some(Raw::Button(12)),
+                ("left", _) if hidapi => Some(Raw::Button(13)),
+                ("right", _) if hidapi => Some(Raw::Button(14)),
+                (_, input) => input,
+            };
+            match input {
+                Some(Raw::Button(n)) => set(&format!("key{name}"), &n.to_string()),
+                Some(Raw::Hat(h, d)) => {
+                    set(&format!("key{name}"), "-1");
+                    let dir = match d {
+                        "up" => "Up",
+                        "down" => "Down",
+                        "left" => "Left",
+                        _ => "Right",
+                    };
+                    set(&format!("hat{h}{dir}"), &number.to_string());
+                }
+                Some(Raw::Axis { axis, positive, .. }) => {
+                    let sign = if positive { '+' } else { '-' };
+                    set(&format!("key{name}"), "-1");
+                    // Le stick gauche double la croix : ce sens-là ne sert plus qu'à ce bouton.
+                    for other in KEYS {
+                        if ini_value(text, section, &format!("axis{other}Axis")) == Some(format!("{sign}{axis}").as_str()) {
+                            set(&format!("axis{other}Axis"), "");
+                        }
+                    }
+                    set(&format!("axis{name}Axis"), &format!("{sign}{axis}"));
+                    set(&format!("axis{name}Value"), if positive { "12288" } else { "-12288" });
+                }
+                None => {}
+            }
+        }
+        out
+    }
+
+    pub fn apply(ports: &[Option<PadInfo>], mine: Mine, exe_dir: &Path) -> Result<(), String> {
         let Some(Some(pad)) = ports.first() else { return Ok(()) };
         // Version portable (portable.ini) : config.ini à côté de l'exécutable.
         let path = if exe_dir.join("portable.ini").is_file() {
@@ -1094,11 +1494,11 @@ mod mgba {
             path_for("{appdata}/mGBA/config.ini", "{config}/mgba/config.ini", exe_dir)?
         };
         let before = read(&path);
-        let mut text = before.clone();
-        // GBA d'un côté, Game Boy et Game Boy Color de l'autre : chacun ses sections.
-        let gba_profile = format!("gba.input-profile.{}", pad.name);
-        let gb_profile = format!("gb.input-profile.{}", pad.name);
-        for section in ["gba.input.SDLB", gba_profile.as_str(), "gb.input.SDLB", gb_profile.as_str()] {
+        let mut text = mine.posed.undo("config.ini", &before);
+        // mGBA (Qt) lit les sections `gba` même pour un jeu Game Boy ; le profil porte le nom brut
+        // de la manette.
+        let sections = ["gba.input.SDLB".to_string(), format!("gba.input-profile.{}", pad.joystick)];
+        for section in &sections {
             // Boutons déjà choisis dans mGBA : on n'y touche pas.
             if ini_value(&text, section, "keyA").is_some_and(|v| v != "-1") {
                 continue;
@@ -1107,25 +1507,15 @@ mod mgba {
                 text = set_ini(&text, &format!("{section}.{key}"), value);
             }
         }
+        let base = text.clone();
+        if let Some(binds) = mine.player(0) {
+            for section in &sections {
+                text = pose(&text, section, pad, mine.layout, binds);
+            }
+        }
+        mine.posed.record("config.ini", &base, &text);
         write(&path, &before, &text)
     }
-}
-
-/// Bouton d'une console à la place du même bouton de la manette (A à droite, B en bas…).
-const NINTENDO_FACE: [(&str, &str); 8] = [
-    ("A", "east"),
-    ("B", "south"),
-    ("X", "north"),
-    ("Y", "west"),
-    ("L", "leftshoulder"),
-    ("R", "rightshoulder"),
-    ("Select", "back"),
-    ("Start", "start"),
-];
-const DPAD: [(&str, &str); 4] = [("Up", "dpup"), ("Down", "dpdown"), ("Left", "dpleft"), ("Right", "dpright")];
-
-fn binding<'a>(pad: &'a PadInfo, element: &str) -> Option<&'a str> {
-    pad.bindings.iter().find(|(k, _)| *k == element).map(|(_, v)| v.as_str())
 }
 
 /// Croix lue comme un « hat » SDL : (numéro, direction).
@@ -1159,7 +1549,18 @@ mod melonds {
         Some(0xFFFF | 0x10000 | (axis << 24) | (2 << 20))
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
+    /// Comme [`code`], pour une source : les sticks ont un sens (0 : positif, 1 : négatif).
+    fn input(pad: &PadInfo, source: &str) -> Option<String> {
+        let n = match raw(pad, source)? {
+            Raw::Button(n) => n,
+            Raw::Hat(h, d) => code(&format!("hat:{h},direction:{d}"))?,
+            Raw::Axis { axis, trigger: true, .. } => code(&format!("axis:{axis}"))?,
+            Raw::Axis { axis, positive, .. } => 0xFFFF | 0x10000 | (axis << 24) | (i64::from(!positive) << 20),
+        };
+        Some(n.to_string())
+    }
+
+    pub fn apply(ports: &[Option<PadInfo>], mine: Mine, all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
         let Some(Some(pad)) = ports.first() else { return Ok(()) };
         // Dossier « portable » à côté de l'exécutable : la configuration y est.
         let path = if exe_dir.join("portable").is_dir() {
@@ -1168,19 +1569,22 @@ mod melonds {
             path_for("{config}/melonDS/melonDS.toml", "{config}/melonDS/melonDS.toml", exe_dir)?
         };
         let before = read(&path);
-        let mut text = set_ini(&before, "Instance0.JoystickID", &rank(pad, all, |_| true).to_string());
-        for (key, element) in NINTENDO_FACE.iter().chain(DPAD.iter()) {
-            if let Some(c) = binding(pad, element).and_then(code) {
-                text = set_ini(&text, &format!("Instance0.Joystick.{key}"), &c.to_string());
-            }
-        }
+        let text = mine.posed.undo("melonDS.toml", &before);
+        // Même manette et boutons déjà posés : ceux changés dans melonDS restent.
+        let keep = mine.posed.same_pad(1, &pad.guid) && ini_value(&text, "Instance0.Joystick", "A").is_some_and(|v| v != "-1");
+        let mut text = set_ini(&text, "Instance0.JoystickID", &rank(pad, all, |_| true).to_string());
         // Gâchette droite : les deux écrans échangent leur place et leur taille (le grand
         // reste à gauche). Deux raccourcis de melonDS sur la même gâchette.
-        if let Some(c) = binding(pad, "righttrigger").and_then(code) {
-            for hotkey in ["HK_SwapScreens", "HK_SwapScreenEmphasis"] {
-                text = set_ini(&text, &format!("Instance0.Joystick.{hotkey}"), &c.to_string());
+        if !keep {
+            for (key, value) in wanted("nds", &PlayerBinds::default(), |s| input(pad, s)) {
+                text = set_ini(&text, &format!("Instance0.Joystick.{key}"), &value);
             }
         }
+        let base = text.clone();
+        for (key, value) in mine.player(0).map(|b| wanted(mine.layout, b, |s| input(pad, s))).unwrap_or_default() {
+            text = set_ini(&text, &format!("Instance0.Joystick.{key}"), &value);
+        }
+        mine.posed.record("melonDS.toml", &base, &text);
         write(&path, &before, &text)
     }
 }
@@ -1272,46 +1676,86 @@ mod snes9x {
         Some(format!("Joystick {device} Axis {axis} + 50%"))
     }
 
-    pub fn apply(ports: &[Option<PadInfo>], all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
-        if cfg!(windows) {
-            let path = exe_dir.join("snes9x.conf");
-            let before = read(&path);
-            let mut text = before.clone();
-            for i in 0..2 {
-                let n = i + 1;
-                let Some(Some(pad)) = ports.get(i) else {
-                    // Joueur 2 sans manette : son port reste fermé. Le joueur 1 garde le clavier.
-                    if n > 1 {
-                        text = set_ini(&text, &format!("{SECTION}.Joypad{n}:Enabled"), "FALSE");
-                    }
-                    continue;
+    /// Source écrite comme la lit cette version de Snes9x ; `device` : numéro de la manette chez lui.
+    fn source(pad: &PadInfo, device: usize, source: &str) -> Option<String> {
+        if !cfg!(windows) {
+            return match raw(pad, source)? {
+                Raw::Axis { axis, positive, .. } => Some(format!("Joystick {device} Axis {axis} {} 50%", if positive { '+' } else { '-' })),
+                Raw::Button(n) => gtk_input(pad, device, &format!("button:{n}")),
+                Raw::Hat(h, d) => gtk_input(pad, device, &format!("hat:{h},direction:{d}")),
+            };
+        }
+        // Manette Xbox : les deux gâchettes sont sur le même axe, le stick droit sur U et R.
+        // Les autres : stick droit sur Z et R, gâchettes en boutons.
+        let xbox = !matches!(pad.layout, "playstation" | "nintendo");
+        let name = match source {
+            "up" => "POV Up",
+            "down" => "POV Down",
+            "left" => "POV Left",
+            "right" => "POV Right",
+            "lx-" => "Left",
+            "lx+" => "Right",
+            "ly-" => "Up",
+            "ly+" => "Down",
+            "lt" if xbox => "Z Down",
+            "rt" if xbox => "Z Up",
+            "rx-" => if xbox { "U Up" } else { "Z Up" },
+            "rx+" => if xbox { "U Down" } else { "Z Down" },
+            "ry-" => "R Up",
+            "ry+" => "R Down",
+            _ => {
+                let element = match source {
+                    "lb" => "leftshoulder",
+                    "rb" => "rightshoulder",
+                    "select" => "back",
+                    "ls" => "leftstick",
+                    "rs" => "rightstick",
+                    s => s,
                 };
-                let j = format!("(J{:x})", winmm_index(pad, all));
-                text = set_ini(&text, &format!("{SECTION}.Joypad{n}:Enabled"), "TRUE");
-                for (key, element) in NINTENDO_FACE {
-                    if let Some(b) = winmm_button(pad.layout, element) {
-                        text = set_ini(&text, &format!("{SECTION}.Joypad{n}:{key}"), &format!("{j}Button {b}"));
-                    }
-                }
-                for dir in ["Up", "Down", "Left", "Right"] {
-                    text = set_ini(&text, &format!("{SECTION}.Joypad{n}:{dir}"), &format!("{j}POV {dir}"));
-                }
+                return winmm_button(pad.layout, element).map(|b| format!("(J{device:x})Button {b}"));
             }
-            return write(&path, &before, &text);
-        }
-        let path = path_for("{config}/snes9x/snes9x.conf", "{config}/snes9x/snes9x.conf", exe_dir)?;
+        };
+        Some(format!("(J{device:x}){name}"))
+    }
+
+    pub fn apply(ports: &[Option<PadInfo>], mine: Mine, all: &[PadInfo], exe_dir: &Path) -> Result<(), String> {
+        let path = if cfg!(windows) { exe_dir.join("snes9x.conf") } else { path_for("{config}/snes9x/snes9x.conf", "{config}/snes9x/snes9x.conf", exe_dir)? };
         let before = read(&path);
-        let mut text = before.clone();
-        for (i, port) in ports.iter().enumerate() {
-            let Some(pad) = port else { continue };
-            // Snes9x GTK numérote les manettes à partir de 1, dans l'ordre de SDL.
-            let device = rank(pad, all, |_| true) + 1;
-            for (key, element) in NINTENDO_FACE.iter().chain(DPAD.iter()) {
-                if let Some(v) = binding(pad, element).and_then(|input| gtk_input(pad, device, input)) {
-                    text = set_ini(&text, &format!("Joypad {i}.{key}"), &v);
+        let mut text = mine.posed.undo("snes9x.conf", &before);
+        let slot = |i: usize, key: &str| if cfg!(windows) { format!("{SECTION}.Joypad{}:{key}", i + 1) } else { format!("Joypad {i}.{key}") };
+        // Snes9x GTK numérote les manettes à partir de 1, dans l'ordre de SDL.
+        let device = |pad: &PadInfo| if cfg!(windows) { winmm_index(pad, all) } else { rank(pad, all, |_| true) + 1 };
+        let buttons = |i: usize, pad: &PadInfo, binds: &PlayerBinds| {
+            let n = device(pad);
+            wanted("snes", binds, |s| source(pad, n, s)).into_iter().map(move |(key, value)| (slot(i, key), value))
+        };
+        for i in 0..2 {
+            let Some(Some(pad)) = ports.get(i) else {
+                // Joueur 2 sans manette : son port reste fermé. Le joueur 1 garde le clavier.
+                if cfg!(windows) && i > 0 {
+                    text = set_ini(&text, &slot(i, "Enabled"), "FALSE");
+                }
+                continue;
+            };
+            if cfg!(windows) {
+                text = set_ini(&text, &slot(i, "Enabled"), "TRUE");
+            }
+            // Même manette au même numéro et boutons déjà posés : ceux changés dans Snes9x restent.
+            let (section, key) = slot(i, "A").rsplit_once('.').map(|(s, k)| (s.to_string(), k.to_string())).unwrap_or_default();
+            let on_pad = ini_value(&text, &section, &key).is_some_and(|v| v.starts_with("(J") || v.starts_with("Joystick"));
+            if !mine.posed.same_pad(i + 1, &format!("{} {}", device(pad), pad.guid)) || !on_pad {
+                for (key, value) in buttons(i, pad, &PlayerBinds::default()) {
+                    text = set_ini(&text, &key, &value);
                 }
             }
         }
+        let base = text.clone();
+        for (i, pad, binds) in mine.players(ports) {
+            for (key, value) in buttons(i, pad, binds) {
+                text = set_ini(&text, &key, &value);
+            }
+        }
+        mine.posed.record("snes9x.conf", &base, &text);
         write(&path, &before, &text)
     }
 }
@@ -1480,6 +1924,7 @@ mod tests {
         PadInfo {
             pad,
             name: name.into(),
+            joystick: name.into(),
             layout: "xbox",
             key: format!("{guid}/{place}"),
             guid: guid.into(),
@@ -1532,7 +1977,7 @@ mod tests {
         let other = pad(1, "Autre", "o", "o0", Some(0));
         let mut x = pad(2, "Xbox", "g", "x1", Some(1));
         x.bindings = xbox_bindings();
-        apply("melonds", &[Some(PlayerPad { key: x.key.clone(), name: x.name.clone() })], &[other, x], &dir, &[]).unwrap();
+        apply("melonds", &[Some(PlayerPad { key: x.key.clone(), name: x.name.clone() })], &[other, x], &dir, "nds", &[]).unwrap();
         let toml = read(&dir.join("portable").join("melonDS.toml"));
         assert_eq!(ini_value(&toml, "Instance0", "JoystickID"), Some("1"));
         assert_eq!(ini_value(&toml, "Instance0.Joystick", "A"), Some("1"));
@@ -1572,7 +2017,7 @@ mod tests {
         )
         .unwrap();
         let x = pad(0, "Xbox", "g", "x0", Some(0));
-        apply("azahar", &[None], &[x.clone()], &dir, &[]).unwrap();
+        apply("azahar", &[None], &[x.clone()], &dir, "3ds", &[]).unwrap();
         let ini = read(&cfg.join("qt-config.ini"));
         assert_eq!(ini_value(&ini, "Controls", "profiles\\1\\button_a"), Some("\"engine:sdl,api:controller,maptype:all,button:1\""));
         assert_eq!(ini_value(&ini, "Controls", "profiles\\1\\button_a\\default"), Some("false"));
@@ -1584,7 +2029,7 @@ mod tests {
         // Réglé ensuite dans Azahar : laissé tel quel.
         let tweaked = set_ini(&ini, "Controls.profiles\\1\\button_a", "\"engine:sdl,api:controller,maptype:all,button:0\"");
         std::fs::write(cfg.join("qt-config.ini"), &tweaked).unwrap();
-        apply("azahar", &[None], &[x], &dir, &[]).unwrap();
+        apply("azahar", &[None], &[x], &dir, "3ds", &[]).unwrap();
         assert_eq!(read(&cfg.join("qt-config.ini")), tweaked);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1606,7 +2051,7 @@ mod tests {
             let dir = std::env::temp_dir().join(format!("farfa-snes9x-{}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("snes9x.conf"), "[Controls\\Win]\n     Joypad1:Enabled              = TRUE\n     Joypad1:A                    = V\n").unwrap();
-            apply("snes9x", &[], &[x], &dir, &[]).unwrap();
+            apply("snes9x", &[], &[x], &dir, "snes", &[]).unwrap();
             let conf = read(&dir.join("snes9x.conf"));
             assert_eq!(ini_value(&conf, "Controls\\Win", "Joypad1:A"), Some("(J0)Button 1"));
             assert_eq!(ini_value(&conf, "Controls\\Win", "Joypad1:Up"), Some("(J0)POV Up"));
@@ -1621,8 +2066,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("portable.ini"), "").unwrap();
         std::fs::write(dir.join("config.ini"), "[gba.input.SDLB]\nkeyA=-1\nhat0Up=6\n\n[gba.input-profile.Xbox One Controller]\nkeyA=-1\nkeyB=-1\n\n[ports.qt]\nfullscreen=0\n").unwrap();
-        let x = pad(1, "Xbox One Controller", "g", "x0", Some(0));
-        apply("mgba", &[], &[x], &dir, &[]).unwrap();
+        // Sur le Deck, Steam peut renommer la manette ; mGBA garde le nom brut.
+        let x = PadInfo { name: "Autre nom".into(), ..pad(1, "Xbox One Controller", "g", "x0", Some(0)) };
+        apply("mgba", &[], &[x], &dir, "gba", &[]).unwrap();
         let ini = read(&dir.join("config.ini"));
         assert_eq!(ini_value(&ini, "gba.input-profile.Xbox One Controller", "keyA"), Some("1"));
         assert_eq!(ini_value(&ini, "gba.input-profile.Xbox One Controller", "keyStart"), Some("7"));
@@ -1632,7 +2078,7 @@ mod tests {
         let tuned = ini.replace("[gba.input.SDLB]\nkeyA=1", "[gba.input.SDLB]\nkeyA=3");
         std::fs::write(dir.join("config.ini"), &tuned).unwrap();
         let x = pad(1, "Xbox One Controller", "g", "x0", Some(0));
-        apply("mgba", &[], &[x], &dir, &[]).unwrap();
+        apply("mgba", &[], &[x], &dir, "gba", &[]).unwrap();
         assert_eq!(ini_value(&read(&dir.join("config.ini")), "gba.input.SDLB", "keyA"), Some("3"));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1645,7 +2091,7 @@ mod tests {
         let a = pad(4, "Xbox", "g1", "x0", Some(0));
         let b = pad(9, "PS5", "g2", "s", None);
         let players = vec![Some(PlayerPad { key: b.key.clone(), name: String::new() }), Some(PlayerPad { key: a.key.clone(), name: String::new() })];
-        apply("recharged", &players, &[a, b], &dir, &[]).unwrap();
+        apply("recharged", &players, &[a, b], &dir, "", &[]).unwrap();
         let ini = read(&dir.join("recharged.ini"));
         assert_eq!(ini_value(&ini, "controls", "player1"), Some("gamepad2"));
         assert_eq!(ini_value(&ini, "controls", "player2"), Some("gamepad1"));
@@ -1777,7 +2223,7 @@ mod tests {
         let a = pad(1, "Xbox 360 Controller", "g1", "xinput0", Some(0));
         let b = pad(2, "PS5 Controller", "g2", "s", None);
         let players = vec![Some(PlayerPad { key: b.key.clone(), name: String::new() }), None, Some(PlayerPad { key: a.key.clone(), name: String::new() })];
-        apply("dolphin", &players, &[a, b], &dir, &[]).unwrap();
+        apply("dolphin", &players, &[a, b], &dir, "gc", &[]).unwrap();
         let gc = read(&cfg.join("GCPadNew.ini"));
         assert_eq!(ini_value(&gc, "GCPad1", "Device"), Some("SDL/0/PS5 Controller"));
         assert_eq!(ini_value(&gc, "GCPad1", "Buttons/A"), Some("`Button A`"));
@@ -1798,7 +2244,7 @@ mod tests {
         std::fs::write(cfg.join("GCPadNew.ini"), &tuned).unwrap();
         let a = pad(1, "Xbox 360 Controller", "g1", "xinput0", Some(0));
         let b = pad(2, "PS5 Controller", "g2", "s", None);
-        apply("dolphin", &players, &[a, b], &dir, &[]).unwrap();
+        apply("dolphin", &players, &[a, b], &dir, "gc", &[]).unwrap();
         assert_eq!(read(&cfg.join("GCPadNew.ini")), tuned);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1817,7 +2263,7 @@ mod tests {
         keys.keys.insert("a".into(), "key:KeyJ".into());
         let mut pad_binds = crate::controls::PlayerBinds::default();
         pad_binds.pad.insert("a".into(), "east".into());
-        apply("dolphin", &players, &[a], &dir, &[Some(keys), Some(pad_binds)]).unwrap();
+        apply("dolphin", &players, &[a], &dir, "gc", &[Some(keys), Some(pad_binds)]).unwrap();
         let gc = read(&cfg.join("GCPadNew.ini"));
         assert_eq!(ini_value(&gc, "GCPad1", "Device"), Some("DInput/0/Keyboard Mouse"));
         assert_eq!(ini_value(&gc, "GCPad1", "Buttons/A"), Some("J"));
@@ -1832,7 +2278,7 @@ mod tests {
         assert_eq!(ini_value(&main, "Core", "SIDevice0"), Some("6"));
         // Aucun choix et aucune manette : joueur 1 au clavier, avec le préréglage.
         std::fs::remove_file(cfg.join("GCPadNew.ini")).unwrap();
-        apply("dolphin", &[], &[], &dir, &[]).unwrap();
+        apply("dolphin", &[], &[], &dir, "gc", &[]).unwrap();
         let gc = read(&cfg.join("GCPadNew.ini"));
         assert_eq!(ini_value(&gc, "GCPad1", "Buttons/A"), Some("SPACE"));
         assert_eq!(ini_value(&gc, "GCPad1", "Triggers/R"), Some("`Click 0`"));
@@ -1856,14 +2302,14 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("settings.ini"), "[Main]\nLanguage = fr\n\n[Pad1]\nType = AnalogController\nUp = Keyboard/Up\n").unwrap();
-        apply("duckstation", &[], &[x1.clone(), generic.clone()], &dir, &[]).unwrap();
+        apply("duckstation", &[], &[x1.clone(), generic.clone()], &dir, "ps1", &[]).unwrap();
         let text = std::fs::read_to_string(dir.join("settings.ini")).unwrap();
         assert!(text.contains("Language = fr") && !text.contains("Keyboard/Up"));
         assert!(text.contains("[Pad1]\nType = AnalogController\nUp = SDL-1/DPadUp") && text.contains("Cross = SDL-1/A"));
         assert!(text.contains("[Pad2]\nType = AnalogController") && text.contains("L2 = SDL-0/+LeftTrigger"));
         // Changement fait dans DuckStation, même manette : gardé. Joueur 2 parti : port vide.
         std::fs::write(dir.join("settings.ini"), text.replace("Square = SDL-1/X", "Square = SDL-1/Y")).unwrap();
-        apply("duckstation", &[], &[x1], &dir, &[]).unwrap();
+        apply("duckstation", &[], &[x1], &dir, "ps1", &[]).unwrap();
         let text = std::fs::read_to_string(dir.join("settings.ini")).unwrap();
         assert!(text.contains("Square = SDL-1/Y") && text.contains("[Pad2]\nType=None"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1874,7 +2320,7 @@ mod tests {
         let x0 = pad(1, "Xbox Controller", "0300", "xinput0", Some(0));
         let dir = std::env::temp_dir().join(format!("farfa-pcsx2-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        apply("pcsx2", &[], &[x0], &dir, &[]).unwrap();
+        apply("pcsx2", &[], &[x0], &dir, "ps2", &[]).unwrap();
         let text = std::fs::read_to_string(dir.join("PCSX2/inis/PCSX2.ini")).unwrap();
         assert!(text.contains("[Pad1]
 Type = DualShock2
@@ -1903,12 +2349,12 @@ Up = SDL-0/DPadUp") && text.contains("Cross = SDL-0/FaceSouth") && text.contains
 
         let dir = std::env::temp_dir().join(format!("farfa-eden-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        apply("eden", &[], &[x.clone()], &dir, &[]).unwrap();
+        apply("eden", &[], &[x.clone()], &dir, "switch", &[]).unwrap();
         let text = std::fs::read_to_string(dir.join("user/config/qt-config.ini")).unwrap();
         assert!(text.contains("[Controls]\n") && text.contains("player_0_connected=true") && text.contains(r"player_0_button_b\default=false"));
         // Réglage changé dans Eden avec la même manette : gardé.
         std::fs::write(dir.join("user/config/qt-config.ini"), text.replace(&format!("{g},button:1"), &format!("{g},button:0"))).unwrap();
-        apply("eden", &[], &[x], &dir, &[]).unwrap();
+        apply("eden", &[], &[x], &dir, "switch", &[]).unwrap();
         assert!(std::fs::read_to_string(dir.join("user/config/qt-config.ini")).unwrap().contains(&format!("player_0_button_a=\"engine:sdl,{g},button:0\"")));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1922,7 +2368,7 @@ Up = SDL-0/DPadUp") && text.contains("Cross = SDL-0/FaceSouth") && text.contains
         assert!(eden::is_gc_adapter(&gc) && !eden::is_gc_adapter(&pro));
         let dir = std::env::temp_dir().join(format!("farfa-eden-gc-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        apply("eden", &[], &[gc.clone()], &dir, &[]).unwrap();
+        apply("eden", &[], &[gc.clone()], &dir, "switch", &[]).unwrap();
         let ini = dir.join("user/config/qt-config.ini");
         let text = std::fs::read_to_string(&ini).unwrap();
         assert!(text.contains("player_0_type=5") && text.contains("player_0_connected=true"));
@@ -1931,10 +2377,10 @@ Up = SDL-0/DPadUp") && text.contains("Cross = SDL-0/FaceSouth") && text.contains
         assert!(text.contains("player_0_button_minus=[empty]"));
         // Réglage retouché dans Citron, même adaptateur : gardé.
         std::fs::write(&ini, text.replace("port:0,button:16\"", "port:0,button:128\"")).unwrap();
-        apply("eden", &[], &[gc], &dir, &[]).unwrap();
+        apply("eden", &[], &[gc], &dir, "switch", &[]).unwrap();
         assert!(std::fs::read_to_string(&ini).unwrap().contains("player_0_button_r=\"engine:gcpad,port:0,button:128\""));
         // Passée en Pro Controller : SDL et type Pro.
-        apply("eden", &[], &[pro], &dir, &[]).unwrap();
+        apply("eden", &[], &[pro], &dir, "switch", &[]).unwrap();
         let text = std::fs::read_to_string(&ini).unwrap();
         assert!(text.contains("player_0_type=0") && text.contains("player_0_button_a=\"engine:sdl,port:0,guid:030000007e0500000920000010026803"));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1955,5 +2401,104 @@ Up = SDL-0/DPadUp") && text.contains("Cross = SDL-0/FaceSouth") && text.contains
         let t = "[A]\nx = 1\n[B]\ny = 2\n";
         assert_eq!(replace_section(t, "A", &["z = 3".into()]), "[A]\nz = 3\n[B]\ny = 2\n");
         assert_eq!(replace_section(t, "C", &["w = 4".into()]), "[A]\nx = 1\n[B]\ny = 2\n[C]\nw = 4\n");
+    }
+
+    /// Boutons du joueur dans chaque émulateur : posés pour un jeu, puis retirés pour le suivant.
+    #[test]
+    fn player_buttons_everywhere() {
+        // Émulateurs rangés dans `{config}` sous Linux : seulement si l'essai a son propre dossier
+        // (`XDG_CONFIG_HOME` sous /tmp), pour ne jamais écrire dans la configuration du joueur.
+        let own = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|d| d.starts_with(std::env::temp_dir()));
+        let mut x = pad(1, "Xbox Controller", "030003f05e040000ff02000000007801", "x0", cfg!(windows).then_some(0));
+        x.bindings = xbox_bindings();
+        x.bindings.extend([("leftx", "axis:0".to_string()), ("lefty", "axis:1".into())]);
+        // (format, famille, fichier, section, [(clé, valeur attendue)]) : A et B échangés, et le
+        // stick gauche vers le haut sur Start (celui de la console, ou son équivalent).
+        type Case = (&'static str, &'static str, &'static str, &'static str, [(&'static str, &'static str); 2]);
+        let eden = "engine:sdl,port:0,guid:030000005e040000ff02000000007801";
+        let cases: Vec<Case> = vec![
+            ("eden", "switch", "user/config/qt-config.ini", "Controls", [("player_0_button_a", "button:0\""), ("player_0_button_plus", "axis:1,threshold:0.500000,invert:-\"")]),
+            ("azahar", "3ds", "user/config/qt-config.ini", "Controls", [("profiles\\1\\button_a", "maptype:all,button:0\""), ("profiles\\1\\button_start", "axis:1,direction:-,threshold:-0.500000\"")]),
+            ("duckstation", "ps1", "settings.ini", "Pad1", [("Cross", "SDL-0/B"), ("Start", "SDL-0/-LeftY")]),
+            ("pcsx2", "ps2", "PCSX2/inis/PCSX2.ini", "Pad1", [("Cross", "SDL-0/FaceEast"), ("Start", "SDL-0/-LeftY")]),
+            ("melonds", "nds", "portable/melonDS.toml", "Instance0.Joystick", [("A", "0"), ("Start", "17956863")]),
+            ("mgba", "gba", "config.ini", "gba.input.SDLB", [("keyA", "0"), ("axisStartAxis", "-1")]),
+            ("mgba", "gb", "config.ini", "gba.input.SDLB", [("keyA", "0"), ("axisStartAxis", "-1")]),
+            ("dolphin", "gc", "dolphin-emu/GCPadNew.ini", "GCPad1", [("Buttons/A", "`Button B`"), ("Buttons/Start", "`Left Y+`")]),
+            ("dolphin", "wii", "dolphin-emu/WiimoteNew.ini", "Wiimote1", [("Buttons/2", "`Button B`"), ("Buttons/+", "`Left Y+`")]),
+            ("ppsspp", "psp", "ppsspp/PSP/SYSTEM/controls.ini", "ControlMapping", [("Cross", "1-54,10-190"), ("Start", "1-62,10-4003")]),
+            ("snes9x", "snes", "snes9x/snes9x.conf", "Joypad 0", [("A", "Joystick 1 Button 0"), ("Start", "Joystick 1 Axis 1 - 50%")]),
+            ("punes", "nes", "puNES/jsc/FE0FFF9C3426039602FF01D30000FE70.jsc", "standard controller", [("A", "BTN01"), ("Start", "AXS Y MIN")]),
+        ];
+        for (format, layout, file, section, want) in cases {
+            let in_config = matches!(format, "dolphin" | "ppsspp" | "snes9x" | "punes");
+            if in_config && (cfg!(windows) || own.is_none()) {
+                continue;
+            }
+            let dir = std::env::temp_dir().join(format!("farfa-all-{format}-{layout}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("portable")).unwrap();
+            std::fs::write(dir.join("portable.ini"), "").unwrap();
+            let path = if in_config { own.clone().unwrap().join(file) } else { dir.join(file) };
+            if format == "ppsspp" {
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, "\u{feff}[ControlMapping]\nCircle = 1-52,10-190\nCross = 1-54,10-189\nStart = 1-62,10-197\nPause = 1-111,10-4003\n").unwrap();
+            }
+            let play = |binds: &[Option<PlayerBinds>]| {
+                apply(format, &[], &[x.clone()], &dir, layout, binds).unwrap();
+                // `clé=` (vide ou −1) et une clé absente se valent pour tous ces émulateurs.
+                read(&path)
+            };
+            let normal = play(&[]);
+            let mut mine = PlayerBinds::default();
+            let list = crate::buttons::buttons_of(layout);
+            let of = |source: &str| list.iter().find(|b| b.pad == source).unwrap().id.to_string();
+            mine.pad.insert(of("east"), "south".into());
+            mine.pad.insert(of("south"), "east".into());
+            mine.pad.insert(of("start"), "ly-".into());
+            for _ in 0..2 {
+                let text = play(&[Some(mine.clone())]);
+                for (key, value) in want {
+                    let got = ini_value(text.trim_start_matches('\u{feff}'), section, key).unwrap_or_default();
+                    assert!(got == value || (got.contains("engine:sdl") && got.ends_with(value)), "{format} {layout} {key} : {got}");
+                    assert!(format != "eden" || got.contains(eden), "{got}");
+                }
+                if format == "ppsspp" {
+                    assert!(text.starts_with('\u{feff}') && text.contains("Pause=1-111\n"), "{text}");
+                }
+            }
+            let lines = |t: &str| {
+                let mut l: Vec<String> = t.lines().map(|l| l.replace(" = ", "=")).filter(|l| !l.is_empty()).collect();
+                l.sort();
+                l
+            };
+            let next = play(&[]);
+            let (a, b) = (lines(&normal), lines(&next));
+            let left: Vec<_> = b.iter().filter(|l| !a.contains(l) && !l.starts_with('[')).collect();
+            assert!(left.is_empty() && a.iter().all(|l| b.contains(l)), "{format} {layout} : il reste {left:?}");
+            // Réglages remis « Par défaut » : les boutons du launcher, sans erreur.
+            play(&[Some(PlayerBinds::default())]);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    /// Bouton changé dans l'émulateur : gardé d'une partie à l'autre, même manette.
+    #[test]
+    fn emulator_choices_kept() {
+        let dir = std::env::temp_dir().join(format!("farfa-melonds-keep-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("portable")).unwrap();
+        let path = dir.join("portable/melonDS.toml");
+        let mut x = pad(1, "Xbox", "g1", "x0", None);
+        x.bindings = xbox_bindings();
+        apply("melonds", &[], &[x.clone()], &dir, "nds", &[]).unwrap();
+        std::fs::write(&path, read(&path).replace("\nA=1\n", "\nA = 3\n")).unwrap();
+        apply("melonds", &[], &[x.clone()], &dir, "nds", &[]).unwrap();
+        assert_eq!(ini_value(&read(&path), "Instance0.Joystick", "A"), Some("3"));
+        // Autre manette : ses numéros ne valent plus.
+        x.guid = "g2".into();
+        apply("melonds", &[], &[x], &dir, "nds", &[]).unwrap();
+        assert_eq!(ini_value(&read(&path), "Instance0.Joystick", "A"), Some("1"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
