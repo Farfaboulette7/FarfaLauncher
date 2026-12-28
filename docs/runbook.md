@@ -244,6 +244,19 @@ Le serveur des assets (`assets.<domaine>`, servi par le gestionnaire) ne répond
 l'adresse est fausse (*Paramètres → Avancé*). Le launcher reste simplement muet. *Vider le
 cache* reprend les fichiers à neuf.
 
+### Une manette marche mal ou n'est plus vue (Windows)
+
+Dans le journal, chercher « manette Xbox virtuelle », « manette cachée » et « HidHide ».
+
+- **Appuis en double ou au hasard dans un jeu PC** : onglet Contrôles du jeu, vérifier que ViGEmBus et
+  HidHide sont installés, et l'ordinateur redémarré depuis. Fermer les autres programmes de manettes
+  (DS4Windows…). Sinon, décocher « Manettes PlayStation, Switch… vues comme des manettes Xbox ».
+- **Plus aucun programme ne voit la manette** : le launcher s'est arrêté pendant une partie. Le
+  rouvrir suffit, il la rend. Puis la débrancher et la rebrancher.
+- **Un jeu lancé hors du launcher ne la voit plus après une partie** : la débrancher et la rebrancher.
+- **Tout enlever** : Paramètres > Avancé > Pilotes des manettes > Désinstaller HidHide, puis
+  redémarrer. Si le launcher ne s'ouvre plus : Paramètres de Windows > Applications > HidHide.
+
 ## 3. Lancer le smoke test
 
 Il vérifie toute la chaîne (RomM, gestionnaire, puis le vrai code du launcher qui installe et

@@ -66,6 +66,7 @@ pub fn console_name(layout: &str) -> &'static str {
         "ps1" => "PS1",
         "ps2" => "PS2",
         "psp" => "PSP",
+        "pc" => "PC",
         _ => "",
     }
 }
@@ -213,6 +214,39 @@ pub fn buttons_of(layout: &str) -> Vec<ConsoleButton> {
             }
             rows
         }
+        // Manette Xbox virtuelle des jeux PC (virtual_pad.rs), sans fichier à écrire.
+        crate::virtual_pad::LAYOUT => [
+            &[
+                ("a", "A", "south", &[] as &[&str]),
+                ("b", "B", "east", &[]),
+                ("x", "X", "west", &[]),
+                ("y", "Y", "north", &[]),
+                ("back", "Back", "select", &[]),
+                ("start", "Start", "start", &[]),
+                ("guide", "Xbox", "mode", &[]),
+                ("d-up", "Croix ↑", "up", &[]),
+                ("d-down", "Croix ↓", "down", &[]),
+                ("d-left", "Croix ←", "left", &[]),
+                ("d-right", "Croix →", "right", &[]),
+                ("lb", "LB", "lb", &[]),
+                ("rb", "RB", "rb", &[]),
+                ("lt", "LT", "lt", &[]),
+                ("rt", "RT", "rt", &[]),
+                ("ls", "Clic stick G", "ls", &[]),
+                ("rs", "Clic stick D", "rs", &[]),
+            ] as &[Row],
+            &[
+                ("up", "Stick G ↑", "ly-", &[]),
+                ("down", "Stick G ↓", "ly+", &[]),
+                ("left", "Stick G ←", "lx-", &[]),
+                ("right", "Stick G →", "lx+", &[]),
+                ("r-up", "Stick D ↑", "ry-", &[]),
+                ("r-down", "Stick D ↓", "ry+", &[]),
+                ("r-left", "Stick D ←", "rx-", &[]),
+                ("r-right", "Stick D →", "rx+", &[]),
+            ],
+        ]
+        .concat(),
         _ => Vec::new(),
     };
     rows.into_iter().map(|(id, label, pad, config)| ConsoleButton { id, label, pad, keys: "", config, hotkey: false }).collect()

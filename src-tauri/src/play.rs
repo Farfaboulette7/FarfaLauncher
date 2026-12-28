@@ -238,8 +238,22 @@ pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: 
     let deck_args = direct.zip(state.catalog().emulator_for_install(&st)).and_then(|(d, e)| crate::deck_buttons::deck_args(&e.id, &d.args));
     #[cfg(not(all(target_os = "linux", not(feature = "gui"))))]
     let deck_args: Option<Vec<String>> = None;
+    // Jeu PC : manettes PlayStation, Nintendo… présentées comme des manettes Xbox (virtual_pad.rs).
+    #[cfg(all(windows, feature = "gui"))]
+    if crate::controls::takes_virtual(&st) && crate::controls::virtual_on(&state.config_dir, rom_id) {
+        let t = crate::controls::Target { rom_id, emulator: crate::virtual_pad::LAYOUT, layout: crate::virtual_pad::LAYOUT };
+        // Les mêmes boutons pour toutes les manettes.
+        let mine = crate::controls::current(&state.config_dir, &t).1.into_iter().flatten().next().unwrap_or_default().pad;
+        let pads = pads.to_vec();
+        let copied = tokio::task::spawn_blocking(move || crate::virtual_pad::prepare(&mine, &pads)).await.unwrap_or_default();
+        if !copied.is_empty() {
+            use crate::virtual_pad::SDL_IGNORE;
+            // Launcher ouvert depuis Steam : garder ce que Steam cache déjà.
+            env.push((SDL_IGNORE.into(), std::env::var(SDL_IGNORE).map_or(copied.clone(), |old| format!("{old},{copied}"))));
+        }
+    }
     let spec = match (&prepared, direct) {
-        (Some(p), _) => Launch { exe: p.exe.clone(), args: &p.args, env: &[], cwd: p.cwd.clone(), learn: false, runner: p.runner.as_ref() },
+        (Some(p), _) => Launch { exe: p.exe.clone(), args: &p.args, env: &env, cwd: p.cwd.clone(), learn: false, runner: p.runner.as_ref() },
         (None, Some(d)) => Launch { exe: rel_to_path(&d.exe), args: deck_args.as_deref().unwrap_or(&d.args), env: &env, cwd: d.cwd.as_deref().map(rel_to_path), learn: false, runner: None },
         // Jeu d'un runtime : son lancement est connu, le menu de la recomp n'a rien à apprendre.
         (None, None) => Launch { exe: rel_to_path(&exe), args: &[], env: &env, cwd: None, learn: st.shared.is_none() && !open_menu, runner: None },
@@ -332,5 +346,34 @@ fn remember_direct(state: &AppState, rom_id: i64, direct: DirectLaunch) -> Optio
             tracing::error!("lancement direct non retenu: {}", e.code());
             None
         }
+    }
+}
+
+#[cfg(all(test, windows, feature = "gui"))]
+mod tests {
+    use super::*;
+
+    /// Tout le lancement d'un jeu PC, avec le vrai pilote : le jeu (un .cmd qui note ses variables)
+    /// reçoit bien celle qui lui cache la manette recopiée
+    /// (cargo test -- --ignored pc_game_ignores_the_copied_pad).
+    #[tokio::test]
+    #[ignore]
+    async fn pc_game_ignores_the_copied_pad() {
+        let dir = std::env::temp_dir().join(format!("farfa-pc-{}", uuid::Uuid::new_v4()));
+        let game = dir.join("Jeux/Jeu");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::write(game.join("jeu.cmd"), "@set > variables.txt\r\n").unwrap();
+        let st = serde_json::json!({ "romId": 7, "name": "Jeu", "target": "Windows", "archiveName": "", "executable": "jeu.cmd", "installedAt": 0, "updatedAt": 0,
+            "saves": { "off": true }, "pc": { "kind": "portable", "os": "windows" } });
+        std::fs::write(game.join("farfalauncher.json"), st.to_string()).unwrap();
+        std::fs::write(dir.join("installed.json"), serde_json::json!({ "games": [{ "romId": 7, "gameDir": game }] }).to_string()).unwrap();
+        let state = AppState::new(dir.clone(), dir.join("log"), dir.join("cache"), dir.join("Jeux"));
+        let pad = PadInfo { vendor: 0x57e, product: 0x2009, ..crate::gamepad::tests::info("Switch Pro", "nintendo") };
+        let started = start(&state, 7, SaveChoice::Unchanged, None, false, &[pad]).await.unwrap();
+        tokio::task::spawn_blocking(move || started.running.wait(|| {})).await.unwrap();
+        crate::virtual_pad::stop();
+        let seen = std::fs::read_to_string(game.join("variables.txt")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(seen.lines().any(|l| l.starts_with(crate::virtual_pad::SDL_IGNORE) && l.contains("0x057e/0x2009")), "{seen}");
     }
 }

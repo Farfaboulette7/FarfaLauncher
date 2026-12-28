@@ -273,25 +273,15 @@ function useScreenInfo() {
   };
 }
 
-/** Manettes branchées (le navigateur ne les montre qu'après un appui). */
+/** Manettes branchées, lues par le launcher : si la fenêtre web les lisait (`navigator.getGamepads`),
+ * HidHide ne pourrait plus les cacher aux jeux PC. */
 function useGamepads(): string[] {
   const [pads, setPads] = useState<string[]>([]);
   useEffect(() => {
-    const read = () =>
-      setPads(
-        Array.from(navigator.getGamepads?.() ?? [])
-          .filter((g): g is Gamepad => !!g)
-          .map((g) => g.id.replace(/\s*\(.*?Vendor.*?\)\s*/i, "").trim() || "Manette"),
-      );
+    const read = () => backend.gamepads().then((list) => setPads(list.map((p) => p.name)), () => {});
     read();
-    window.addEventListener("gamepadconnected", read);
-    window.addEventListener("gamepaddisconnected", read);
     const t = window.setInterval(read, 2000);
-    return () => {
-      window.removeEventListener("gamepadconnected", read);
-      window.removeEventListener("gamepaddisconnected", read);
-      window.clearInterval(t);
-    };
+    return () => window.clearInterval(t);
   }, []);
   return pads;
 }

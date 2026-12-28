@@ -778,7 +778,8 @@ mod tests {
         std::fs::create_dir_all(game_dir.join("bin")).unwrap();
         std::fs::copy(r"C:\Windows\System32\PING.EXE", game_dir.join("bin/Jeu.exe")).unwrap();
         std::fs::write(game_dir.join("launcher.cmd"), "@set \"FARFA_TEST=%~dp0x\"\r\n@\"%~dp0bin\\Jeu.exe\" -n 25 127.0.0.1 > NUL\r\n").unwrap();
-        let launch = Launch { exe: "launcher.cmd".into(), args: &[], env: &[], cwd: None, learn: true, runner: None };
+        let ours = [(crate::virtual_pad::SDL_IGNORE.to_string(), "0x057e/0x2009".to_string())];
+        let launch = Launch { exe: "launcher.cmd".into(), args: &[], env: &ours, cwd: None, learn: true, runner: None };
         let learned = spawn(&game_dir, launch).unwrap().wait(|| {}).expect("jeu relevé");
         assert_eq!(learned.exe, "bin/Jeu.exe");
         assert_eq!(learned.args, ["-n", "25", "127.0.0.1"]);
@@ -787,7 +788,7 @@ mod tests {
         // Variable ajoutée par le launcher, avec le dossier du jeu remplacé.
         let var = learned.env.iter().find(|(k, _)| k == "FARFA_TEST").expect("variable relevée");
         assert_eq!(var.1, format!("{}\\x", direct::GAME_DIR_VAR));
-        assert!(learned.env.iter().all(|(k, _)| k != "PATH"), "{:?}", learned.env);
+        assert!(learned.env.iter().all(|(k, _)| k != "PATH" && k != crate::virtual_pad::SDL_IGNORE), "{:?}", learned.env);
         let _ = std::fs::remove_dir_all(&game_dir);
     }
 }

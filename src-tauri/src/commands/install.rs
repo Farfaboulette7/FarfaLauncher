@@ -550,6 +550,45 @@ pub fn set_controls_scope(state: State<'_, AppState>, rom_id: i64, scope: crate:
     crate::controls::save_scope(&state, rom_id, scope)
 }
 
+/// Manette Xbox virtuelle de ce jeu PC : activée ou coupée (au prochain lancement).
+#[tauri::command]
+pub fn set_virtual_pad(state: State<'_, AppState>, rom_id: i64, on: bool) -> AppResult<ControlsInfo> {
+    crate::controls::save_virtual(&state, rom_id, on)
+}
+
+/// Installe les pilotes des manettes qui manquent, à la demande du joueur (Windows).
+#[tauri::command]
+pub async fn install_pad_drivers(state: State<'_, AppState>, rom_id: i64) -> AppResult<ControlsInfo> {
+    #[cfg(windows)]
+    crate::pad_drivers::install(&state.cache_dir, &state.config_dir).await?;
+    controls_info_of(&state, rom_id)
+}
+
+/// Pilotes des manettes sur ce PC. `None` : pas sous Windows.
+#[tauri::command]
+pub fn pad_drivers(state: State<'_, AppState>) -> Option<crate::pad_drivers::PadDrivers> {
+    #[cfg(windows)]
+    return Some(crate::pad_drivers::states(&state.config_dir));
+    #[cfg(not(windows))]
+    {
+        let _ = state;
+        None
+    }
+}
+
+/// Désinstalle un pilote des manettes, à la demande du joueur (Windows).
+#[tauri::command]
+pub async fn remove_pad_driver(state: State<'_, AppState>, driver: crate::pad_drivers::Driver) -> AppResult<Option<crate::pad_drivers::PadDrivers>> {
+    if crate::gamepad::in_game() {
+        return Err(AppError::PadDriverInUse);
+    }
+    #[cfg(windows)]
+    tokio::task::spawn_blocking(move || crate::pad_drivers::remove(driver)).await.map_err(|_| AppError::Internal)??;
+    #[cfg(not(windows))]
+    let _ = driver;
+    Ok(pad_drivers(state))
+}
+
 /// Manette de chaque joueur (appliquée au prochain lancement).
 #[tauri::command]
 pub fn set_players(

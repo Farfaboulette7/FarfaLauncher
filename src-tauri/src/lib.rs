@@ -18,6 +18,8 @@ mod error;
 mod external;
 mod gamepad;
 mod hardware;
+#[cfg(all(windows, feature = "gui"))]
+mod hidhide;
 #[cfg(feature = "gui")]
 mod hotkeys;
 #[cfg(feature = "gui")]
@@ -33,6 +35,7 @@ mod deck_buttons;
 mod manager;
 mod n3ds;
 mod optimize;
+mod pad_drivers;
 mod pad_rate;
 mod pc;
 mod play;
@@ -56,6 +59,7 @@ mod settings;
 mod shaders;
 mod stats;
 mod trophies;
+mod virtual_pad;
 mod steam;
 mod support;
 mod state;
@@ -104,6 +108,8 @@ pub fn run() {
                     tracing::info!("cache des images : {} Mo libérés", removed / (1024 * 1024));
                 }
             });
+            #[cfg(windows)]
+            hidhide::init(&config_dir);
             let state = state::AppState::new(config_dir, log_dir, cache_dir, default_install_root);
             // Fenêtre créée cachée : affichée directement au bon format.
             if let Some(window) = app.get_webview_window("main") {
@@ -260,6 +266,10 @@ pub fn run() {
             commands::install::controls_info,
             commands::install::set_controls,
             commands::install::set_controls_scope,
+            commands::install::set_virtual_pad,
+            commands::install::install_pad_drivers,
+            commands::install::pad_drivers,
+            commands::install::remove_pad_driver,
             commands::install::set_players,
             commands::launch::running_games,
             commands::launch::play_game,
@@ -302,6 +312,8 @@ pub fn run() {
         .run(|_, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 hotkeys::stop();
+                #[cfg(windows)]
+                hidhide::release();
             }
         });
 }

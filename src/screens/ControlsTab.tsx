@@ -432,7 +432,7 @@ export function ControlsTab({ game, installs, onError }: Props) {
   useKeyboardLayout();
   const installed = installs.installed.get(game.id);
   const dos = !!installed?.pc && isDosbox(installed.executable);
-  const installedHere = !!installed && !installed.pc;
+  const installedHere = !!installed && !dos;
   const [info, setInfo] = useState<ControlsInfo | null>(null);
   useEffect(() => {
     if (!installedHere) {
@@ -453,8 +453,11 @@ export function ControlsTab({ game, installs, onError }: Props) {
   const rates = usePadRates();
   const live = useLive();
   const count = info?.ports ?? 0;
-  // Boutons réglables ici : tous les jeux d'émulateur.
-  const remap = !!info?.layout;
+  // Jeu PC : réglable à travers la manette Xbox virtuelle.
+  const virtual = info?.virtualPad ?? null;
+  const translating = !!virtual?.on && virtual.drivers.vigem === "ready";
+  // Boutons réglables ici : tous les jeux d'émulateur, et les jeux PC traduits.
+  const remap = !!info?.layout && (!virtual || translating);
   const keyboardWhy = !installedHere
     ? null
     : !remap
@@ -591,6 +594,16 @@ export function ControlsTab({ game, installs, onError }: Props) {
         <div className="ctl-block-body">
           {!installed ? (
             <p className="n-hint">Installez le jeu pour choisir la manette de chaque joueur.</p>
+          ) : virtual ? (
+            <VirtualPad
+              romId={game.id}
+              state={virtual}
+              onInfo={(i) => {
+                setInfo(i);
+                done();
+              }}
+              onError={async (e) => setError(await onError(e))}
+            />
           ) : count === 0 ? (
             <p className="n-hint">Ce jeu choisit lui-même ses manettes : il prend celles qui sont branchées.</p>
           ) : (
@@ -677,7 +690,8 @@ export function ControlsTab({ game, installs, onError }: Props) {
             <ButtonsTable
               romId={game.id}
               info={info}
-              remap={remap}
+              // Jeu PC : le clavier et les manettes Xbox arrivent au jeu sans passer par le launcher.
+              remap={remap && (!virtual || (!!currentPad && currentPad.layout !== "xbox"))}
               devices={devices}
               byPlayer={count > 0}
               selected={Math.min(selected, Math.max(0, devices.length - 1))}
@@ -731,6 +745,55 @@ export function ControlsTab({ game, installs, onError }: Props) {
         </div>
       )}
     </div>
+  );
+}
+
+/** Jeu PC sous Windows : manettes autres que Xbox présentées au jeu comme des manettes Xbox. */
+function VirtualPad({ romId, state, onInfo, onError }: {
+  romId: number;
+  state: NonNullable<ControlsInfo["virtualPad"]>;
+  onInfo: (i: ControlsInfo) => void;
+  onError: (e: unknown) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  async function run(action: () => Promise<ControlsInfo>) {
+    setBusy(true);
+    try {
+      onInfo(await action());
+    } catch (e) {
+      onError(e);
+      // Un des deux pilotes a pu s'installer.
+      await backend.controlsInfo(romId).then(onInfo, () => {});
+    } finally {
+      setBusy(false);
+    }
+  }
+  const { vigem, hidhide } = state.drivers;
+  const missing = [vigem === "absent" && "ViGEmBus", hidhide === "absent" && "HidHide"].filter(Boolean);
+  return (
+    <>
+      <label className="settings-check">
+        <input type="checkbox" checked={state.on} disabled={busy} onChange={(e) => run(() => backend.setVirtualPad(romId, e.target.checked))} />
+        Manettes PlayStation, Switch… vues comme des manettes Xbox
+      </label>
+      <p className="n-hint">
+        Beaucoup de jeux PC n'acceptent que les manettes Xbox. Décochez si le jeu réagit mal à votre manette : il la lira alors lui-même. Gardez le launcher ouvert
+        pendant la partie.
+      </p>
+      {state.on && missing.length > 0 && (
+        <>
+          <p className="n-hint">
+            À installer une seule fois pour tous les jeux : {missing.join(" et ")}. Windows demandera votre accord.
+            {hidhide === "absent" && " HidHide cache votre vraie manette au jeu, qui sinon peut compter chaque appui en double ; il faudra redémarrer l'ordinateur."} Vous pourrez les
+            désinstaller dans Paramètres, onglet Avancé.
+          </p>
+          <button className="n-btn n-btn--sm" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => run(() => backend.installPadDrivers(romId))}>
+            {busy ? "Installation…" : missing.length > 1 ? "Installer les pilotes" : "Installer le pilote"}
+          </button>
+        </>
+      )}
+      {state.on && hidhide === "restart" && <p className="n-hint">HidHide est installé : redémarrez l'ordinateur pour qu'il cache votre vraie manette aux jeux.</p>}
+    </>
   );
 }
 
@@ -860,7 +923,9 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
   const changeButtons = useRef(new Map<string, HTMLButtonElement>());
 
   const binds = info?.binds ?? [];
-  const mine = binds[selected] ?? null;
+  // Jeu PC : un seul réglage, pour toutes les manettes.
+  const player = info?.virtualPad ? 0 : selected;
+  const mine = binds[player] ?? null;
   const sourceOf = (b: ConsoleButton): string => {
     const chosen = keys ? mine?.keys[b.id] : mine?.pad[b.id];
     const source = chosen ?? (keys ? b.keys : b.pad);
@@ -869,7 +934,7 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
   };
 
   async function save(next: PlayerBinds) {
-    const all = Array.from({ length: Math.max(binds.length, selected + 1) }, (_, i) => (i === selected ? next : (binds[i] ?? null)));
+    const all = Array.from({ length: Math.max(binds.length, player + 1) }, (_, i) => (i === player ? next : (binds[i] ?? null)));
     try {
       onInfo(await backend.setControls(romId, all));
     } catch (e) {
@@ -1007,6 +1072,7 @@ function ButtonsTable({ romId, info, remap, devices, byPlayer, selected, onSelec
         {head && selector && createPortal(selector, head)}
         <p className="n-hint">
           Ce tableau sert de test : chaque ligne s'allume quand vous appuyez.
+          {info?.virtualPad?.on && info.virtualPad.drivers.vigem === "ready" && padInfo?.layout === "xbox" && " Le jeu lit directement une manette Xbox : ses boutons se changent dans le jeu."}
         </p>
         <div className="ctl-table-cols">
           {halves(rows).map((half, n) => (
@@ -1218,7 +1284,7 @@ function Profile(p: {
   return (
     <div className="ctl-profile">
       <div className="ctl-scopes" role="group" aria-label="Les boutons réglés valent pour">
-        {SCOPES.map((s) => (
+        {SCOPES.filter((s) => s.scope !== "emulateur" || !p.info?.virtualPad).map((s) => (
           <button
             key={s.scope}
             className="n-btn n-btn--sm"

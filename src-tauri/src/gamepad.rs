@@ -7,7 +7,9 @@
 //! Pendant qu'un jeu tourne, SDL est rouvert en simple lecture (sans HIDAPI, qui
 //! prendrait la main sur les manettes PlayStation et Nintendo) : rien ne part vers
 //! l'interface, sauf Select + Start maintenus, qui ouvrent le menu en jeu (ingame.rs) ;
-//! la manette pilote alors ce menu jusqu'à sa fermeture.
+//! la manette pilote alors ce menu jusqu'à sa fermeture. Jeux PC sous Windows : les manettes
+//! autres que Xbox sont aussi recopiées dans une manette Xbox virtuelle (virtual_pad.rs), avec
+//! HIDAPI, sans quoi une manette Switch Pro branchée en USB reste muette.
 
 use std::collections::BTreeMap;
 use std::ffi::{c_char, CStr};
@@ -15,7 +17,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use sdl3_sys::events::{SDL_Event, SDL_EventType, SDL_WaitEventTimeout};
+use sdl3_sys::events::{SDL_Event, SDL_EventType, SDL_PollEvent, SDL_WaitEventTimeout};
 use sdl3_sys::gamepad::*;
 use sdl3_sys::guid::{SDL_GUIDToString, SDL_GUID};
 use sdl3_sys::hints::*;
@@ -54,6 +56,8 @@ pub fn game_stopped() {
     if GAMES.load(Ordering::Relaxed) > 0 {
         GAMES.fetch_sub(1, Ordering::Relaxed);
     }
+    #[cfg(all(windows, feature = "gui"))]
+    crate::virtual_pad::stop();
     RESCAN.store(true, Ordering::Relaxed);
 }
 
@@ -100,6 +104,10 @@ pub struct PadInfo {
     /// Nombre d'axes du joystick brut : Snes9x (Linux) numérote ses croix après eux.
     #[serde(skip)]
     pub axes: i32,
+    /// Chemin du périphérique donné par le système (hidhide.rs).
+    #[serde(skip)]
+    #[cfg_attr(not(all(windows, feature = "gui")), allow(dead_code))]
+    pub path: Option<String>,
 }
 
 fn button_key(b: SDL_GamepadButton) -> Option<&'static str> {
@@ -282,9 +290,10 @@ fn open(id: SDL_JoystickID, order: u64) -> Option<(*mut SDL_Gamepad, PadInfo)> {
         };
         let guid_text = guid_string(guid);
         let serial = text(SDL_GetGamepadSerial(pad));
+        let path = text(SDL_GetGamepadPath(pad));
         let place = serial
             .clone()
-            .or_else(|| text(SDL_GetGamepadPath(pad)))
+            .or_else(|| path.clone())
             .or_else(|| xinput.map(|i| format!("xinput{i}")))
             .unwrap_or_default();
         let info = PadInfo {
@@ -301,6 +310,7 @@ fn open(id: SDL_JoystickID, order: u64) -> Option<(*mut SDL_Gamepad, PadInfo)> {
             order,
             bindings: bindings(pad),
             axes: sdl3_sys::joystick::SDL_GetNumJoystickAxes(SDL_GetGamepadJoystick(pad)).max(0),
+            path,
         };
         Some((pad, info))
     }
@@ -335,6 +345,8 @@ struct Session {
     triggers: BTreeMap<(usize, &'static str), bool>,
     /// Pendant une partie : rien vers l'interface hors du menu en jeu.
     watch: bool,
+    /// Pendant une partie : manettes recopiées en manettes Xbox (virtual_pad.rs).
+    copy: bool,
     /// Boutons Select et Start enfoncés, par manette.
     held: BTreeMap<usize, (bool, bool)>,
     layouts: BTreeMap<usize, &'static str>,
@@ -347,7 +359,7 @@ struct Session {
 
 #[cfg(feature = "gui")]
 impl Session {
-    fn start(watch: bool) -> Option<Session> {
+    fn start(watch: bool, copy: bool) -> Option<Session> {
         // SAFETY : réglages et initialisation sur le fil des manettes.
         unsafe {
             // Lire la manette même quand la fenêtre n'a pas le focus (moteur web
@@ -356,8 +368,8 @@ impl Session {
             // Ne pas changer les voyants des manettes PlayStation et Xbox.
             SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_PLAYER_LED, c"0".as_ptr());
             SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_XBOX_ONE_HOME_LED, c"0".as_ptr());
-            // Pendant une partie, pas d'accès exclusif aux manettes (HIDAPI).
-            SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, if watch { c"0".as_ptr() } else { c"1".as_ptr() });
+            // Pendant une partie, pas d'accès exclusif aux manettes (HIDAPI), sauf pour les recopier.
+            SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI, if watch && !copy { c"0".as_ptr() } else { c"1".as_ptr() });
             if !SDL_InitSubSystem(SDL_INIT_GAMEPAD) {
                 tracing::warn!("manettes indisponibles: {:?}", text(sdl3_sys::error::SDL_GetError()));
                 return None;
@@ -368,6 +380,7 @@ impl Session {
             sent: BTreeMap::new(),
             triggers: BTreeMap::new(),
             watch,
+            copy,
             held: BTreeMap::new(),
             layouts: BTreeMap::new(),
             combo_since: None,
@@ -376,14 +389,19 @@ impl Session {
         })
     }
 
-    fn stop(self, app: &AppHandle) {
+    /// Referme les manettes et SDL.
+    fn close(&mut self) {
         // SAFETY : manettes ouvertes par cette session, fermées une seule fois.
         unsafe {
-            for (_, pad) in self.open {
+            for (_, pad) in std::mem::take(&mut self.open) {
                 SDL_CloseGamepad(pad);
             }
             SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         }
+    }
+
+    fn stop(mut self, app: &AppHandle) {
+        self.close();
         if self.watch {
             return;
         }
@@ -406,6 +424,10 @@ impl Session {
                 let Some((handle, info)) = open(id, *order) else { return };
                 self.open.insert(id.0, handle);
                 if self.watch {
+                    #[cfg(windows)]
+                    if self.copy {
+                        crate::virtual_pad::attach(id.0, &info);
+                    }
                     self.layouts.insert(info.pad, info.layout);
                     self.layouts_sent = false;
                     return;
@@ -424,6 +446,8 @@ impl Session {
                 let pad = id.0 as usize;
                 self.sent.retain(|(p, _), _| *p != pad);
                 if self.watch {
+                    #[cfg(windows)]
+                    crate::virtual_pad::detach(id.0);
                     self.held.remove(&pad);
                     self.layouts.remove(&pad);
                     return;
@@ -498,6 +522,19 @@ impl Session {
         let _ = app.emit(EVENT, out);
     }
 
+    /// Recopie l'état de chaque manette dans sa manette Xbox virtuelle, et lui rend sa vibration.
+    #[cfg(windows)]
+    fn copy_pads(&self) {
+        let menu = MENU.load(Ordering::Relaxed);
+        for (&id, &pad) in &self.open {
+            // SAFETY : manette ouverte par cette session, sur son fil.
+            if let Some((large, small)) = crate::virtual_pad::update(id, menu, |s| unsafe { source_value(pad, s) }) {
+                // Durée maximale de SDL : le jeu dit lui-même quand arrêter.
+                unsafe { SDL_RumbleGamepad(pad, u16::from(large) * 257, u16::from(small) * 257, 0xffff) };
+            }
+        }
+    }
+
     /// Pendant une partie : Select + Start maintenus ouvrent le menu en jeu.
     fn check_combo(&mut self, app: &AppHandle) {
         if !self.held.values().any(|&(select, start)| select && start) {
@@ -515,6 +552,28 @@ impl Session {
     }
 }
 
+/// Valeur (0 à 1) d'une source de la page « Contrôles » (`south`, `lt`, `lx-`…).
+///
+/// # Safety
+/// `pad` est une manette ouverte, sur le fil de SDL.
+#[cfg(all(windows, feature = "gui"))]
+unsafe fn source_value(pad: *mut SDL_Gamepad, source: &str) -> f32 {
+    let axis = |a| f32::from(SDL_GetGamepadAxis(pad, a)) / 32767.0;
+    match source {
+        "lt" => axis(SDL_GamepadAxis::LEFT_TRIGGER),
+        "rt" => axis(SDL_GamepadAxis::RIGHT_TRIGGER),
+        "lx-" => -axis(SDL_GamepadAxis::LEFTX),
+        "lx+" => axis(SDL_GamepadAxis::LEFTX),
+        "ly-" => -axis(SDL_GamepadAxis::LEFTY),
+        "ly+" => axis(SDL_GamepadAxis::LEFTY),
+        "rx-" => -axis(SDL_GamepadAxis::RIGHTX),
+        "rx+" => axis(SDL_GamepadAxis::RIGHTX),
+        "ry-" => -axis(SDL_GamepadAxis::RIGHTY),
+        "ry+" => axis(SDL_GamepadAxis::RIGHTY),
+        _ => (0..SDL_GamepadButton::COUNT.0).find(|b| button_name(*b) == Some(source)).map_or(0.0, |b| f32::from(u8::from(SDL_GetGamepadButton(pad, SDL_GamepadButton(b))))),
+    }
+}
+
 /// Démarre la lecture des manettes sur un fil dédié (SDL veut un seul fil).
 #[cfg(feature = "gui")]
 pub fn start(app: AppHandle) {
@@ -525,15 +584,19 @@ pub fn start(app: AppHandle) {
             let mut order = 0u64;
             loop {
                 let playing = GAMES.load(Ordering::Relaxed) > 0;
+                #[cfg(windows)]
+                let copy = playing && crate::virtual_pad::active();
+                #[cfg(not(windows))]
+                let copy = false;
                 // Début ou fin de partie : SDL rouvert dans l'autre mode.
                 let rescan = RESCAN.swap(false, Ordering::Relaxed);
-                if rescan || session.as_ref().is_some_and(|s| s.watch != playing) {
+                if rescan || session.as_ref().is_some_and(|s| (s.watch, s.copy) != (playing, copy)) {
                     if let Some(s) = session.take() {
                         s.stop(&app);
                     }
                 }
                 if session.is_none() {
-                    session = Session::start(playing);
+                    session = Session::start(playing, copy);
                     if session.is_none() {
                         std::thread::sleep(Duration::from_secs(5));
                         continue;
@@ -542,8 +605,16 @@ pub fn start(app: AppHandle) {
                 let s = session.as_mut().unwrap();
                 let mut ev = SDL_Event::default();
                 // SAFETY : évènement écrit par SDL sur ce fil.
-                if unsafe { SDL_WaitEventTimeout(&mut ev, if s.watch { 100 } else { 250 }) } {
+                if unsafe { SDL_WaitEventTimeout(&mut ev, if s.copy { 10 } else if s.watch { 100 } else { 250 }) } {
                     s.handle(&app, &ev, &mut order);
+                    // Tout ce qui est arrivé ensemble, avant de recopier la manette une seule fois.
+                    while s.copy && unsafe { SDL_PollEvent(&mut ev) } {
+                        s.handle(&app, &ev, &mut order);
+                    }
+                }
+                #[cfg(windows)]
+                if s.copy {
+                    s.copy_pads();
                 }
                 if s.watch {
                     s.check_combo(&app);
@@ -554,8 +625,28 @@ pub fn start(app: AppHandle) {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::layout;
+pub mod tests {
+    use super::{layout, PadInfo};
+
+    /// Manette inventée, pour les essais.
+    pub fn info(name: &str, layout: &'static str) -> PadInfo {
+        PadInfo {
+            pad: 1,
+            name: name.into(),
+            joystick: name.into(),
+            layout,
+            key: format!("{name}/1"),
+            guid: name.into(),
+            vendor: 0,
+            product: 0,
+            xinput: None,
+            serial: None,
+            order: 1,
+            bindings: Vec::new(),
+            axes: 6,
+            path: None,
+        }
+    }
 
     #[test]
     fn layouts() {
@@ -566,13 +657,119 @@ mod tests {
         assert_eq!(layout(Some(0x1234), "HHL GCU 1"), "generic");
     }
 
+    /// Une manette PlayStation (fausse, donnée par ViGEmBus) lue par SDL comme pendant une partie
+    /// arrive aux jeux en manette Xbox (cargo test -- --ignored playstation_pad_becomes_xbox --nocapture).
+    #[test]
+    #[ignore]
+    #[cfg(all(windows, feature = "gui"))]
+    fn playstation_pad_becomes_xbox() {
+        use super::*;
+        #[link(name = "xinput9_1_0")]
+        extern "system" {
+            fn XInputGetState(index: u32, state: *mut [u8; 16]) -> u32;
+        }
+        let xinput = || (0..4).filter_map(|i| { let mut s = [0u8; 16]; (unsafe { XInputGetState(i, &mut s) } == 0).then_some(s) }).collect::<Vec<_>>();
+        let before = xinput().len();
+        let mut ds4 = vigem_client::DualShock4Wired::new(vigem_client::Client::connect().unwrap(), vigem_client::TargetId::DUALSHOCK4_WIRED);
+        ds4.plugin().unwrap();
+        ds4.wait_ready().unwrap();
+        crate::virtual_pad::prepare(&Default::default(), &[]);
+        let mut s = Session::start(true, true).expect("SDL");
+        let (mut ev, mut order, mut pads) = (SDL_Event::default(), 0, Vec::new());
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until {
+            // Croix, stick gauche à droite, gâchette L2 à fond.
+            let _ = ds4.update(&vigem_client::DS4Report { thumb_lx: 0xff, thumb_ly: 0x80, thumb_rx: 0x80, thumb_ry: 0x80, buttons: 0x8 | 0x20, special: 0, trigger_l: 0xff, trigger_r: 0 });
+            while unsafe { SDL_WaitEventTimeout(&mut ev, 10) } {
+                if SDL_EventType(unsafe { ev.r#type }) == SDL_EventType::GAMEPAD_ADDED {
+                    let id = unsafe { ev.gdevice.which };
+                    order += 1;
+                    let Some((handle, info)) = open(id, order) else { continue };
+                    println!("{} ({}, XInput {:?})", info.name, info.layout, info.xinput);
+                    pads.push(info.layout);
+                    s.open.insert(id.0, handle);
+                    crate::virtual_pad::attach(id.0, &info);
+                }
+                if Instant::now() > until {
+                    break;
+                }
+                s.copy_pads();
+            }
+        }
+        let seen = xinput();
+        println!("XInput : {seen:?}");
+        crate::virtual_pad::stop();
+        assert!(pads.contains(&"playstation"));
+        // Une par manette autre que Xbox, celles du PC comprises : la virtuelle ne se recopie pas elle-même.
+        assert_eq!(seen.len(), before + pads.iter().filter(|l| **l != "xbox").count());
+        assert!(seen.iter().any(|s| s[5] & 0x10 != 0 && s[6] == 255 && i16::from_le_bytes([s[8], s[9]]) > 32000));
+    }
+
+    /// Manette PlayStation (fausse, donnée par ViGEmBus) et manettes branchées, avec HidHide : cachées
+    /// pendant 12 s alors que leur fréquence était mesurée,
+    /// toujours lues par le launcher, puis rendues. À regarder depuis un autre programme
+    /// (cargo test -- --ignored pad_is_hidden_from_games --nocapture, dans la session Windows du joueur).
+    #[test]
+    #[ignore]
+    #[cfg(all(windows, feature = "gui"))]
+    fn pad_is_hidden_from_games() {
+        use super::*;
+        let dir = std::env::temp_dir().join(format!("farfa-hidhide-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        crate::hidhide::init(&dir);
+        let mut ds4 = vigem_client::DualShock4Wired::new(vigem_client::Client::connect().unwrap(), vigem_client::TargetId::DUALSHOCK4_WIRED);
+        ds4.plugin().unwrap();
+        ds4.wait_ready().unwrap();
+        crate::pad_rate::recent();
+        // Lecture par SDL pendant `secs` ; rend les manettes ouvertes et le nombre d'états reçus.
+        let mut stick = 0u8;
+        let mut read = |secs: u64, copy: bool| {
+            let mut s = Session::start(copy, copy).expect("SDL");
+            let (mut ev, mut order, mut pads) = (SDL_Event::default(), 0, Vec::new());
+            let until = Instant::now() + Duration::from_secs(secs);
+            while Instant::now() < until {
+                if unsafe { SDL_WaitEventTimeout(&mut ev, 10) } && SDL_EventType(unsafe { ev.r#type }) == SDL_EventType::GAMEPAD_ADDED {
+                    let id = unsafe { ev.gdevice.which };
+                    order += 1;
+                    if let Some((handle, info)) = open(id, order) {
+                        s.open.insert(id.0, handle);
+                        if copy {
+                            crate::virtual_pad::attach(id.0, &info);
+                        }
+                        pads.push(info);
+                    }
+                }
+                s.copy_pads();
+                // Un stick qui bouge : la manette envoie un état à chaque fois.
+                stick = stick.wrapping_add(1);
+                let _ = ds4.update(&vigem_client::DS4Report { thumb_lx: stick, thumb_ly: 0x80, thumb_rx: 0x80, thumb_ry: 0x80, buttons: 0x8, special: 0, trigger_l: 0, trigger_r: 0 });
+            }
+            s.close();
+            pads
+        };
+        let before = read(4, false);
+        println!("fréquence : {:?}", crate::pad_rate::recent());
+        crate::virtual_pad::prepare(&Default::default(), &before);
+        println!("CACHEE");
+        let during = read(12, true);
+        assert_eq!(crate::pad_rate::recent(), Some(Vec::new()));
+        crate::virtual_pad::stop();
+        println!("RENDUE");
+        let names = |l: &[PadInfo]| l.iter().filter(|p| crate::virtual_pad::eligible(p)).map(|p| p.name.clone()).collect::<Vec<_>>();
+        println!("lues par le launcher : avant {:?}, cachées {:?}", names(&before), names(&during));
+        assert!(!names(&before).is_empty());
+        assert_eq!(names(&before), names(&during));
+        assert!(!dir.join("manettes-cachees.json").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     /// Liste les manettes vues par SDL pendant 3 s (cargo test -- --ignored sdl_pads --nocapture).
     #[test]
     #[ignore]
     #[cfg(feature = "gui")] // `Session` n'existe qu'avec l'interface (tests du moteur du Deck)
     fn sdl_pads() {
         use super::*;
-        let s = Session::start(false).expect("SDL");
+        let s = Session::start(false, false).expect("SDL");
         let mut order = 0;
         let mut ev = SDL_Event::default();
         let until = std::time::Instant::now() + Duration::from_secs(3);

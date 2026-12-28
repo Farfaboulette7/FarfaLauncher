@@ -399,6 +399,16 @@ export interface ControlsInfo {
   scope: ControlsScope;
   binds: (PlayerBinds | null)[];
   emulator: string | null;
+  /** Jeu PC sous Windows : manettes PlayStation, Nintendo… présentées au jeu comme des manettes Xbox. */
+  virtualPad: { on: boolean; drivers: PadDrivers } | null;
+}
+
+/** `restart` : installé, actif après un redémarrage de l'ordinateur. */
+export type DriverState = "absent" | "restart" | "ready";
+/** Pilotes des manettes pour les jeux PC (Windows) : manette Xbox virtuelle, vraie manette cachée au jeu. */
+export interface PadDrivers {
+  vigem: DriverState;
+  hidhide: DriverState;
 }
 
 /** Clé de « Clavier et souris » à la place d'une manette. */
@@ -1357,6 +1367,12 @@ export const backend = {
   controlsInfo: (romId: number) => invoke<ControlsInfo>("controls_info", { romId }),
   setControls: (romId: number, binds: (PlayerBinds | null)[]) => invoke<ControlsInfo>("set_controls", { romId, binds }),
   setControlsScope: (romId: number, scope: ControlsScope) => invoke<ControlsInfo>("set_controls_scope", { romId, scope }),
+  setVirtualPad: (romId: number, on: boolean) => invoke<ControlsInfo>("set_virtual_pad", { romId, on }),
+  /** Télécharge et installe les pilotes des manettes qui manquent (Windows demande l'accord du joueur). */
+  installPadDrivers: (romId: number) => invoke<ControlsInfo>("install_pad_drivers", { romId }),
+  /** `null` : pas sous Windows. */
+  padDrivers: () => invoke<PadDrivers | null>("pad_drivers"),
+  removePadDriver: (driver: keyof PadDrivers) => invoke<PadDrivers | null>("remove_pad_driver", { driver }),
   isFullscreen: () => invoke<boolean>("is_fullscreen"),
   setFullscreen: (on: boolean) => invoke<void>("set_fullscreen", { on }),
   gamepads: () => invoke<PadInfo[]>("gamepads"),

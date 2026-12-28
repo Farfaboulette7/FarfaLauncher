@@ -37,8 +37,8 @@ const TOOLS: &[&str] = &[
     "node", "sh", "bash", "cmd", "powershell", "pwsh", "conhost", "curl", "wget", "tar", "unzip", "7z", "xdg-open",
 ];
 
-/// Variables propres au launcher (Electron, AppImage…), jamais reprises.
-const LAUNCHER_ENV: &[&str] = &["ELECTRON_", "CHROME_", "APPDIR", "APPIMAGE", "ARGV0", "OWD", "PORTABLE_EXECUTABLE_"];
+/// Variables propres au launcher (Electron, AppImage…) ou à une partie (virtual_pad.rs), jamais reprises.
+const LAUNCHER_ENV: &[&str] = &["ELECTRON_", "CHROME_", "APPDIR", "APPIMAGE", "ARGV0", "OWD", "PORTABLE_EXECUTABLE_", crate::virtual_pad::SDL_IGNORE];
 
 struct Seen {
     /// Programme, tel que le système le donne.

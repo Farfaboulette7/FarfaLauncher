@@ -1935,6 +1935,7 @@ mod tests {
             order: pad as u64,
             bindings: Vec::new(),
             axes: 6,
+            path: None,
         }
     }
 

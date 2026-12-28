@@ -32,6 +32,7 @@ export default function TestBar() {
   return (
     <div className="test-bar">
       <strong>TEST</strong>
+      <span>{import.meta.env.VITE_TEST_NOTE}</span>
       {!state && <span>Faux serveur arrêté : relancez la version de test.</span>}
       {state && (
         <>

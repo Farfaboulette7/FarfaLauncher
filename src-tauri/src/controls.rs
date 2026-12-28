@@ -11,7 +11,7 @@
 //! ([`gc_hotkeys`]), ne servent qu'aux jeux GameCube. Sur le Deck, les raccourcis de tous les
 //! émulateurs se règlent aussi ici, mais c'est deck_buttons.rs qui les joue.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -55,6 +55,9 @@ struct Store {
     /// Réglages par portée et par famille de boutons (`jeu:12|gc`, `emu:dolphin|gc`, `tous|gc`).
     #[serde(default)]
     profiles: BTreeMap<String, Vec<Option<PlayerBinds>>>,
+    /// Jeux PC sans manette Xbox virtuelle (numéros RomM) : ils lisent eux-mêmes la manette.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    virtual_off: BTreeSet<i64>,
 }
 
 static LOCK: Mutex<()> = Mutex::new(());
@@ -133,6 +136,28 @@ pub fn set_scope(dir: &Path, t: &Target, scope: Scope) -> std::io::Result<()> {
         store.scopes.insert(t.rom_id.to_string(), scope);
     }
     save(dir, &store)
+}
+
+/// Manette Xbox virtuelle voulue pour ce jeu PC (virtual_pad.rs) ?
+pub fn virtual_on(dir: &Path, rom_id: i64) -> bool {
+    let _guard = LOCK.lock_or_recover();
+    !load(dir).virtual_off.contains(&rom_id)
+}
+
+fn set_virtual(dir: &Path, rom_id: i64, on: bool) -> std::io::Result<()> {
+    let _guard = LOCK.lock_or_recover();
+    let mut store = load(dir);
+    if on {
+        store.virtual_off.remove(&rom_id);
+    } else {
+        store.virtual_off.insert(rom_id);
+    }
+    save(dir, &store)
+}
+
+/// Jeu PC qui peut recevoir la manette Xbox virtuelle. DOSBox lit toutes les manettes.
+pub fn takes_virtual(st: &crate::install::state::InstalledGame) -> bool {
+    cfg!(all(windows, feature = "gui")) && st.pc.is_some() && !st.executable.as_deref().is_some_and(crate::pc::dosbox::is_dosbox)
 }
 
 /// Manette GameCube. Par défaut : comme avant (controllers.rs), et au clavier le préréglage
@@ -402,6 +427,23 @@ pub struct ControlsInfo {
     binds: Vec<Option<PlayerBinds>>,
     /// Nom de l'émulateur (portée « tous les jeux du même émulateur »).
     emulator: Option<String>,
+    /// Jeu PC sous Windows : manette Xbox virtuelle.
+    virtual_pad: Option<VirtualPad>,
+}
+
+#[derive(Serialize)]
+pub struct VirtualPad {
+    /// Voulue pour ce jeu.
+    on: bool,
+    drivers: crate::pad_drivers::PadDrivers,
+}
+
+fn virtual_pad_of(state: &AppState, st: &crate::install::state::InstalledGame) -> Option<VirtualPad> {
+    #[cfg(all(windows, feature = "gui"))]
+    let drivers = crate::pad_drivers::states(&state.config_dir);
+    #[cfg(not(all(windows, feature = "gui")))]
+    let drivers = crate::pad_drivers::PadDrivers { vigem: crate::pad_drivers::DriverState::Absent, hidhide: crate::pad_drivers::DriverState::Absent };
+    takes_virtual(st).then(|| VirtualPad { on: virtual_on(&state.config_dir, st.rom_id), drivers })
 }
 
 /// Famille de boutons d'un jeu d'émulateur, avec l'émulateur qui le joue.
@@ -415,6 +457,10 @@ pub struct Buttons {
 
 /// Joueurs dont le launcher pose la manette, et boutons réglables ici.
 pub fn target_of(state: &AppState, st: &crate::install::state::InstalledGame) -> (usize, Option<Buttons>) {
+    if takes_virtual(st) {
+        let layout = crate::virtual_pad::LAYOUT;
+        return (0, Some(Buttons { layout, emulator: layout.into(), name: String::new(), gamecube: false }));
+    }
     let catalog = state.catalog();
     let format = catalog.controllers_for_install(st);
     let ports = format.as_deref().map_or(0, crate::controllers::ports);
@@ -435,6 +481,11 @@ pub fn save_binds(state: &AppState, rom_id: i64, binds: Vec<Option<PlayerBinds>>
     change(state, rom_id, |dir, t| set_binds(dir, t, binds))
 }
 
+/// Active ou coupe la manette Xbox virtuelle de ce jeu PC.
+pub fn save_virtual(state: &AppState, rom_id: i64, on: bool) -> AppResult<ControlsInfo> {
+    change(state, rom_id, |dir, _| set_virtual(dir, rom_id, on))
+}
+
 /// Enregistre la portée des boutons de ce jeu.
 pub fn save_scope(state: &AppState, rom_id: i64, scope: Scope) -> AppResult<ControlsInfo> {
     change(state, rom_id, |dir, t| set_scope(dir, t, scope))
@@ -450,9 +501,10 @@ fn change(state: &AppState, rom_id: i64, write: impl FnOnce(&Path, &Target) -> s
 }
 
 pub fn info_of(state: &AppState, rom_id: i64) -> AppResult<ControlsInfo> {
-    let (ports, target) = target_of(state, &installed(state, rom_id)?);
+    let st = installed(state, rom_id)?;
+    let (ports, target) = target_of(state, &st);
     let Some(b) = target else {
-        return Ok(ControlsInfo { ports, layout: None, console: "", buttons: Vec::new(), keyboard: false, scope: Default::default(), binds: Vec::new(), emulator: None });
+        return Ok(ControlsInfo { ports, layout: None, console: "", buttons: Vec::new(), keyboard: false, scope: Default::default(), binds: Vec::new(), emulator: None, virtual_pad: None });
     };
     let (scope, binds) = current(&state.config_dir, &Target { rom_id, emulator: &b.emulator, layout: b.layout });
     let mut buttons = buttons_of(b.layout);
@@ -470,7 +522,8 @@ pub fn info_of(state: &AppState, rom_id: i64) -> AppResult<ControlsInfo> {
         keyboard: b.layout == "gc" && keyboard_here(),
         scope,
         binds,
-        emulator: Some(b.name),
+        emulator: (!b.name.is_empty()).then_some(b.name),
+        virtual_pad: virtual_pad_of(state, &st),
     })
 }
 
@@ -501,6 +554,12 @@ mod tests {
         // Retour à « ce jeu » : ses anciens réglages.
         set_scope(&dir, &t, Scope::Jeu).unwrap();
         assert_eq!(current(&dir, &t).0, Scope::Jeu);
+        // Manette virtuelle : voulue par défaut, coupée jeu par jeu, sans toucher aux boutons.
+        set_virtual(&dir, 12, false).unwrap();
+        assert!(!virtual_on(&dir, 12) && virtual_on(&dir, 13));
+        assert!(!current(&dir, &t).1.is_empty());
+        set_virtual(&dir, 12, true).unwrap();
+        assert!(virtual_on(&dir, 12));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

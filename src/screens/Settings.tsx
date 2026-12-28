@@ -1,8 +1,8 @@
 import { Choice } from "../components/Choice";
-import { CSSProperties, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AssetsInfo, backend, errorMessage, ManagerInfo, RaAccount, SessionInfo } from "../api/backend";
+import { AssetsInfo, backend, DriverState, errorMessage, ManagerInfo, PadDrivers, RaAccount, SessionInfo } from "../api/backend";
 import { clearImageMemo } from "../hooks/useCachedImage";
 import { InstallsState } from "../hooks/useInstalls";
 import { Dialog } from "../components/Dialog";
@@ -17,6 +17,12 @@ import { SubTabs } from "../components/SubTabs";
 import { ghostOnExit, slideTab } from "../exit";
 import { audioAutoDisabled, clearAudioNotice } from "../audioGuard";
 import "./Settings.css";
+
+const PAD_DRIVERS: { id: keyof PadDrivers; name: string; lost: string }[] = [
+  { id: "hidhide", name: "HidHide", lost: "Les jeux PC verront de nouveau votre vraie manette. Dans certains jeux, chaque appui pourra compter double." },
+  { id: "vigem", name: "ViGEmBus", lost: "Vos manettes PlayStation, Switch… ne seront plus présentées aux jeux PC comme des manettes Xbox." },
+];
+const DRIVER_STATE: Record<DriverState, string> = { absent: "non installé", restart: "installé, redémarrage nécessaire", ready: "installé" };
 
 /** Limites de débit proposées, en Mo/s (0 : aucune). */
 const DOWNLOAD_LIMITS = [0, 1, 2, 5, 10, 20, 50];
@@ -61,6 +67,13 @@ export function Settings({ session, installs, onBack, onLogout, onCacheCleared, 
   const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [checking, setChecking] = useState(false);
+  /** Pilotes des manettes (Windows) ; `null` ailleurs. */
+  const [drivers, setDrivers] = useState<PadDrivers | null>(null);
+  const [removing, setRemoving] = useState<(typeof PAD_DRIVERS)[number] | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  useEffect(() => {
+    backend.padDrivers().then(setDrivers, () => {});
+  }, []);
   const [sound, setSound] = useState(soundSettings());
   const [assets, setAssets] = useState<AssetsInfo | null>(null);
   const [assetsInput, setAssetsInput] = useState("");
@@ -515,6 +528,34 @@ export function Settings({ session, installs, onBack, onLogout, onCacheCleared, 
                   </form>
                 </div>
               </section>
+              {drivers && (
+                <section className="n-panel">
+                  <div className="n-panel-header">Pilotes des manettes</div>
+                  <div className="n-panel-body settings-section">
+                    <dl className="gd-facts">
+                      {PAD_DRIVERS.map((d) => (
+                        <Fragment key={d.id}>
+                          <dt>{d.name}</dt>
+                          <dd>{DRIVER_STATE[drivers[d.id]]}</dd>
+                        </Fragment>
+                      ))}
+                    </dl>
+                    <p className="n-hint">
+                      Ils font marcher les manettes PlayStation, Switch… dans les jeux PC. Ils s'installent depuis l'onglet Contrôles d'un jeu PC. Si vos manettes marchent mal
+                      depuis, commencez par désinstaller HidHide.
+                    </p>
+                    {PAD_DRIVERS.some((d) => drivers[d.id] !== "absent") && (
+                      <div className="settings-actions">
+                        {PAD_DRIVERS.filter((d) => drivers[d.id] !== "absent").map((d) => (
+                          <button key={d.id} className="n-btn" onClick={() => setRemoving(d)}>
+                            Désinstaller {d.name}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
               <section className="n-panel">
                 <div className="n-panel-header">Cache et dépannage</div>
                 <div className="n-panel-body settings-section">
@@ -594,6 +635,35 @@ export function Settings({ session, installs, onBack, onLogout, onCacheCleared, 
         </main>
         <PcPanel version={version} serverUrl={session.offline ? null : session.serverUrl} />
       </div>
+
+      {removing && (
+        <Dialog
+          title={`Désinstaller ${removing.name}`}
+          onClose={() => !removeBusy && setRemoving(null)}
+          actions={
+            <>
+              <button className="n-btn" disabled={removeBusy} onClick={() => setRemoving(null)}>
+                Annuler
+              </button>
+              <button
+                className="n-btn"
+                disabled={removeBusy}
+                onClick={async () => {
+                  setRemoveBusy(true);
+                  await act(async () => setDrivers(await backend.removePadDriver(removing.id)), `${removing.name} est désinstallé. Redémarrez l'ordinateur pour terminer.`);
+                  setRemoveBusy(false);
+                  setRemoving(null);
+                }}
+              >
+                {removeBusy ? "Désinstallation…" : "Désinstaller"}
+              </button>
+            </>
+          }
+        >
+          <p>{removing.lost}</p>
+          <p>D'autres programmes, comme DS4Windows, peuvent aussi s'en servir. Windows demandera votre accord.</p>
+        </Dialog>
+      )}
 
       {confirmLogout && (
         <Dialog

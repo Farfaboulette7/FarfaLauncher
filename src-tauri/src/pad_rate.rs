@@ -77,6 +77,24 @@ mod imp {
     }
 
     static SHARED: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
+    /// Manette cachée au jeu (hidhide.rs) : la lire ici la rendrait visible à tous.
+    static PAUSED: AtomicBool = AtomicBool::new(false);
+
+    /// Arrête la mesure, et attend qu'elle ait lâché les manettes.
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
+    pub fn pause() {
+        PAUSED.store(true, Ordering::SeqCst);
+        let running = SHARED.lock_or_recover().clone();
+        let until = Instant::now() + Duration::from_secs(2);
+        while running.as_ref().is_some_and(|s| s.running.load(Ordering::SeqCst)) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[cfg_attr(not(feature = "gui"), allow(dead_code))]
+    pub fn resume() {
+        PAUSED.store(false, Ordering::SeqCst);
+    }
 
     /// Fréquence des manettes bougées pendant les 5 dernières secondes ; démarre la mesure
     /// au besoin (la première réponse est donc vide).
@@ -86,6 +104,9 @@ mod imp {
         }
         let shared = {
             let mut slot = SHARED.lock_or_recover();
+            if PAUSED.load(Ordering::SeqCst) {
+                return Some(Vec::new());
+            }
             match slot.as_ref().filter(|s| s.running.load(Ordering::SeqCst)) {
                 Some(s) => s.clone(),
                 None => {
@@ -158,7 +179,7 @@ mod imp {
         tracing::info!("fréquence des manettes : mesure démarrée");
         let mut buf = vec![0u8; 4096];
         let header = std::mem::size_of::<RAWINPUTHEADER>() as u32;
-        while shared.last_ask.lock_or_recover().elapsed() < IDLE_STOP && !crate::gamepad::in_game() {
+        while shared.last_ask.lock_or_recover().elapsed() < IDLE_STOP && !crate::gamepad::in_game() && !PAUSED.load(Ordering::SeqCst) {
             // Réveil dès qu'un état arrive : l'heure relevée est celle de l'arrivée.
             unsafe { MsgWaitForMultipleObjects(0, std::ptr::null(), 0, 200, QS_RAWINPUT) };
             let mut msg: MSG = unsafe { std::mem::zeroed() };
@@ -200,7 +221,7 @@ mod imp {
 }
 
 #[cfg(windows)]
-pub use imp::recent;
+pub use imp::*;
 
 #[cfg(not(windows))]
 pub fn recent() -> Option<Vec<PadRate>> {

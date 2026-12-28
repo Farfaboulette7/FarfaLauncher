@@ -57,6 +57,14 @@ pub enum AppError {
     /// retourner à son chemin d'origine. Rien n'a été effacé, la désinstallation est arrêtée.
     #[error("Le dossier {path} n'a pas pu être remis à sa place : rien n'a été effacé. Fermez le programme qui l'utilise ou libérez de la place, puis réessayez.")]
     FolderNotRestored { path: String },
+    #[error("Le pilote de la manette n'a pas été installé. Réessayez et acceptez la demande de Windows ; si vous l'aviez acceptée, redémarrez l'ordinateur.")]
+    #[cfg_attr(not(windows), allow(dead_code))]
+    PadDriver,
+    #[error("Le pilote n'a pas été désinstallé. Réessayez et acceptez la demande de Windows, ou retirez-le dans Paramètres de Windows > Applications.")]
+    #[cfg_attr(not(windows), allow(dead_code))]
+    PadDriverKept,
+    #[error("Un jeu est en cours. Fermez-le avant de désinstaller un pilote de manette.")]
+    PadDriverInUse,
     #[error("Espace disque insuffisant : il faut {needed}, il reste {available}.")]
     NotEnoughSpace { needed: String, available: String },
     #[error("L'archive du jeu est illisible ou endommagée.")]
@@ -165,6 +173,9 @@ impl AppError {
             AppError::MoveIntoItself => "move_into_itself",
             AppError::InstallerFailed => "installer_failed",
             AppError::ProtonUnavailable => "proton_unavailable",
+            AppError::PadDriver => "pad_driver",
+            AppError::PadDriverKept => "pad_driver_kept",
+            AppError::PadDriverInUse => "pad_driver_in_use",
             AppError::PlutoniumMissing => "plutonium_missing",
             AppError::ModeRequired => "mode_required",
             AppError::Refused { .. } => "refused",

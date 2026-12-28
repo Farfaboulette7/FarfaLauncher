@@ -51,7 +51,7 @@ sous Linux). Elle a ses propres réglages et images (identifiant `fr.farfaboulet
 et un faux serveur sur ce PC (`serveur.py`, 127.0.0.1:8791) : le vrai RomM et le vrai gestionnaire ne
 sont jamais contactés. Vos jeux installés y apparaissent, pour essayer dedans.
 
-- Bandeau rouge **TEST** : changer de joueur, couper le serveur, tout remettre à zéro.
+- Bandeau rouge **TEST** : date de construction et note de la version, changer de joueur, couper le serveur, tout remettre à zéro.
 - Trophées : tous, un seul ou aucun. Joueur, auteur et administrateur s'essaient en changeant de joueur. Les règles viennent du
   vrai code du gestionnaire (`trophees.py`, `activite.py`, dépôt voisin `../FarfaRomManager`), sur des
   données inventées.
@@ -61,7 +61,7 @@ sont jamais contactés. Vos jeux installés y apparaissent, pour essayer dedans.
   avec une clé). Le Deck reste Amarante ; ce PC peut passer administrateur. Fermer le launcher de test remet
   le vrai NieRDeck (les jeux de FaRFa project ne se lancent pas pendant l'essai) ; après une coupure, `python3 scripts/version-de-test/deck.py --remettre`. Avant : `npm run
   build` dans NieRDeck, et le moteur (`CARGO_TARGET_DIR=target-test`, commande du tableau ci-dessus).
-- La reconstruire : `python3 scripts/version-de-test/construire.py` (`py` sous Windows).
+- La reconstruire : `python3 scripts/version-de-test/construire.py --note "ce qu'il faut essayer"` (`py` sous Windows).
 - Le bandeau n'existe que dans cette version (`VITE_TEST=1`, `__TEST__` dans `vite.config.ts`).
 
 ### Tests ignorés

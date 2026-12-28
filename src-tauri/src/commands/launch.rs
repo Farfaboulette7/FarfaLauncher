@@ -72,6 +72,8 @@ pub async fn play_game(
         Ok(s) => s,
         Err(e) => {
             state.running.lock_or_recover().remove(&rom_id);
+            #[cfg(windows)]
+            crate::virtual_pad::stop();
             return Err(e);
         }
     };
