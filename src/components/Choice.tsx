@@ -11,11 +11,16 @@ export function Choice({
   value,
   options,
   placeholder,
+  arrowOnly = false,
+  disabled = false,
   onChange,
 }: {
   value: string;
   options: ChoiceOption[];
   placeholder: string;
+  /** Bouton réduit à sa flèche, collé à un autre bouton ; `placeholder` le décrit. */
+  arrowOnly?: boolean;
+  disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -56,8 +61,17 @@ export function Choice({
         }
       }}
     >
-      <button type="button" className="n-input choice-btn" aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        <span className={current ? undefined : "choice-placeholder"}>{current?.label ?? placeholder}</span>
+      <button
+        type="button"
+        className={arrowOnly ? "n-btn n-btn--primary choice-btn" : "n-input choice-btn"}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={arrowOnly ? placeholder : undefined}
+        title={arrowOnly ? placeholder : undefined}
+        disabled={disabled}
+        onClick={() => setOpen((o) => !o)}
+      >
+        {!arrowOnly && <span className={current ? undefined : "choice-placeholder"}>{current?.label ?? placeholder}</span>}
         <span className="choice-arrow" aria-hidden="true">
           {open ? "▴" : "▾"}
         </span>

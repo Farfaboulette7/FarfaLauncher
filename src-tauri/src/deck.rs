@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::{AppError, AppResult};
-use crate::install::{self, detect, path_to_rel, state, InstallJob, InstallOutcome};
+use crate::install::{self, programs, state, InstallJob, InstallOutcome};
 use crate::platform::{self, Target};
 use crate::romm::client::{normalize_server_url, RommClient};
 use crate::romm::library::{self, Game};
@@ -66,7 +66,8 @@ Commandes (réponses en JSON, une ligne par message) :
   utiliser <id> recomp|emulator <id>
                                 joue avec une autre façon déjà installée, sans retélécharger
   modes <id>                    modes d'un Call of Duty installé (vide pour un autre jeu)
-  executables <id>              exécutables possibles d'un jeu installé
+  executables <id> [--tous]     programmes d'un jeu installé (--tous : aussi ceux que le tri écarte)
+  programme <id> <programme>    lance ce programme à la place du jeu, à la prochaine partie seulement
   choisir <id> <exécutable>     termine une installation qui attend ce choix
   fiche <id> [<console>]        ce que l'onglet Informations du launcher montre en plus de `jeu` :
                                 temps de jeu, nouveautés, classement, shaders partagés, page RomM
@@ -674,7 +675,18 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
         "executables" => {
             let state = open_state();
             let st = state::find(&state.config_dir, rom_id(rest.first())?).ok_or(AppError::NotInstalled)?;
-            Ok(json!({ "candidates": candidates(&st) }))
+            // `programs` : NieRDeck 1.5.5 ; `candidates` : versions d'avant.
+            Ok(json!({ "candidates": candidates(&st), "programs": programs::of_game(&st, flag(rest, "--tous")) }))
+        }
+        "programme" => {
+            // Autre programme du jeu, pour la prochaine partie seulement : pris par `jouer`, que
+            // Steam lance juste après (rien dans les options du raccourci, qui resteraient).
+            let state = open_state();
+            let id = rom_id(rest.first())?;
+            let st = state::find(&state.config_dir, id).ok_or(AppError::NotInstalled)?;
+            let p = programs::find(&st, rest.get(1).ok_or(AppError::NoExecutable)?)?;
+            std::fs::write(once_file(&state, id), &p.id).map_err(|e| crate::error::log_err(AppError::Disk, "programme choisi", e))?;
+            Ok(json!({ "romId": id }))
         }
         "choisir" => choose(&open_state(), rom_id(rest.first())?, rest.get(1).cloned().ok_or(AppError::NoExecutable)?).await,
         "desinstaller" => {
@@ -1245,23 +1257,13 @@ async fn language(state: &AppState, id: i64, lang: Option<&str>) -> AppResult<Va
     Ok(json!({ "language": crate::language::choice(&st.game_dir), "bo3": false }))
 }
 
-/// Système des exécutables d'un jeu : un jeu Windows sous Proton a des `.exe`.
-fn exe_target(st: &state::InstalledGame) -> Target {
-    match &st.pc {
-        Some(pc) if pc.os == crate::pc::PcOs::Windows => Target::Windows,
-        _ => target(),
-    }
-}
-
 fn candidates(st: &state::InstalledGame) -> Vec<String> {
-    detect::find_candidates(&st.game_dir, exe_target(st)).iter().map(|p| path_to_rel(p)).collect()
+    programs::of_game(st, false).into_iter().map(|p| p.id).collect()
 }
 
 async fn choose(state: &AppState, id: i64, executable: String) -> AppResult<Value> {
-    let st = state::find(&state.config_dir, id).ok_or(AppError::NotInstalled)?;
-    if !candidates(&st).contains(&executable) {
-        return Err(AppError::NoExecutable);
-    }
+    let mut st = state::find(&state.config_dir, id).ok_or(AppError::NotInstalled)?;
+    let executable = programs::choose(&mut st, &executable)?;
     let game = if st.executable.is_none() {
         let details = crate::runtimes::fetch_details(&state.client()?, &state.manifest(), &state.catalog(), id, target()).await?;
         install::finalize(&state.config_dir, st, &executable, &details).await?
@@ -1355,6 +1357,19 @@ fn running_file(state: &AppState, id: i64) -> PathBuf {
     let dir = state.config_dir.join("sessions");
     let _ = std::fs::create_dir_all(&dir);
     dir.join(format!("{id}.jouer"))
+}
+
+/// Programme demandé pour la prochaine partie (commande `programme`).
+fn once_file(state: &AppState, id: i64) -> PathBuf {
+    running_file(state, id).with_extension("programme")
+}
+
+/// Prend ce programme. Demande de plus d'une minute : oubliée, le jeu n'a pas démarré derrière.
+fn take_once(file: &Path) -> Option<String> {
+    let fresh = std::fs::metadata(file).ok()?.modified().ok()?.elapsed().is_ok_and(|e| e.as_secs() < 60);
+    let id = std::fs::read_to_string(file).ok();
+    let _ = std::fs::remove_file(file);
+    id.filter(|_| fresh)
 }
 
 /// Parties en cours : (jeu, pid) des `jouer` encore vivants. Les fichiers d'une partie
@@ -1522,6 +1537,7 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
     let st = state::find(&state.config_dir, id).ok_or(AppError::NotInstalled)?;
     st.executable.as_ref().ok_or(AppError::NoExecutable)?;
     let cod = deck_cod_choice(&st, mode, cod_online)?;
+    let program = take_once(&once_file(state, id));
     let _ = PREP_FILE.set(running_file(state, id).with_extension("lancement.json"));
     crate::launch::on_step(write_prep_step);
     let prep = PrepGuard;
@@ -1552,7 +1568,7 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
     #[cfg(feature = "gui")]
     let pads = crate::gamepad::connected();
     crate::launch::step("prepare", "", 0, 0);
-    let started = crate::play::start(state, id, choice, cod, false, &pads).await;
+    let started = crate::play::start(state, id, choice, cod, false, program.as_deref(), &pads).await;
     drop(prep);
     let started = match started {
         Ok(s) => s,
@@ -1598,6 +1614,8 @@ async fn play(state: &AppState, id: i64, mode: Option<crate::pc::cod::CodMode>, 
         // Partie finie : le Deck n'a pas de launcher ouvert, le joueur passe hors ligne.
         let _ = tokio::time::timeout(std::time::Duration::from_secs(3), client.send(client.delete("api/presence", &json!({})))).await;
     }
+    // Launcher du jeu ou artbook ouvert puis refermé aussitôt : pas un plantage.
+    let crash = crash.filter(|_| program.is_none());
     let crashed = crash.is_some();
     // Partie commencée hors ligne : le serveur est peut-être revenu.
     if state.is_offline() {
@@ -1646,7 +1664,7 @@ async fn smoke_launch(state: &AppState, id: i64, secs: u64) -> AppResult<Value> 
         tracing::warn!("essai refusé pour « {} » : seulement un jeu d'émulateur sans shaders partagés ni sauvegarde à compléter (rien ne doit partir au serveur)", st.name);
         return Err(AppError::NotAvailable);
     }
-    let crate::play::Started { running, shader_job, .. } = crate::play::start(state, id, SaveChoice::Unchanged, None, false, &[]).await?;
+    let crate::play::Started { running, shader_job, .. } = crate::play::start(state, id, SaveChoice::Unchanged, None, false, None, &[]).await?;
     // Impossible sans `shaders:` ; vérifié quand même : aucun partage de shaders.
     debug_assert!(shader_job.is_none());
     emit(json!({ "type": "started", "data": { "romId": id } }));
@@ -1778,6 +1796,20 @@ async fn sync(state: &AppState, only: Option<i64>, report: bool) -> AppResult<Va
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn asked_program_is_used_once() {
+        let file = std::env::temp_dir().join(format!("farfa-deck-programme-{}", std::process::id()));
+        std::fs::write(&file, "Launcher.exe").unwrap();
+        assert_eq!(take_once(&file).as_deref(), Some("Launcher.exe"));
+        assert_eq!(take_once(&file), None);
+        // Demande oubliée : le jeu, lancé plus tard, repart normalement.
+        std::fs::write(&file, "Launcher.exe").unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(120);
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(old).unwrap();
+        assert_eq!(take_once(&file), None);
+        assert!(!file.exists());
+    }
 
     #[test]
     fn token_from_env_first_then_file() {

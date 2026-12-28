@@ -302,6 +302,16 @@ export interface PcGame {
   proton: boolean;
 }
 
+/** Programme d'un jeu installé (le jeu, son launcher, un artbook…). */
+export interface GameProgram {
+  id: string;
+  exe: string;
+  label: string;
+  role: "game" | "launcher" | "bonus" | "tool" | "other";
+  /** Celui que lance « Jouer ». */
+  current: boolean;
+}
+
 export interface PcInstall {
   kind: PcKind;
   os: "windows" | "linux";
@@ -1255,7 +1265,8 @@ export const backend = {
   moveInstall: (romId: number, up: boolean) => invoke<void>("move_install", { romId, up }),
   /** Limite de débit en Mo/s (0 : illimité). */
   setDownloadLimit: (mb: number) => invoke<void>("set_download_limit", { mb }),
-  executableCandidates: (romId: number) => invoke<string[]>("executable_candidates", { romId }),
+  /** Programmes d'un jeu installé ; `all` : aussi les fichiers que le tri a écartés. */
+  gamePrograms: (romId: number, all = false) => invoke<GameProgram[]>("game_programs", { romId, all }),
   chooseExecutable: (romId: number, executable: string) => invoke<InstalledGame>("choose_executable", { romId, executable }),
   uninstallGame: (romId: number, keepSaves: boolean) => invoke<void>("uninstall_game", { romId, keepSaves }),
   /** Jouer avec une autre façon déjà installée (recomp ou émulateur), sans retélécharger. */
@@ -1350,8 +1361,8 @@ export const backend = {
   gameDetails: (romId: number) => invoke<Game>("game_details", { romId }),
   managerInfo: () => invoke<ManagerInfo>("manager_info"),
   setManagerUrl: (url: string | null) => invoke<ManagerInfo>("set_manager_url", { url }),
-  playGame: (romId: number, saveChoice: SaveChoice, cod?: CodChoice | null, menu = false) =>
-    invoke<void>("play_game", { romId, saveChoice, cod: cod ?? null, menu }),
+  playGame: (romId: number, saveChoice: SaveChoice, cod?: CodChoice | null, menu = false, program: string | null = null) =>
+    invoke<void>("play_game", { romId, saveChoice, cod: cod ?? null, menu, program }),
   protonVersions: () => invoke<ProtonVersion[]>("proton_versions"),
   setProtonVersion: (romId: number, version: string | null) => invoke<InstalledGame>("set_proton_version", { romId, version }),
   codModes: (romId: number) => invoke<CodModeInfo[]>("cod_modes", { romId }),
@@ -1432,7 +1443,7 @@ export const backend = {
 /** Version de test (scripts/version-de-test/construire.py) : données fictives, mais vrais jeux
  * installés. Ce qui pourrait les changer est refusé, et rien n'est téléchargé. */
 if (__TEST__) {
-  const blocked = ["installGame", "installUpdate", "installTestVersion", "chooseExecutable", "uninstallGame", "useInstall", "moveGame", "addToSteam", "setSaveLocation", "restoreSaveVersion", "downloadMod"] as const;
+  const blocked = ["installGame", "installUpdate", "installTestVersion", "uninstallGame", "useInstall", "moveGame", "addToSteam", "setSaveLocation", "restoreSaveVersion", "downloadMod"] as const;
   const refuse = () => Promise.reject({ code: "refused", message: "Bloqué dans la version de test, pour ne pas toucher à vos vrais jeux." });
   for (const name of blocked) Object.assign(backend, { [name]: refuse });
   Object.assign(backend, { checkUpdate: () => Promise.resolve(null) });

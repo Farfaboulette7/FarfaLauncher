@@ -700,3 +700,15 @@
 
 /* Sous-onglets (Médias, Communautaire). */
 .gd-subtabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+
+/* « Jouer » et sa flèche (autres programmes d'un jeu PC) : la liste prend toute la largeur. */
+.gd-play { position: relative; display: flex; gap: 2px; }
+.gd-play > .n-btn { flex: 1; min-width: 0; }
+.gd-play .choice { position: static; display: flex; }
+.gd-play .choice-btn { width: 52px; padding: 0; justify-content: center; }
+.gd-play .choice-btn::before { display: none; }
+.gd-play .choice-opt { padding: 11px 14px; overflow-wrap: anywhere; }
+/* Choix de l'exécutable : nom, chemin, rôle. */
+.exe-name { flex: 1; min-width: 0; }
+.exe-path { display: block; font-size: var(--fs-xs); color: var(--nier-text-dim); }
+.exe-role { flex: none; font-size: var(--fs-xs); letter-spacing: var(--nier-tracking-wide); }

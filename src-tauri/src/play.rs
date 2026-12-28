@@ -115,9 +115,10 @@ pub struct Started {
 
 /// Prépare et lance le jeu. L'appelant a déjà vérifié qu'il n'est ni occupé ni
 /// lancé, et l'a marqué en cours (`state.running`). `pads` : manettes branchées.
-pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: Option<CodChoice>, menu: bool, pads: &[PadInfo]) -> AppResult<Started> {
+/// `program` : autre programme du jeu PC (`install/programs.rs`), pour cette fois seulement.
+pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: Option<CodChoice>, menu: bool, program: Option<&str>, pads: &[PadInfo]) -> AppResult<Started> {
     let st = state::find(&state.config_dir, rom_id).ok_or(AppError::NotInstalled)?;
-    let exe = st.executable.clone().ok_or(AppError::NoExecutable)?;
+    st.executable.as_ref().ok_or(AppError::NoExecutable)?;
     if st.build_pending {
         return Err(AppError::BuildPending);
     }
@@ -126,7 +127,14 @@ pub async fn start(state: &AppState, rom_id: i64, save_choice: SaveChoice, cod: 
         Some(e) => crate::install::emulator::heal_rom(&state.config_dir, e, &st).await?,
         None => None,
     };
-    let st = healed.unwrap_or(st);
+    let mut st = healed.unwrap_or(st);
+    if let Some(id) = program {
+        let p = crate::install::programs::find(&st, id)?;
+        tracing::info!("« {} » : {} lancé pour cette fois", st.name, p.exe);
+        crate::install::programs::apply(&mut st, &p);
+        st.executable = Some(p.exe);
+    }
+    let exe = st.executable.clone().ok_or(AppError::NoExecutable)?;
     // « Ouvrir la recomp » : son launcher, sans les arguments qui le passent (`--play`…) ni le
     // jeu relevé derrière lui.
     // Un émulateur partagé s'ouvre aussi sans jeu (« Ouvrir l'émulateur »).
@@ -369,7 +377,7 @@ mod tests {
         std::fs::write(dir.join("installed.json"), serde_json::json!({ "games": [{ "romId": 7, "gameDir": game }] }).to_string()).unwrap();
         let state = AppState::new(dir.clone(), dir.join("log"), dir.join("cache"), dir.join("Jeux"));
         let pad = PadInfo { vendor: 0x57e, product: 0x2009, ..crate::gamepad::tests::info("Switch Pro", "nintendo") };
-        let started = start(&state, 7, SaveChoice::Unchanged, None, false, &[pad]).await.unwrap();
+        let started = start(&state, 7, SaveChoice::Unchanged, None, false, None, &[pad]).await.unwrap();
         tokio::task::spawn_blocking(move || started.running.wait(|| {})).await.unwrap();
         crate::virtual_pad::stop();
         let seen = std::fs::read_to_string(game.join("variables.txt")).unwrap();

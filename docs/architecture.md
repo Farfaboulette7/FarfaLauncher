@@ -52,7 +52,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `romm/` | Client de l'API RomM : `auth` (connexion), `client` (HTTP, délais, règle du jeton), `library` (consoles, jeux), `saves`, `favorites`, `playtime`. Voir `docs/romm-api.md`. |
 | `manager.rs` | Catalogue de FarfaRomManager : recomps, émulateurs, choix de la recomp par jeu, et toutes les clés des fiches. |
 | `assets.rs` | Adresse du serveur des musiques et bruitages. |
-| `install/` | Installation : `download` (reprise, contrôle SHA-1/MD5), `extract` (fusion sans casse), `emulator` (jeux d'émulateur), `prepare` (outils `preparer:`), `detect` (trouver l'exe), `state` (registre `installed.json`). |
+| `install/` | Installation : `download` (reprise, contrôle SHA-1/MD5), `extract` (fusion sans casse), `emulator` (jeux d'émulateur), `prepare` (outils `preparer:`), `detect` (trouver l'exe), `programs` (jeux PC : jeu, launcher, bonus, outils ; lequel lance « Jouer », les autres pour une fois), `state` (registre `installed.json`). |
 | `pc/` | Jeux PC de la plateforme « Ordinateur » : `gog`, `cod` (Call of Duty et ses clients), `proton` (Linux), `steam`, `dosbox`, `net`, `install`. |
 | `play.rs` | Tout ce qui se fait avant et après une partie, sans Tauri (partagé avec le Deck). |
 | `launch/` | Lancement du processus, suivi de la durée, `kill_tree` (arrêt de tout l'arbre). |

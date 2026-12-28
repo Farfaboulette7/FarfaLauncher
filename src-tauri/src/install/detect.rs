@@ -52,18 +52,22 @@ const WINDOWS_EXCLUDED_WORDS: &[&str] = &[
     // Portages PlayStation (Spider-Man 2, Ghost of Tsushima…) : crs-handler.exe, crs-video.exe
     // (Crash Reporting Service de Sony).
     "crs",
+    // Prey : relance le jeu après un changement de réglage.
+    "restarter",
 ];
 
 /// Morceaux de nom collés à d'autres mots (`CrashReport.exe`, `CrashReportClient.exe`,
 /// `CrashSender1403.exe`…) qui désignent toujours un programme annexe. « crash » seul
 /// n'en fait pas partie : Crash Bandicoot.
 const WINDOWS_EXCLUDED_PARTS: &[&str] =
-    &["crashreport", "crashhandler", "crashsender", "crashupload", "crashdump", "crashpad", "crashrpt", "bugsplat", "bugreport"];
+    &["crashreport", "crashhandler", "crashsender", "crashupload", "crashdump", "crashpad", "crashrpt", "bugsplat", "bugreport",
+        // Rapports de BugSplat et de Blizzard, navigateurs d'Epic et d'Unreal, outils Direct3D 12.
+        "bssndrpt", "blizzarderror", "webhelper", "cefsubprocess", "d3dconfig", "stateobjectcompiler"];
 
 /// Dossiers dont les exécutables ne sont jamais le jeu.
 const EXCLUDED_DIRS: &[&str] = &[
     "redist", "_commonredist", "commonredist", "__installer", "installer", "directx", "vcredist", "dotnet", "support",
-    "prerequisites", "_redist", "crashpad", "tools",
+    "prerequisites", "_redist", "crashpad", "tools", "nodvd",
 ];
 
 pub fn find_candidates(game_dir: &Path, target: Target) -> Vec<PathBuf> {
@@ -164,7 +168,7 @@ fn linux_candidates(game_dir: &Path, files: Vec<PathBuf>) -> Vec<PathBuf> {
 }
 
 /// En-tête ELF de type exécutable (ET_EXEC) ou PIE (ET_DYN).
-fn is_elf_executable(path: &Path) -> bool {
+pub(crate) fn is_elf_executable(path: &Path) -> bool {
     let mut header = [0u8; 18];
     let Ok(mut f) = fs::File::open(path) else { return false };
     if f.read_exact(&mut header).is_err() || &header[..4] != b"\x7fELF" {

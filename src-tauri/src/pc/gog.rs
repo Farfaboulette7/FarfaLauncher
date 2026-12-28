@@ -120,7 +120,11 @@ struct RawTask {
     #[serde(default)]
     category: String,
     #[serde(default)]
+    name: String,
+    #[serde(default)]
     is_primary: bool,
+    #[serde(default)]
+    is_hidden: bool,
     #[serde(default)]
     path: String,
     #[serde(default)]
@@ -143,10 +147,24 @@ fn to_rel(p: &str) -> String {
     p.replace('\\', "/").trim_start_matches("./").trim_matches('/').to_string()
 }
 
+/// Une des façons de lancer le jeu décrites par GOG.
+pub struct GogTask {
+    pub task: PlayTask,
+    pub name: String,
+    pub category: String,
+    /// Celle que lance GOG Galaxy.
+    pub main: bool,
+}
+
 /// Tâche de jeu principale des fichiers `goggame-*.info` du dossier.
 pub fn play_task(game_dir: &Path) -> Option<PlayTask> {
-    let mut infos: Vec<PathBuf> = std::fs::read_dir(game_dir)
-        .ok()?
+    play_tasks(game_dir).into_iter().find(|t| t.main).map(|t| t.task)
+}
+
+/// Toutes les tâches (jeux, launcher, réglages), sans les documents.
+pub fn play_tasks(game_dir: &Path) -> Vec<GogTask> {
+    let Ok(rd) = std::fs::read_dir(game_dir) else { return Vec::new() };
+    let mut infos: Vec<PathBuf> = rd
         .filter_map(Result::ok)
         .map(|e| e.path())
         .filter(|p| {
@@ -160,21 +178,27 @@ pub fn play_task(game_dir: &Path) -> Option<PlayTask> {
         .filter_map(|p| std::fs::read_to_string(p).ok())
         .filter_map(|t| serde_json::from_str::<GogInfo>(t.trim_start_matches('\u{feff}')).ok())
         .flat_map(|i| i.play_tasks)
-        .filter(|t| t.kind == "FileTask" && !t.path.is_empty())
+        .filter(|t| t.kind == "FileTask" && !t.path.is_empty() && t.category != "document")
         .collect();
     // La tâche principale, comme GOG Galaxy : parfois le menu d'une compilation
     // (Devil May Cry HD Collection : dmcLauncher.exe → DMC 1, 2 ou 3).
-    let game = |t: &&RawTask| t.category.is_empty() || t.category == "game";
-    let playable = |t: &&RawTask| t.category != "document" && t.category != "tool";
-    let task = tasks.iter().filter(playable).find(|t| t.is_primary).or_else(|| tasks.iter().find(game))?;
-    // Casse des chemins de GOG pas toujours celle du disque (DOSBOX/dosbox.exe
-    // pour DOSBOX/DOSBox.exe) : sans importance sous Windows, pas sous Linux.
-    let Some(exe) = resolve_ci(game_dir, &to_rel(&task.path)).filter(|e| game_dir.join(e).is_file()) else {
-        tracing::warn!("goggame: programme introuvable: {}", task.path);
-        return None;
-    };
-    let cwd = Some(to_rel(&task.working_dir)).filter(|d| !d.is_empty()).map(|d| resolve_ci(game_dir, &d).unwrap_or(d));
-    Some(PlayTask { exe, args: split_args(&task.arguments), cwd })
+    let game = |t: &RawTask| t.category.is_empty() || t.category == "game";
+    let main = tasks.iter().position(|t| t.is_primary && t.category != "tool").or_else(|| tasks.iter().position(game));
+    tasks
+        .into_iter()
+        .enumerate()
+        .filter(|(i, t)| Some(*i) == main || (!t.is_hidden && t.path.to_ascii_lowercase().ends_with(".exe")))
+        .filter_map(|(i, t)| {
+            // Casse des chemins de GOG pas toujours celle du disque (DOSBOX/dosbox.exe
+            // pour DOSBOX/DOSBox.exe) : sans importance sous Windows, pas sous Linux.
+            let Some(exe) = resolve_ci(game_dir, &to_rel(&t.path)).filter(|e| game_dir.join(e).is_file()) else {
+                tracing::warn!("goggame: programme introuvable: {}", t.path);
+                return None;
+            };
+            let cwd = Some(to_rel(&t.working_dir)).filter(|d| !d.is_empty()).map(|d| resolve_ci(game_dir, &d).unwrap_or(d));
+            Some(GogTask { task: PlayTask { exe, args: split_args(&t.arguments), cwd }, name: t.name, category: t.category, main: Some(i) == main })
+        })
+        .collect()
 }
 
 /// Chemin relatif retrouvé sur le disque sans tenir compte de la casse.

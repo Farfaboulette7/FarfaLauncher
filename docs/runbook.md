@@ -93,7 +93,10 @@ Le détail exact (adresse, code HTTP) est toujours dans le journal.
 ### Le jeu ne se lance pas
 
 1. **« Impossible de lancer le jeu. Essayez de choisir un autre exécutable »** : sur la fiche
-   du jeu, *Choisir l'exécutable*, et prendre le bon `.exe` (ou binaire Linux).
+   du jeu, *Gérer… > Changer l'exécutable*, et prendre le bon `.exe` (ou binaire Linux). Absent
+   de la liste : *Un autre fichier…* montre tous les programmes du dossier.
+   Un jeu PC qui refuse de démarrer sans son launcher : flèche à côté de *Jouer* > *Launcher du
+   jeu* pour essayer, puis *Changer l'exécutable* pour le garder.
 2. **« Aucun exécutable n'a été trouvé dans ce jeu »** : l'archive ne contient pas ce que le
    launcher attend ; désinstaller puis réinstaller. Si ça continue : la fiche du
    gestionnaire (`exe:`) est à corriger.

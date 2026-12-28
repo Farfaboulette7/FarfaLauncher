@@ -8,6 +8,7 @@ pub mod detect;
 pub mod download;
 pub mod emulator;
 pub mod prepare;
+pub mod programs;
 pub mod extract;
 pub mod state;
 #[cfg(test)]
@@ -707,7 +708,8 @@ pub async fn repair_annex_executables(config_dir: &Path) -> usize {
         let Some(exe) = st.executable.clone() else { continue };
         let name = rel_to_path(&exe).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
         let stem = name.strip_suffix(".exe").unwrap_or(&name).to_string();
-        if st.shared.is_some() || !detect::is_annex_name(&stem) {
+        // Un fichier pris par le joueur lui-même (« Un autre fichier ») n'est pas une erreur.
+        if st.shared.is_some() || st.pc.as_ref().is_some_and(|p| p.chosen) || !detect::is_annex_name(&stem) {
             continue;
         }
         let target = match &st.pc {

@@ -244,7 +244,7 @@ pub fn run() {
             commands::install::resume_install,
             commands::install::move_install,
             commands::install::set_download_limit,
-            commands::install::executable_candidates,
+            commands::install::game_programs,
             commands::install::choose_executable,
             commands::install::uninstall_game,
             commands::install::use_install,

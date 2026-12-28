@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::{log_err, AppError, AppResult};
-use crate::install::{self, detect, path_to_rel, state, InstallJob, InstallOutcome, Progress, QueuedInstall};
+use crate::install::{self, programs, programs::Program, state, InstallJob, InstallOutcome, Progress, QueuedInstall};
 use crate::pc::{cod, dosbox, proton};
 use crate::platform;
 use crate::romm::library::Game;
@@ -293,30 +293,20 @@ pub fn set_download_limit(state: State<'_, AppState>, mb: u32) -> AppResult<()> 
     Ok(())
 }
 
-/// Système des exécutables d'un jeu : un jeu Windows sous Proton a des `.exe`.
-fn exe_target(st: &state::InstalledGame) -> platform::Target {
-    match &st.pc {
-        Some(pc) if pc.os == crate::pc::PcOs::Windows => platform::Target::Windows,
-        _ => platform::detect(),
-    }
-}
-
-/// Candidats exécutables d'un jeu installé (pour le changer depuis la fiche).
+/// Programmes d'un jeu installé : à lancer pour une fois, ou à mettre derrière « Jouer ».
+/// `all` : aussi les fichiers écartés par le tri.
 #[tauri::command]
-pub fn executable_candidates(state: State<'_, AppState>, rom_id: i64) -> AppResult<Vec<String>> {
+pub async fn game_programs(state: State<'_, AppState>, rom_id: i64, all: bool) -> AppResult<Vec<Program>> {
     let st = state::find(&state.config_dir, rom_id).ok_or(AppError::NotInstalled)?;
-    Ok(detect::find_candidates(&st.game_dir, exe_target(&st)).iter().map(|p| path_to_rel(p)).collect())
+    install::blocking(move || Ok(programs::of_game(&st, all))).await
 }
 
 /// Choix de l'exécutable : termine une installation en attente, ou change
 /// l'exécutable d'un jeu déjà installé.
 #[tauri::command]
 pub async fn choose_executable(state: State<'_, AppState>, rom_id: i64, executable: String) -> AppResult<state::InstalledGame> {
-    let st = state::find(&state.config_dir, rom_id).ok_or(AppError::NotInstalled)?;
-    let candidates: Vec<String> = detect::find_candidates(&st.game_dir, exe_target(&st)).iter().map(|p| path_to_rel(p)).collect();
-    if !candidates.contains(&executable) {
-        return Err(AppError::NoExecutable);
-    }
+    let mut st = state::find(&state.config_dir, rom_id).ok_or(AppError::NotInstalled)?;
+    let executable = programs::choose(&mut st, &executable)?;
     if st.executable.is_none() {
         let game = game_details(&state, rom_id).await?;
         install::finalize(&state.config_dir, st, &executable, &game).await

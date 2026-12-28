@@ -95,6 +95,9 @@ pub struct PcInstall {
     /// Touches personnalisées (jeux DOS, voir `dosbox`).
     #[serde(default)]
     pub keys: Vec<dosbox::KeyBind>,
+    /// Exécutable choisi par le joueur : gardé aux mises à jour, avec ses arguments.
+    #[serde(default)]
+    pub chosen: bool,
 }
 
 /// Étiquettes `[…]` du nom de dossier, en minuscules.

@@ -324,6 +324,7 @@ fn migrate_bo3(st: &mut InstalledGame) {
         proton: None,
         steam_app_id: None,
         keys: Vec::new(),
+        chosen: false,
     });
 }
 

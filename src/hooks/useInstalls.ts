@@ -41,7 +41,7 @@ export interface InstallsState {
   running: Map<number, number>;
   /** Dernière session terminée par jeu. */
   lastSession: Map<number, GameStopped>;
-  play: (romId: number, saveChoice?: SaveChoice, cod?: CodChoice | null, menu?: boolean) => Promise<string | null>;
+  play: (romId: number, saveChoice?: SaveChoice, cod?: CodChoice | null, menu?: boolean, program?: string | null) => Promise<string | null>;
 }
 
 /** État des installations, tenu à jour par les événements du Rust. */
@@ -163,9 +163,9 @@ export function useInstalls(onAuthError: (e: unknown) => Promise<string>): Insta
 
   /** Lance le jeu ; renvoie un message d'erreur ou null. */
   const play = useCallback(
-    async (romId: number, saveChoice: SaveChoice = "unchanged", cod?: CodChoice | null, menu = false): Promise<string | null> => {
+    async (romId: number, saveChoice: SaveChoice = "unchanged", cod?: CodChoice | null, menu = false, program: string | null = null): Promise<string | null> => {
       try {
-        await backend.playGame(romId, saveChoice, cod, menu);
+        await backend.playGame(romId, saveChoice, cod, menu, program);
         return null;
       } catch (e) {
         return onAuthError(e);

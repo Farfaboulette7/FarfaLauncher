@@ -34,9 +34,11 @@ import {
   TARGET_LABELS,
   servedTarget,
   InstalledGame,
+  type GameProgram,
 } from "../api/backend";
 import { InstallsState } from "../hooks/useInstalls";
 import { InstallChoice, InstallMode, useInstallChoice } from "../hooks/useInstallChoice";
+import { Choice } from "../components/Choice";
 import { Dialog } from "../components/Dialog";
 import { REPORT_SENT_EVENT } from "../components/ReportsInbox";
 import { LaunchOverlay } from "../components/LaunchOverlay";
@@ -182,6 +184,8 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
   const codChoice = useRef<CodChoice | null>(null);
   /** Cette partie ouvre le menu de la recomp plutôt que le jeu. */
   const openMenu = useRef(false);
+  /** Autre programme du jeu PC, lancé pour cette fois. */
+  const program = useRef<string | null>(null);
   /** Écran « Lancement en cours » ; `started` : le jeu est lancé, on attend sa fenêtre. */
   const [overlay, setOverlay] = useState<{ started: boolean } | null>(null);
   /** Question sur les sauvegardes avant de jouer. */
@@ -193,7 +197,7 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
   /** Étape en cours entre le clic sur « Jouer » et le lancement (libellé du bouton). */
   const [launching, setLaunching] = useState<string | null>(null);
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
-  const [candidates, setCandidates] = useState<string[]>([]);
+  const [programs, setPrograms] = useState<GameProgram[]>([]);
   /** Désinstallation ou déplacement en cours (gardé même si on quitte la page). */
   const busy = installs.busy.get(game.id);
   /** Emplacement choisi pour cette installation (sinon le dossier des jeux). */
@@ -225,6 +229,21 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
       live = false;
     };
   }, [game.id, installedExe, runningSince]);
+  // Jeu PC : ses autres programmes (launcher, artbook, deuxième jeu…), à côté de « Jouer ».
+  const pcKey = inst?.pc && !inst.pc.cod && installedExe ? `${installedExe}|${inst.pc.args.join(" ")}|${inst.updatedAt}` : null;
+  useEffect(() => {
+    setPrograms([]);
+    if (!pcKey) return;
+    let live = true;
+    backend
+      .gamePrograms(game.id)
+      .then((p) => live && setPrograms(p))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [game.id, pcKey]);
+  const otherPrograms = pcKey ? programs.filter((p) => !p.current) : [];
   // La recomp installée a son propre launcher : bouton « Ouvrir la recomp ».
   const [recompMenu, setRecompMenu] = useState(false);
   const menuKey = installedExe && !installedWithEmulator ? `${installedExe}|${inst?.archiveName}|${inst?.directLaunch?.exe ?? ""}` : null;
@@ -270,7 +289,7 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
       choice === "server" ? "Récupération de la sauvegarde du serveur…" : inst?.pc?.proton || inst?.pc?.cod ? "Préparation du jeu…" : "Lancement…",
     );
     setOverlay({ started: false });
-    const err = await installs.play(game.id, choice, codChoice.current, openMenu.current);
+    const err = await installs.play(game.id, choice, codChoice.current, openMenu.current, program.current);
     setLaunching(null);
     setOverlay((o) => (err ? null : o && { started: true }));
     if (err) setMessage(err);
@@ -286,8 +305,9 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
   }, [autoPlay, inst, progress, runningSince, launching, dialog]);
 
   /** « Jouer » : un Call of Duty demande d'abord son mode. */
-  function onPlay() {
+  function onPlay(once: string | null = null) {
     openMenu.current = false;
+    program.current = once;
     if (inst?.pc?.cod) setDialog("cod");
     else {
       codChoice.current = null;
@@ -298,6 +318,7 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
   /** Ouvre le launcher de la recomp partagée (réglages, mods, autres jeux). */
   function onOpenMenu() {
     openMenu.current = true;
+    program.current = null;
     codChoice.current = null;
     startPlay();
   }
@@ -389,9 +410,9 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
   }
 
   async function openExeChoice() {
-    const list = inst?.executable ? await run(() => backend.executableCandidates(game.id)) : inst?.pendingCandidates;
+    const list = await run(() => backend.gamePrograms(game.id));
     if (list) {
-      setCandidates(list);
+      setPrograms(list);
       setDialog("exe");
     }
   }
@@ -512,20 +533,27 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
                 </button>
               </>
             ) : (
-              <button
-                className="n-btn n-btn--primary n-btn--block"
-                data-sound="none"
-                disabled={!!launching}
-                onClick={onPlay}
-              >
-                {launching ? (
-                  <>
-                    <span className="n-spinner" /> {launching}
-                  </>
-                ) : (
-                  "Jouer"
+              <div className="gd-play">
+                <button className="n-btn n-btn--primary n-btn--block" data-sound="none" disabled={!!launching} onClick={() => onPlay()}>
+                  {launching ? (
+                    <>
+                      <span className="n-spinner" /> {launching}
+                    </>
+                  ) : (
+                    "Jouer"
+                  )}
+                </button>
+                {otherPrograms.length > 0 && (
+                  <Choice
+                    arrowOnly
+                    value=""
+                    placeholder="Lancer un autre programme du jeu"
+                    disabled={!!launching}
+                    options={otherPrograms.map((p) => ({ value: p.id, label: programName(p, programs) }))}
+                    onChange={(id) => onPlay(id)}
+                  />
                 )}
-              </button>
+              </div>
             )}
             {(installedWithEmulator ? !!inst.shared : recompMenu) && !inst.buildPending && !busy && runningSince === undefined && !launching && (
               <button
@@ -787,8 +815,8 @@ export function InstallPanel({ game: base, target, installs, onError, autoPlay, 
       )}
       {dialog === "exe" && inst && (
         <ExeChoiceDialog
-          candidates={candidates}
-          current={inst.executable}
+          programs={programs}
+          loadAll={inst.pc ? () => backend.gamePrograms(game.id, true) : undefined}
           onClose={() => setDialog(null)}
           onChoose={async (exe) => {
             const updated = await run(() => backend.chooseExecutable(game.id, exe));
@@ -1771,18 +1799,29 @@ function ActiveProgress({ progress, steps, onCancel }: ProgressProps) {
 /** Étapes où une pause ne perd rien : les téléchargements (repris grâce aux fichiers `.part`). */
 export const PAUSABLE: InstallPhase[] = ["prepare", "download", "proton", "client"];
 
+const ROLE_NAMES: Record<GameProgram["role"], string> = { game: "Jeu", launcher: "Launcher", bonus: "Bonus", tool: "Outil", other: "Autre" };
+
+/** Nom affiché : le launcher du jeu se reconnaît mieux ainsi que par le nom de son fichier. */
+function programName(p: GameProgram, all: GameProgram[]): string {
+  return p.role === "launcher" && all.filter((o) => o.role === "launcher").length === 1 ? "Launcher du jeu" : p.label;
+}
+
 function ExeChoiceDialog({
-  candidates,
-  current,
+  programs,
+  loadAll,
   onClose,
   onChoose,
 }: {
-  candidates: string[];
-  current: string | null;
+  programs: GameProgram[];
+  /** Jeu PC : tous les programmes du dossier, même ceux que le tri a écartés. */
+  loadAll?: () => Promise<GameProgram[]>;
   onClose: () => void;
-  onChoose: (exe: string) => Promise<void>;
+  onChoose: (id: string) => Promise<void>;
 }) {
-  const [choice, setChoice] = useState(current ?? candidates[0] ?? "");
+  const [shown, setShown] = useState(programs);
+  const [all, setAll] = useState(false);
+  const [error, setError] = useState(false);
+  const [choice, setChoice] = useState((programs.find((p) => p.current) ?? programs[0])?.id ?? "");
   const [busy, setBusy] = useState(false);
   return (
     <Dialog
@@ -1808,20 +1847,50 @@ function ExeChoiceDialog({
       }
     >
       <p>Quel fichier lance le jeu ? Ce choix est mémorisé et reste modifiable dans la fiche du jeu.</p>
-      {candidates.length === 0 ? (
+      {shown.length === 0 ? (
         <p className="n-alert">Aucun exécutable trouvé.</p>
       ) : (
         <ul className="choice-list">
-          {candidates.map((c) => (
-            <li key={c}>
+          {shown.map((p) => (
+            <li key={p.id}>
               <label>
-                <input type="radio" name="exe" checked={choice === c} onChange={() => setChoice(c)} />
-                {c}
+                <input type="radio" name="exe" checked={choice === p.id} onChange={() => setChoice(p.id)} />
+                {loadAll ? (
+                  <>
+                    <span className="exe-name">
+                      {p.label}
+                      <span className="exe-path">{p.exe}</span>
+                    </span>
+                    <span className="exe-role">{ROLE_NAMES[p.role]}</span>
+                  </>
+                ) : (
+                  p.exe
+                )}
               </label>
             </li>
           ))}
         </ul>
       )}
+      {loadAll && !all && (
+        <button
+          className="n-link"
+          onClick={async (e) => {
+            // Ce bouton disparaît : la manette repart du choix coché.
+            const list = e.currentTarget.parentElement;
+            try {
+              setShown(await loadAll());
+              list?.querySelector<HTMLElement>("input:checked")?.focus();
+              setAll(true);
+            } catch {
+              setError(true);
+            }
+          }}
+        >
+          Un autre fichier…
+        </button>
+      )}
+      {all && shown.length === programs.length && <p className="n-hint">Le dossier du jeu ne contient pas d'autre programme.</p>}
+      {error && <p className="n-alert">Le dossier du jeu n'a pas pu être lu.</p>}
     </Dialog>
   );
 }

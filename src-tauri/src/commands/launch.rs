@@ -52,7 +52,7 @@ pub fn running_games(state: State<'_, AppState>) -> Vec<i64> {
 
 /// Lance le jeu. `save_choice` : réponse à `save_check` (sauvegarde locale ou
 /// du serveur), appliquée avant le lancement. `menu` : ouvrir le menu d'un runtime
-/// partagé plutôt que le jeu.
+/// partagé plutôt que le jeu. `program` : autre programme du jeu PC, pour cette fois.
 #[tauri::command]
 pub async fn play_game(
     app: AppHandle,
@@ -61,6 +61,7 @@ pub async fn play_game(
     save_choice: SaveChoice,
     cod: Option<CodChoice>,
     menu: Option<bool>,
+    program: Option<String>,
 ) -> AppResult<()> {
     let st = state::find(&state.config_dir, rom_id).ok_or(AppError::NotInstalled)?;
     st.executable.as_ref().ok_or(AppError::NoExecutable)?;
@@ -68,7 +69,7 @@ pub async fn play_game(
     state.check_family_idle(rom_id)?;
     // Ni en installation, ni occupé, ni déjà lancé : vérifié et inscrit d'un bloc (L13).
     state.start_running(rom_id)?;
-    let started = match play::start(&state, rom_id, save_choice, cod, menu == Some(true), &gamepad::connected()).await {
+    let started = match play::start(&state, rom_id, save_choice, cod, menu == Some(true), program.as_deref(), &gamepad::connected()).await {
         Ok(s) => s,
         Err(e) => {
             state.running.lock_or_recover().remove(&rom_id);
@@ -95,6 +96,8 @@ pub async fn play_game(
         })
         .await
         .unwrap_or((None, None));
+        // Launcher du jeu ou artbook ouvert puis refermé aussitôt : pas un plantage.
+        let crash = crash.filter(|_| program.is_none());
         ended_flag.store(true, std::sync::atomic::Ordering::Relaxed);
         let state = app.state::<AppState>();
         state.running.lock_or_recover().remove(&rom_id);

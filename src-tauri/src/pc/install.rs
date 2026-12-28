@@ -16,7 +16,7 @@ use super::{gog, steam, PcGame, PcInstall, PcKind, PcOs};
 use crate::error::{log_err, AppError, AppResult};
 use crate::install::extract::{self, INTERNAL_DIR};
 use crate::install::state::{self, InstalledGame};
-use crate::install::{blocking, detect, download, ensure_space, finalize, path_to_rel, rel_to_path, InstallJob, InstallOutcome};
+use crate::install::{blocking, download, ensure_space, finalize, programs, rel_to_path, InstallJob, InstallOutcome};
 use crate::launch::{self, Launch};
 use crate::platform::{ArchiveKind, Target};
 use crate::romm::library::{Game, RemoteFile};
@@ -484,18 +484,26 @@ pub async fn run(job: &InstallJob, game: Game, pc: PcGame) -> AppResult<InstallO
     if let Some(r) = runner.as_mut() {
         r.game_id = steam_app_id.map(|id| format!("umu-{id}")).unwrap_or_else(|| "umu-default".into());
     }
-    let task = (pc.kind == PcKind::GogInstaller).then(|| gog::play_task(&game_dir)).flatten();
     let run_target = if pc.os == PcOs::Windows { Target::Windows } else { job.target };
-    let candidates: Vec<String> = match (&task, pc.cod) {
-        (Some(t), _) => vec![t.exe.clone()],
-        (None, Some(cod)) => find_top_ci(&game_dir, cod.main_exe()).into_iter().collect(),
-        (None, None) => detect::find_candidates(&game_dir, run_target).iter().map(|p| path_to_rel(p)).collect(),
+    let programs = if pc.cod.is_some() { Vec::new() } else { programs::list(&game_dir, run_target) };
+    let candidates: Vec<String> = match pc.cod {
+        Some(cod) => find_top_ci(&game_dir, cod.main_exe()).into_iter().collect(),
+        None => programs.iter().map(|p| p.id.clone()).collect(),
     };
     tracing::info!("exécutables candidats: {candidates:?}");
     let kept = previous
         .as_ref()
         .and_then(|p| p.executable.clone())
-        .filter(|e| game_dir.join(rel_to_path(e)).exists() && (task.is_none() || candidates.contains(e)));
+        .filter(|e| game_dir.join(rel_to_path(e)).exists())
+        // GOG : le programme prévu peut changer d'une version à l'autre, sauf choix du joueur.
+        .filter(|_| pc.kind != PcKind::GogInstaller || previous_pc.as_ref().is_some_and(|p| p.chosen));
+    let picked = programs::pick(&programs, &game.name);
+    // Arguments du programme lancé ; ceux du joueur s'il l'a choisi.
+    let (args, cwd) = match &kept {
+        Some(_) => previous_pc.as_ref().map(|p| (p.args.clone(), p.cwd.clone())),
+        None => picked.map(|p| (p.args.clone(), p.cwd.clone())),
+    }
+    .unwrap_or_default();
     let now = state::now();
     let mut st = InstalledGame {
         rom_id,
@@ -523,16 +531,18 @@ pub async fn run(job: &InstallJob, game: Game, pc: PcGame) -> AppResult<InstallO
             kind: pc.kind,
             os: pc.os,
             cod: pc.cod,
-            args: task.as_ref().map(|t| t.args.clone()).unwrap_or_default(),
-            cwd: task.as_ref().and_then(|t| t.cwd.clone()),
+            args,
+            cwd,
+            chosen: kept.is_some() && previous_pc.as_ref().is_some_and(|p| p.chosen),
             proton: proton_setup,
             steam_app_id,
             keys: previous_pc.map(|p| p.keys).unwrap_or_default(),
         }),
     };
-    let chosen = match (kept, candidates.len()) {
+    let chosen = match (kept.or_else(|| picked.map(|p| p.exe.clone())), candidates.len()) {
         (Some(e), _) => e,
         (None, 0) => return Err(AppError::NoExecutable),
+        // Call of Duty.
         (None, 1) => candidates[0].clone(),
         (None, _) => {
             st.pending_candidates = candidates;

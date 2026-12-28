@@ -106,7 +106,7 @@ case "$1${3:+ +}" in
   version|info|consoles|jeux*|recherche*|installes*|jeu|image*|avatar|fiche*|succes|noms*|langue|livret*|\
   captures|captures-importer*|capture-supprimer|trophees|trophee-*|\
   avis|avis-publier*|avis-supprimer*|favoris|favori*|amis|stats|classement|stats-masquees|hors-ligne|presence*|\
-  historique|modes|executables|commandes|commandes-regler|commandes-portee*|resultat|signalements|mes-demandes|mes-rapports|support|rapport-fichiers|compte-ra) ;;
+  historique|modes|executables*|commandes|commandes-regler|commandes-portee*|resultat|signalements|mes-demandes|mes-rapports|support|rapport-fichiers|compte-ra) ;;
   *) echo '{"type":"error","code":"test","message":"Bloqué dans la version de test."}'; exit 1;;
 esac
 export FARFALAUNCHERDECK_CONFIG="$HOME/farfa-test/config"
