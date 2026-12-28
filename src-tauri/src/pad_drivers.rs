@@ -38,6 +38,7 @@ mod imp {
 
     use sha2::{Digest, Sha256};
     use windows_sys::Win32::System::Registry::{RegCloseKey, RegEnumKeyExW, RegGetValueW, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, RRF_RT_REG_SZ};
+    use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 
     use super::*;
     use crate::error::{log_err, AppError, AppResult};
@@ -101,15 +102,17 @@ mod imp {
                 continue;
             }
             let setup = driver.setup();
-            let file = cache.join(setup.url.rsplit('/').next().unwrap_or_default());
-            crate::pc::net::download(&crate::pc::net::client(), setup.url, &file, &tokio_util::sync::CancellationToken::new(), |_, _| {}).await?;
-            tokio::task::spawn_blocking(move || {
-                let done = run_setup(&file, setup.sha256);
-                let _ = std::fs::remove_file(&file);
-                done
-            })
-            .await
-            .map_err(|_| AppError::Internal)??;
+            // Dossier neuf : l'installateur, lancé en administrateur, ne doit trouver aucune DLL à côté de lui.
+            let dir = cache.join(format!("pilote-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&dir).map_err(|e| log_err(AppError::Disk, "pilote de manette", e))?;
+            let file = dir.join(setup.url.rsplit('/').next().unwrap_or_default());
+            let done = crate::pc::net::download(&crate::pc::net::client(), setup.url, &file, &tokio_util::sync::CancellationToken::new(), |_, _| {}).await.map(drop);
+            let done = match done {
+                Ok(()) => tokio::task::spawn_blocking(move || run_setup(&file, setup.sha256)).await.unwrap_or(Err(AppError::Internal)),
+                Err(e) => Err(e),
+            };
+            let _ = std::fs::remove_dir_all(&dir);
+            done?;
             if driver == Driver::Hidhide {
                 crate::safe_file::write_atomic(&boot_note(config_dir), sysinfo::System::boot_time().to_string()).map_err(|e| log_err(AppError::Disk, "pilote de manette", e))?;
             }
@@ -152,7 +155,7 @@ mod imp {
         crate::hidhide::release();
         let name = driver.setup().name;
         let product = installed(name).ok_or_else(|| fail(format!("{name} introuvable")))?;
-        let msiexec = PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\msiexec.exe");
+        let msiexec = system_dir().ok_or_else(|| fail("dossier système introuvable".into()))?.join("msiexec.exe");
         let args = ["/x".to_string(), product, "/qn".into(), "/norestart".into()];
         let code = crate::pc::gog::run_installer(&msiexec, &args, true).map_err(|e| fail(e.to_string()))?;
         if installed(name).is_some() {
@@ -160,6 +163,14 @@ mod imp {
         }
         tracing::info!("pilote de manette désinstallé : {name} (code {code})");
         Ok(())
+    }
+
+    /// Dossier système donné par Windows, pas par une variable que le joueur ou un programme peut changer.
+    fn system_dir() -> Option<PathBuf> {
+        let mut buf = [0u16; 260];
+        // SAFETY : tampon de la taille annoncée.
+        let len = unsafe { GetSystemDirectoryW(buf.as_mut_ptr(), buf.len() as u32) } as usize;
+        (len > 0 && len < buf.len()).then(|| PathBuf::from(String::from_utf16_lossy(&buf[..len])))
     }
 
     /// Code produit (`{…}`) d'un pilote de Nefarius parmi les applications installées. Cette partie
@@ -205,6 +216,11 @@ mod imp {
             let dir = std::env::temp_dir();
             println!("{:?}, ViGEmBus {:?}, HidHide {:?}", states(&dir), installed("ViGEm Bus Driver"), installed("HidHide"));
             assert_eq!(installed("Pilote imaginaire"), None);
+        }
+
+        #[test]
+        fn system_dir_holds_msiexec() {
+            assert!(system_dir().unwrap().join("msiexec.exe").is_file());
         }
 
         #[test]
