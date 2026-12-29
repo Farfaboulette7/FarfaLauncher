@@ -1169,7 +1169,7 @@ dependencies = [
 
 [[package]]
 name = "farfalauncher"
-version = "1.5.5"
+version = "1.5.6"
 dependencies = [
  "aes",
  "chd",
