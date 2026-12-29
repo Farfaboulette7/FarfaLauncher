@@ -8,6 +8,7 @@ import { myStep, openSteps } from "../hooks/useTrophies";
 import { Choice } from "./Choice";
 import { Dialog } from "./Dialog";
 import { Preview, shotDate } from "./ScreenshotsTab";
+import { Lightbox } from "./Lightbox";
 import { HelpLink } from "./TrophyHelp";
 import "./Trophies.css";
 
@@ -16,6 +17,19 @@ const SHOWN = 12;
 
 const seconds = (s: GameShot) => Math.floor(new Date(s.date).getTime() / 1000);
 const asked = (step: string, shot: GameShot, comment: string): TrophyRequestStep => ({ step, shot: shot.id, file: shot.id ? null : shot.file, date: seconds(shot), comment: comment.trim() });
+
+/** La capture choisie, en plein écran : pour vérifier que c'est la bonne. */
+function ZoomButton({ url }: { url: string | null }) {
+  const [zoom, setZoom] = useState(false);
+  return (
+    <>
+      <button type="button" className="n-btn n-btn--sm" disabled={!url} onClick={() => setZoom(true)}>
+        Voir l'image
+      </button>
+      {zoom && url && <Lightbox urls={[url]} index={0} onIndex={() => undefined} onClose={() => setZoom(false)} />}
+    </>
+  );
+}
 
 /** Choix d'une capture du jeu. `mine` : seulement celles du joueur, avec import d'une image. */
 export function ShotPicker({ romId, mine, value, onChange }: { romId: number; mine: boolean; value: string | null; onChange: (shot: GameShot) => void }) {
@@ -79,6 +93,7 @@ export function ShotPicker({ romId, mine, value, onChange }: { romId: number; mi
             {busy ? "Préparation…" : "Importer une image"}
           </button>
         )}
+        {!!shots?.length && <ZoomButton url={value} />}
       </div>
       {error && <p className="n-alert">{error}</p>}
     </div>
@@ -239,6 +254,9 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
       }
     >
       <Preview url={shot.url} />
+      <div className="shot-picker-actions">
+        <ZoomButton url={shot.url} />
+      </div>
       {trophies.length > 1 ? (
         <Choice
           value={trophyId ?? ""}

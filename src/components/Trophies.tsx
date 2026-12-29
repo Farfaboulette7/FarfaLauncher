@@ -6,25 +6,35 @@
 // Textes des joueurs et des administrateurs : toujours du texte, jamais du HTML.
 import { PointerEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { backend, errorMessage, TrophiesView, Trophy, TrophyDisplay, TrophyObtained, TrophyPlayer, TrophyReview } from "../api/backend";
+import { backend, errorMessage, TrophiesView, Trophy, TrophyDisplay, TrophyObtained, TrophyPlayer, TrophyRank, TrophyReview } from "../api/backend";
 import { useCachedImage } from "../hooks/useCachedImage";
 import { decidedAt, lastDecision, MyStep, myProposals, myReviews, myStep, offeredTrophies, openSteps, shotUrl, useTrophies } from "../hooks/useTrophies";
 import { Dialog } from "./Dialog";
 import { PlayerAvatar } from "./FriendsMenu";
 import { Lightbox } from "./Lightbox";
 import { NewTrophyButton, TrophyFormDialog } from "./TrophyForm";
+import { RankTag } from "./TrophyRank";
 import { RequestDialog } from "./TrophyRequest";
 import { PendingStep, RequestCard, trophyDate, useRun } from "./TrophyReview";
 import "./Trophies.css";
 
-const FACES = 5;
+/** La coupe en tirets, posés un par un : angles nets, et un vide partout où deux lignes de la coupe se touchent
+ *  (`strokeDasharray` les superpose). */
+const DASHES =
+  "M14 8.9 14 7 15.9 7 M17.6 7 20.7 7 M22.4 7 25.6 7 M27.3 7 30.4 7 M32.1 7 34 7 34 8.9 M34 10.6 34 14.4 M34 16.1 34 18 33 19.6 M32.1 21.1 29.9 24.9 M29 26.4 28 28 24.9 28 M23.1 28 20 28 19 26.4 M18.1 24.9 15.8 21.1 M15 19.6 14 18 14 16.1 M14 14.4 14 10.6 M11.5 10 7 10 7 12.2 M7 13.8 7 16 8.6 17.4 M9.9 18.5 12.7 20.9 M36.5 10 41 10 41 12.2 M41 13.8 41 16 39.4 17.4 M38.1 18.5 35.3 20.9 M24 30.2 24 32.8 M17 36.6 17 35 18.9 35 M20.6 35 23.1 35 M24.9 35 27.4 35 M29.1 35 31 35 31 36.6 M31 38.4 31 40 29.1 40 M27.4 40 24.9 40 M23.1 40 20.6 40 M18.9 40 17 40 17 38.4 M12 43 15.4 43 M17.1 43 20.6 43 M22.3 43 25.7 43 M27.4 43 30.9 43 M32.6 43 36 43 M24 11.8 27.3 16 24 20.9 20.7 16z";
 
-/** Icône par défaut, la même pour tous les trophées. */
-export function TrophyIcon() {
+/** Coupe d'un trophée obtenu sans photo, et des titres de sections. `dashed` : la même en tirets, pas encore obtenu. */
+export function TrophyIcon({ dashed }: { dashed?: boolean }) {
   return (
     <svg className="trophy-icon" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5">
-      <path d="M14 7h20v11l-6 10h-8l-6-10z M14 10H7v6l7 6 M34 10h7v6l-7 6 M24 28v7 M17 35h14v5H17z M12 43h24" />
-      <path d="M24 11l4 5-4 6-4-6z" fill="currentColor" stroke="none" />
+      {dashed ? (
+        <path d={DASHES} />
+      ) : (
+        <>
+          <path d="M14 7h20v11l-6 10h-8l-6-10z M14 10H7v6l7 6 M34 10h7v6l-7 6 M24 28v7 M17 35h14v5H17z M12 43h24" />
+          <path d="M24 11l4 5-4 6-4-6z" fill="currentColor" stroke="none" />
+        </>
+      )}
     </svg>
   );
 }
@@ -39,54 +49,51 @@ const WonTag = ({ cup }: { cup: boolean }) => (
   </span>
 );
 
-/** Cadre d'un trophée : la photo recadrée, ou l'icône (pas de photo, ou image disparue de RomM). */
-export function TrophyFrame({ url, crop = CENTER, won, tag = false }: { url: string | null; crop?: { x: number; y: number; zoom: number }; won: boolean; tag?: boolean }) {
+/** Cadre d'un trophée : la photo recadrée, ou l'icône (pas de photo, ou image disparue de RomM). Obtenu : les équerres et
+ *  l'étiquette prennent la couleur du rang ; `word` : avec son cri, si la place le permet. */
+export function TrophyFrame({ url, crop = CENTER, won, tag = false, rank, word }: { url: string | null; crop?: { x: number; y: number; zoom: number }; won: boolean; tag?: boolean; rank?: TrophyRank | null; word?: boolean }) {
   // La miniature suffit, sauf si on zoome dedans.
   const { src } = useCachedImage(url && (crop.zoom > 1.2 ? url : `${url}#mini`));
   const at = `${crop.x}% ${crop.y}%`;
   return (
-    <span className={`trophy-frame${won ? " is-won" : ""}`}>
+    <span className={`trophy-frame${won ? " is-won" : ""}`} data-rank={(won && rank) || undefined}>
       <span className="trophy-photo">
-        {src ? <img src={src} alt="" draggable={false} style={{ objectPosition: at, transformOrigin: at, transform: `scale(${crop.zoom})` }} /> : <TrophyIcon />}
+        {src ? <img src={src} alt="" draggable={false} style={{ objectPosition: at, transformOrigin: at, transform: `scale(${crop.zoom})` }} /> : <TrophyIcon dashed={!won} />}
       </span>
       {tag && <WonTag cup={!!src} />}
+      <RankTag rank={rank} word={word && won} plain={!won} />
     </span>
   );
 }
 
 /** Photo et recadrage montrés pour un trophée obtenu : ceux du joueur, sinon la dernière étape. */
-export function shownPhoto(o: TrophyObtained): { shot: number | null; crop?: TrophyDisplay } {
+function shownPhoto(o: TrophyObtained): { shot: number | null; crop?: TrophyDisplay } {
   const chosen = o.display && o.steps.find((s) => s.step === o.display!.step && s.shot);
   if (chosen) return { shot: chosen.shot, crop: o.display! };
   return { shot: [...o.steps].reverse().find((s) => s.shot)?.shot ?? null };
 }
 
-function ObtainedFrame({ view, obtained, tag }: { view: TrophiesView; obtained: TrophyObtained; tag?: boolean }) {
+function ObtainedFrame({ view, obtained, tag, word }: { view: TrophiesView; obtained: TrophyObtained; tag?: boolean; word?: boolean }) {
   const { shot, crop } = shownPhoto(obtained);
-  return <TrophyFrame url={shotUrl(view.server, shot)} crop={crop} won tag={tag} />;
-}
-
-/** Où en est le joueur, en quelques mots. */
-function progressText(view: TrophiesView, trophy: Trophy): string | null {
-  const steps = trophy.steps.map((s) => myStep(view, trophy, s.id));
-  const done = steps.filter((s) => s.valid).length;
-  if (steps.some((s) => s.local?.error)) return "Demande non envoyée";
-  if (steps.some((s) => s.refused)) return "Demande refusée";
-  const parts = [done > 0 || (trophy.steps.length > 1 && steps.some((s) => s.pending)) ? `${done} étape${done > 1 ? "s" : ""} sur ${steps.length}` : null, steps.some((s) => s.pending) ? "Pré-validé, en attente de validation" : null];
-  return parts.filter(Boolean).join(". ") || null;
+  const rank = view.data!.trophies.find((t) => t.id === obtained.trophy)?.rank;
+  return <TrophyFrame url={shotUrl(view.server, shot)} crop={crop} won tag={tag} rank={rank} word={word} />;
 }
 
 export type Opened = { trophy: string; player?: number } | null;
 
 export const playerOf = (view: TrophiesView, id: number): TrophyPlayer => view.data?.players.find((p) => p.id === id) ?? { id, username: "Joueur supprimé", avatar: false };
 
-export const nameOf = (view: TrophiesView, id: number): string => (id === view.data?.me ? "Vous" : playerOf(view, id).username);
-
-/** « vous », ou le pseudo, au milieu d'une phrase. */
-const inline = (view: TrophiesView, id: number): string => (id === view.data?.me ? "vous" : (view.data?.players.find((p) => p.id === id)?.username ?? "un joueur supprimé"));
+/** Le pseudo, au milieu d'une phrase. */
+const inline = (view: TrophiesView, id: number): string => view.data?.players.find((p) => p.id === id)?.username ?? "un joueur supprimé";
 
 /** Auteur d'un trophée venu d'un joueur ; sinon rien. */
 const proposedBy = (view: TrophiesView, t: Trophy) => (t.origin === "player" && t.author ? `Proposé par ${inline(view, t.author)}` : null);
+
+/** « Obtenu par 2 joueurs sur 6 ». */
+function rarity(won: number, accounts?: number): string {
+  if (!won) return "Personne ne l'a encore obtenu";
+  return `Obtenu par ${won} joueur${won > 1 ? "s" : ""}${accounts ? ` sur ${accounts}` : ""}`;
+}
 
 /** Demande à valider, avec son trophée et son joueur. */
 export function requestOf(view: TrophiesView, r: TrophyReview): PendingStep[] {
@@ -112,41 +119,39 @@ export function OpenedTrophy({ view, opened, onClose }: { view: TrophiesView; op
   return opened && trophy ? createPortal(<TrophyDialog key={trophy.id} view={view} trophy={trophy} player={opened.player} onClose={onClose} />, document.body) : null;
 }
 
+/** Le cadre, le titre et la description. Le reste (dates, qui l'a, où en est la demande) est dans le trophée ouvert. */
 export function TrophyCard({ view, trophy, onClick }: { view: TrophiesView; trophy: Trophy; onClick: () => void }) {
-  const winners = view.data!.obtained.filter((o) => o.trophy === trophy.id);
-  const mine = winners.find((o) => o.account === view.data!.me);
-  const progress = progressText(view, trophy);
+  const mine = view.data!.obtained.find((o) => o.trophy === trophy.id && o.account === view.data!.me);
   return (
     <button className="trophy-card" onClick={onClick}>
-      {mine ? <ObtainedFrame view={view} obtained={mine} tag /> : <TrophyFrame url={null} won={false} />}
+      {mine ? <ObtainedFrame view={view} obtained={mine} tag word /> : <TrophyFrame url={null} won={false} rank={trophy.rank} />}
       <span className="trophy-text">
-        <strong className="trophy-title">{trophy.title}</strong>
-        {trophy.description && <span className="trophy-desc">{trophy.description}</span>}
-        {mine && <span className="trophy-state">Obtenu le {trophyDate(mine.at)}</span>}
-        {(!mine || progress?.includes("attente")) && progress && <span className="trophy-state">{mine ? "Nouvelle photo en attente" : progress}</span>}
-        {trophy.archived && <span className="trophy-state">Archivé</span>}
-        {proposedBy(view, trophy) && <span className="trophy-state">{proposedBy(view, trophy)}</span>}
-        {winners.length > 0 && (
-          <span className="trophy-faces" aria-label={`Obtenu par ${winners.map((w) => playerOf(view, w.account).username).join(", ")}`}>
-            {winners.slice(0, FACES).map((w) => (
-              <PlayerAvatar key={w.account} player={playerOf(view, w.account)} />
-            ))}
-            {winners.length > FACES && <span>+{winners.length - FACES}</span>}
-          </span>
-        )}
+        <strong className="trophy-title" title={trophy.title}>
+          {trophy.title}
+        </strong>
+        <span className="trophy-desc">{trophy.description}</span>
       </span>
     </button>
   );
 }
 
-/** Le trophée d'un joueur : sa photo, son nom, la date. */
-export function WonBy({ view, obtained, title, names, onClick }: { view: TrophiesView; obtained: TrophyObtained; title?: string; names?: string[]; onClick: () => void }) {
+/** Petite carte d'un trophée obtenu : la photo, qui l'a (`named`) ou de quel jeu il vient, la date. */
+export function WonBy({ view, obtained, trophy, named, onClick }: { view: TrophiesView; obtained: TrophyObtained; trophy: Trophy; named?: boolean; onClick: () => void }) {
   return (
     <button className="trophy-won" onClick={onClick}>
-      <ObtainedFrame view={view} obtained={obtained} />
-      {title && <strong className="trophy-title">{title}</strong>}
-      <span>{names?.join(", ") ?? nameOf(view, obtained.account)}</span>
-      <span className="n-hint">{trophyDate(obtained.at)}</span>
+      <ObtainedFrame view={view} obtained={obtained} tag />
+      <strong className="trophy-title" title={trophy.title}>
+        {trophy.title}
+      </strong>
+      {named ? (
+        <span className="trophy-by">
+          <PlayerAvatar player={playerOf(view, obtained.account)} />
+          {playerOf(view, obtained.account).username}
+        </span>
+      ) : (
+        <span>{trophy.game}</span>
+      )}
+      <span className="n-hint trophy-date">{trophyDate(obtained.at)}</span>
     </button>
   );
 }
@@ -260,11 +265,11 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
     >
       <div className="trophy-head">
         {!obtained ? (
-          <TrophyFrame url={null} won={false} />
+          <TrophyFrame url={null} won={false} rank={trophy.rank} />
         ) : single && steps[0].url ? (
-          <AlbumPhoto url={steps[0].url} label="Voir la photo en grand" onClick={setZoomed} frame={<ObtainedFrame view={view} obtained={obtained} />} />
+          <AlbumPhoto url={steps[0].url} label="Voir la photo en grand" onClick={setZoomed} frame={<ObtainedFrame view={view} obtained={obtained} word />} />
         ) : (
-          <ObtainedFrame view={view} obtained={obtained} />
+          <ObtainedFrame view={view} obtained={obtained} word />
         )}
         <div className="trophy-text">
           <p className="n-hint">{trophy.game}</p>
@@ -275,6 +280,7 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
               {single && steps[0].by && `, validé par ${steps[0].by}`}
             </p>
           )}
+          <p className="n-hint">{rarity(winners.length, view.data!.accounts)}</p>
           {proposedBy(view, trophy) && <p className="n-hint">{proposedBy(view, trophy)}</p>}
           {trophy.archived && <p className="n-hint">Ce trophée n'est plus proposé.{manages && !restorable && " Un administrateur l'a archivé : lui seul peut le remettre."}</p>}
         </div>
@@ -319,7 +325,7 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
             {winners.map((w) => (
               <button key={w.account} className="n-btn n-btn--sm trophy-player" aria-pressed={w.account === who} onClick={() => setWho(w.account === who ? me : w.account)}>
                 <PlayerAvatar player={playerOf(view, w.account)} />
-                {nameOf(view, w.account)}
+                {playerOf(view, w.account).username}
               </button>
             ))}
           </div>

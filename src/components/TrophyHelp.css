@@ -22,5 +22,7 @@
 .help-examples > div { padding: 12px 14px; border-left: 3px solid var(--nier-low); background: var(--nier-high-mid); }
 .help-examples > div:last-child { border-left-color: var(--nier-alert); }
 .help-examples dd { margin: 4px 0 0; }
+.trophy-help .help-ranks { gap: 12px; padding: 0; list-style: none; }
+.help-ranks li { display: grid; grid-template-columns: 11em minmax(0, 1fr); align-items: center; gap: 14px; }
 .help-link { align-self: flex-start; }
 .help-invite { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }

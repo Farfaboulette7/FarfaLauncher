@@ -72,6 +72,9 @@ pub struct Proposal {
     pub title: String,
     pub description: String,
     pub steps: Vec<Value>,
+    /// Difficulté, de C à S. Absente (NieRDeck) : jamais envoyée, le serveur garde la sienne.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank: Option<String>,
     #[serde(default)]
     pub error: Option<String>,
 }
@@ -514,6 +517,11 @@ mod tests {
         shots::set_owner(&dir, &base, 7);
         assert!(send_requests(&state).await && !send_requests(&state).await);
         assert_eq!(read_queue::<Proposal>(&dir).unwrap()[0].error.as_deref(), Some("Déjà 5 propositions."));
+        // Rang choisi : envoyé ; pas choisi : le serveur ne doit rien recevoir (il garderait « sans rang »).
+        propose(&state, Proposal { rank: Some("S".into()), ..proposal("", "Deux") }).unwrap();
+        assert!(send_requests(&state).await);
+        let sent = received.lock().unwrap().clone();
+        assert!(sent[0].get("rank").is_none() && sent[1]["rank"] == json!("S"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 

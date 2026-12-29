@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { backend, errorMessage, Game, TrophiesAdmin, TrophiesView, Trophy, TrophyText } from "../api/backend";
 import { MyProposal, myProposals, reloadTrophies } from "../hooks/useTrophies";
 import { Dialog } from "./Dialog";
+import { RankPicker, RankTag } from "./TrophyRank";
 import { HelpLink } from "./TrophyHelp";
 import "./Trophies.css";
 import "./AdminTrophiesPanel.css";
@@ -51,6 +52,7 @@ export function Versions({ before, after, labels }: { before: TrophyText; after:
       <div className="trophy-version">
         <span className="n-label">{labels[side]}</span>
         <strong>{pair(mine.title, other.title)}</strong>
+        {(mine.rank ?? null) !== (other.rank ?? null) && <span>Rang : {mine.rank ? <RankTag rank={mine.rank} word /> : "aucun"}</span>}
         {mine.rom !== other.rom && <span>Jeu : {pair(mine.game, other.game)}</span>}
         {mine.description && <p className="trophy-full">{pair(mine.description, other.description)}</p>}
         {mine.steps.some((s) => s.text) && (
@@ -118,13 +120,13 @@ export function TrophyForm({
   const [form, setForm] = useState(draft);
   const single = form.steps.length === 1;
   const moved = !!latest?.print && !!form.print && latest.print !== form.print;
-  const ready = !moved && form.rom !== null && form.title.trim() && (single || form.steps.every((s) => s.text.trim()));
+  const ready = !moved && form.rom !== null && form.title.trim() && form.rank && (single || form.steps.every((s) => s.text.trim()));
   const setSteps = (steps: Draft["steps"]) => setForm({ ...form, steps });
   const same = known?.filter((t) => t.rom === form.rom && t.id !== draft.id && !t.archived) ?? [];
   const warning = warn?.(form.steps);
   async function submit() {
-    const { rom, game, title, description, steps } = form;
-    if (rom !== null && (await onSave({ rom, game, title, description, steps }, form.print))) onClose();
+    const { rom, game, title, description, steps, rank } = form;
+    if (rom !== null && (await onSave({ rom, game, title, description, steps, rank }, form.print))) onClose();
   }
   return (
     <div className="fiches-form">
@@ -151,6 +153,7 @@ export function TrophyForm({
         <span className="n-label">Description</span>
         <textarea className="n-input" rows={3} maxLength={1000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
       </label>
+      <RankPicker value={form.rank} onChange={(rank) => setForm({ ...form, rank })} />
       {!single && (
         <fieldset className="trophy-choice">
           <legend className="n-label">Étapes</legend>
@@ -273,7 +276,7 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
   const current = trophy ?? view.data?.trophies.find((t) => t.id === from?.trophy);
   const [draft] = useState<Draft>(() => {
     const text = from ?? current ?? { ...NEW, rom: game?.rom ?? null, game: game?.name ?? "" };
-    return { id: current?.id ?? null, rom: text.rom, game: text.game, title: text.title, description: text.description, steps: text.steps, print: from?.seen ?? current?.print };
+    return { id: current?.id ?? null, rom: text.rom, game: text.game, title: text.title, description: text.description, steps: text.steps, rank: text.rank, print: from?.seen ?? current?.print };
   });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

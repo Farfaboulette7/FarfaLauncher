@@ -38,7 +38,7 @@ for dossier in (Path(__file__).resolve().parents[3], Path(__file__).resolve().pa
         break
 try:
     from farfa_manager.stats import Stats
-    from farfa_manager.trophees import ErreurTrophee, Trophees, empreinte
+    from farfa_manager.trophees import RANGS, ErreurTrophee, Trophees, empreinte
     TROPHEES = Trophees(DONNEES / "trophees")
 except ImportError:
     TROPHEES = None
@@ -123,8 +123,8 @@ def trophees_neufs(etat):
                                  "is_public": True, "created_at": date.isoformat()})
         return numero
 
-    def texte(jeu, titre, description, etapes=("",)):
-        return {"rom": jeu["id"], "game": jeu["name"], "title": titre, "description": description, "steps": [{"text": e} for e in etapes]}
+    def texte(jeu, titre, description, etapes=("",), rang=None):
+        return {"rom": jeu["id"], "game": jeu["name"], "title": titre, "description": description, "steps": [{"text": e} for e in etapes], "rank": rang}
 
     def creer(*quoi):
         return TROPHEES.creer(texte(*quoi))
@@ -146,7 +146,8 @@ def trophees_neufs(etat):
     def accorder(comptes, trophee, capture, i):
         TROPHEES.accorder(1, trophee["id"], {"accounts": comptes, "step": trophee["steps"][0]["id"], "shot": capture, "date": maintenant - (20 - i) * jour})
 
-    cartes = {nom: creer(bo3, nom, description) for nom, description in CARTES}
+    # Tous les rangs, et des trophées sans rang (d'avant la 1.5.6).
+    cartes = {nom: creer(bo3, nom, description, ("",), (*RANGS, None)[i % 5]) for i, (nom, description) in enumerate(CARTES)}
     demander(2, bo3, cartes["Der Eisendrache"], 1, commentaire="À trois heures du matin, mais on l'a eue.", accepte=True, message="Bravo !")
     demander(4, bo3, cartes["Der Eisendrache"], 5, accepte=True)
     demander(2, bo3, cartes["Kino der Toten"], 8, commentaire="Manche 31 au bout.")
@@ -155,7 +156,7 @@ def trophees_neufs(etat):
     accorder([2, 3, 4, 5], cartes["Origins"], photo(5, bo3, 6), 6)
     demander(3, bo3, cartes["Shadows of Evil"], 7, accepte=True)
     demander(5, bo3, cartes["Revelations"], 10, commentaire="<b>Texte</b> avec des signes & des <balises>.")
-    grand = creer(autres[0], "Le grand tour", "Trois défis, dans l'ordre que vous voulez.", ("Finir le jeu en difficile", "Battre le boss caché", "Trouver tous les coffres"))
+    grand = creer(autres[0], "Le grand tour", "Trois défis, dans l'ordre que vous voulez.", ("Finir le jeu en difficile", "Battre le boss caché", "Trouver tous les coffres"), "S")
     demander(2, autres[0], grand, 2, accepte=True)
     demander(2, autres[0], grand, 11, etape=1, commentaire="Au dixième essai.")
     for etape in range(3):
@@ -164,22 +165,22 @@ def trophees_neufs(etat):
     for i in (15, 16, 17, 18):  # de quoi demander ce trophée (images de l'aide, aide.mjs)
         photo(2, autres[1], i)
     # Trophées des joueurs : publiés (avec des demandes à valider), en attente, refusés, modifiés, archivés.
-    chute = proposer(2, texte(autres[1], "La grande chute", "Tombez du plus haut point de la carte et survivez."), accepte=True)
+    chute = proposer(2, texte(autres[1], "La grande chute", "Tombez du plus haut point de la carte et survivez.", rang="B"), accepte=True)
     demander(3, autres[1], chute, 6, accepte=True)
     demander(4, autres[1], chute, 12, commentaire="Il me restait un point de vie.")
     demander(5, autres[1], chute, 13)
-    duo = proposer(2, texte(autres[0], "Le duo parfait", "À deux, sans perdre une seule vie.", ("Le premier monde", "Le dernier monde")), accepte=True)
+    duo = proposer(2, texte(autres[0], "Le duo parfait", "À deux, sans perdre une seule vie.", ("Le premier monde", "Le dernier monde"), "A"), accepte=True)
     demander(4, autres[0], duo, 14, etape=1)
-    proposer(2, {**duo, "description": "À deux, sans perdre une seule vie ni prendre de bonus.", "steps": [duo["steps"][0], {"text": "Le boss final"}]}, trophee=duo)
-    vite = proposer(3, texte(bo3, "Plus vite que la lumière", "Atteignez la manche 20 en moins de trente minutes."), accepte=True)
+    proposer(2, {**duo, "description": "À deux, sans perdre une seule vie ni prendre de bonus.", "steps": [duo["steps"][0], {"text": "Le boss final"}], "rank": "S"}, trophee=duo)
+    vite = proposer(3, texte(bo3, "Plus vite que la lumière", "Atteignez la manche 20 en moins de trente minutes.", rang="S"), accepte=True)
     demander(2, bo3, vite, 15, commentaire="28 minutes et 12 secondes.")
     demander(6, bo3, vite, 16, accepte=True)
     vieux = proposer(2, texte(autres[2], "Un défi oublié", "Personne ne l'a jamais réussi."), accepte=True)
     TROPHEES.archiver(vieux["id"], True, auteur=2)
-    proposer(2, texte(autres[2], "Le tour du monde", "Visitez les douze villes en une seule partie."))
+    proposer(2, texte(autres[2], "Le tour du monde", "Visitez les douze villes en une seule partie.", rang="C"))
     proposer(2, texte(bo3, "Être très fort", "Jouez vraiment bien."), accepte=False, message="Trop vague : comment le voir sur une photo ?")
     proposer(4, texte(bo3, "Sans <b>recharger</b>", "Une manche complète sans recharger une seule arme. @everyone"))
-    proposer(5, texte(autres[0], "Collection complète", "Montrez l'écran des objets.", ("Les armes", "Les armures", "Les reliques")))
+    proposer(5, texte(autres[0], "Collection complète", "Montrez l'écran des objets.", ("Les armes", "Les armures", "Les reliques"), "A"))
 
 
 def jeux():
@@ -196,7 +197,8 @@ def lire():
         if TROPHEES:
             trophees_neufs(etat)
         ecrire(etat)
-    if TROPHEES and not (TROPHEES.racine / "propositions.json").exists():  # données d'avant les propositions
+    # Données d'avant les propositions, ou d'avant les rangs.
+    if TROPHEES and not ((TROPHEES.racine / "propositions.json").exists() and any("rank" in t for t in TROPHEES.vue_admin([])["trophies"])):
         trophees_neufs(etat)
         ecrire(etat)
     if TROPHEES and "avis" not in etat:  # données d'avant l'activité
@@ -271,6 +273,8 @@ class Serveur(BaseHTTPRequestHandler):
                 return self.rendre(200, {"id": self.moi, "admin": self.moi == 1})
             if chemin == "/api/fiches" and self.moi == 1:
                 return self.rendre(200, {"modification": True, "adresse": "192.0.2.1", "fiches": []})
+            if chemin.startswith("/api/presence/avatar/"):
+                return self.rendre(200, png(*FACTICES[int(chemin[-1]) % len(FACTICES)], 128, 128), "image/png")
             if TROPHEES and chemin == "/api/stats/prefs":
                 Stats(DONNEES / "stats").masquer(self.moi, json.loads(corps)["hidden"])
                 return self.rendre(200, {"hidden": json.loads(corps)["hidden"]})
@@ -289,7 +293,7 @@ class Serveur(BaseHTTPRequestHandler):
     def trophees(self, etat, chemin, corps):
         """Mêmes routes et mêmes droits que FarfaRomManager (`api.py`)."""
         moi, corps = self.moi, json.loads(corps or b"{}")
-        comptes = [{"id": i + 1, "username": nom, "avatar": None} for i, nom in enumerate(JOUEURS)]
+        comptes = [{"id": i + 1, "username": nom, "avatar": i % 2} for i, nom in enumerate(JOUEURS)]
         route = [self.command, *chemin.removeprefix("/api/").split("/")]
         match route:
             case ["GET", "trophies"]:

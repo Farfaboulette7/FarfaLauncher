@@ -50,6 +50,9 @@ export interface GameShot {
   date: string;
 }
 
+/** Difficulté d'un trophée, de la plus simple à la plus dure. */
+export type TrophyRank = "C" | "B" | "A" | "S";
+
 /** Texte d'un trophée : ce qu'on écrit dans le formulaire. Étape sans `id` : nouvelle. */
 export interface TrophyText {
   rom: number;
@@ -58,6 +61,8 @@ export interface TrophyText {
   description: string;
   /** Une seule étape : ni liste à cocher, ni choix d'étape. */
   steps: { id?: string; text: string }[];
+  /** Absent ou `null` : sans rang (d'avant la 1.5.6). */
+  rank?: TrophyRank | null;
 }
 
 /** Trophée : défi d'un administrateur ou d'un joueur (src-tauri/src/trophies.rs). Dates en secondes.
@@ -177,6 +182,8 @@ export interface TrophiesView {
     /** Administrateur : trophées proposés et modifications à décider. */
     pendingProposals?: number;
     admin: boolean;
+    /** Nombre de comptes ; absent : gestionnaire d'avant la 1.5.6. */
+    accounts?: number;
     /** Trophées de « Mes créations ». */
     created: string[];
     /** Demandes sur ces trophées (sur tous, pour un administrateur). */

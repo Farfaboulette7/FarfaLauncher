@@ -2,14 +2,16 @@
 // les miens, mes créations (demandes à valider, propositions), et l'aide. La recherche porte sur le sous-onglet
 // ouvert.
 import { useRef, useState } from "react";
-import { backend, TrophiesView, Trophy, TrophyObtained } from "../api/backend";
+import { backend, TrophiesView, Trophy } from "../api/backend";
 import { useReveal } from "../reveal";
 import { MyProposal, myProposals, myReviews, myStep, offeredTrophies, shotUrl, useTrophies } from "../hooks/useTrophies";
+import { Choice } from "./Choice";
 import { PlayerAvatar } from "./FriendsMenu";
 import { SubTabs } from "./SubTabs";
-import { nameOf, Opened, OpenedTrophy, playerOf, requestOf, shownPhoto, Status, TrophyFrame, TrophyGrid, WonBy } from "./Trophies";
+import { Opened, OpenedTrophy, playerOf, requestOf, Status, TrophyFrame, TrophyGrid, WonBy } from "./Trophies";
 import { HelpInvite, TrophyHelp } from "./TrophyHelp";
 import { NewTrophyButton, TrophyFormDialog } from "./TrophyForm";
+import { countByRank, rankLevel, RankSummary, RankTag } from "./TrophyRank";
 import { RequestCard, stepName, trophyDate, useRun } from "./TrophyReview";
 
 const RECENT = 6;
@@ -28,12 +30,35 @@ interface Page {
 
 const found = (query: string, ...texts: string[]) => !query || texts.join(" ").toLocaleLowerCase("fr").includes(query);
 
+/** Sections par jeu. Le compte porte sur tout le jeu, même quand la liste est filtrée. */
+function ByGame({ view, trophies, open }: Omit<Page, "query"> & { trophies: Trophy[] }) {
+  const mine = view.data!.mine;
+  const offered = offeredTrophies(view);
+  const games = new Map<number, Trophy[]>();
+  for (const t of trophies) games.set(t.rom, [...(games.get(t.rom) ?? []), t]);
+  return [...games].map(([rom, list]) => {
+    const all = offered.filter((t) => t.rom === rom);
+    return (
+      <section key={rom}>
+        <h3 className="lib-day-title">
+          {list[0].game || "Jeu"}
+          <span className="lib-day-count">
+            {all.filter((t) => mine[t.id]?.obtained).length} sur {all.length}
+          </span>
+        </h3>
+        <TrophyGrid view={view} trophies={list} open={open} />
+      </section>
+    );
+  });
+}
+
 /** `onSlide` : fait partir la page affichée (1 : vers la droite), puis en change. */
 export function TrophiesTab({ query, sub, onSub, onSlide }: { query: string; sub: TrophySub; onSub: (sub: TrophySub) => void; onSlide: (dir: number, next: () => void) => void }) {
   const { view, error } = useTrophies();
   const [opened, setOpened] = useState<Opened>(null);
   /** Joueur ouvert dans « Chez les autres ». */
   const [player, setPlayer] = useState<number | null>(null);
+  const [sort, setSort] = useState("nom"); // ordre des joueurs, gardé au retour
   const last = useRef<number | null>(null); // au retour, le clavier reprend sur ce joueur
   const content = useRef<HTMLDivElement>(null);
   const pageKey = `${sub}:${player}`;
@@ -72,7 +97,7 @@ export function TrophiesTab({ query, sub, onSub, onSlide }: { query: string; sub
         {sub === "aide" && <TrophyHelp />}
         {sub !== "aide" && <Status view={view} error={error} />}
         {page && sub === "tous" && <All {...page} />}
-        {page && sub === "autres" && <Others {...page} player={player} last={last.current} onPlayer={openPlayer} />}
+        {page && sub === "autres" && <Others {...page} sort={sort} onSort={setSort} player={player} last={last.current} onPlayer={(id) => (id === page.view.data?.me ? changeSub("miens") : openPlayer(id))} />}
         {page && sub === "miens" && <Mine {...page} />}
         {page && sub === "creations" && <Creations {...page} />}
       </div>
@@ -83,63 +108,64 @@ export function TrophiesTab({ query, sub, onSub, onSlide }: { query: string; sub
 
 // ---------------------------------------------------------------- tous
 
+const SHOWN = [
+  { value: "tous", label: "Tous les trophées" },
+  { value: "restants", label: "À débloquer" },
+  { value: "obtenus", label: "Obtenus" },
+];
+const ORDERS = [
+  { value: "jeu", label: "Ordre du jeu" },
+  { value: "durs", label: "Plus difficiles d'abord" },
+  { value: "faciles", label: "Plus faciles d'abord" },
+];
+
 function All({ view, query, open }: Page) {
   const data = view.data!;
-  const trophies = offeredTrophies(view).filter((t) => found(query, t.title, t.game));
-  // Par jeu, dans l'ordre des trophées choisi par l'administrateur.
-  const games = new Map<number, Trophy[]>();
-  for (const t of trophies) games.set(t.rom, [...(games.get(t.rom) ?? []), t]);
-  // Obtenu ensemble (même photo de groupe, même jour) : une seule carte, avec tous les noms.
-  const recent: TrophyObtained[][] = [];
-  for (const o of query ? [] : data.obtained) {
-    if (!data.trophies.some((t) => t.id === o.trophy)) continue;
-    const group = recent.find(([g]) => g.trophy === o.trophy && g.at === o.at && shownPhoto(g).shot === shownPhoto(o).shot);
-    if (group) group.push(o);
-    else if (recent.length < RECENT) recent.push([o]);
-  }
+  const [shown, setShown] = useState("tous");
+  const [order, setOrder] = useState("jeu");
+  const matching = offeredTrophies(view).filter((t) => found(query, t.title, t.game));
+  const trophies = matching.filter((t) => shown === "tous" || (shown === "obtenus") === !!data.mine[t.id]?.obtained);
+  // « Ordre du jeu » : celui choisi par l'administrateur. Sans rang : toujours à la fin.
+  if (order !== "jeu") trophies.sort((a, b) => Number(!rankLevel(a)) - Number(!rankLevel(b)) || (rankLevel(b) - rankLevel(a)) * (order === "durs" ? 1 : -1));
+  // Une carte par joueur, même pour un trophée obtenu ensemble : de la place pour tout un groupe.
+  const recent = (query ? [] : data.obtained).flatMap((o) => data.trophies.filter((t) => t.id === o.trophy).map((trophy) => ({ o, trophy }))).slice(0, 2 * RECENT);
   return (
     <>
-      {trophies.length === 0 && <p className="lib-empty">{query ? "Aucun trophée ne correspond." : "Aucun trophée pour l'instant. Lancez le premier défi dans « Mes créations »."}</p>}
+      {matching.length === 0 && <p className="lib-empty">{query ? "Aucun trophée ne correspond." : "Aucun trophée pour l'instant. Lancez le premier défi dans « Mes créations »."}</p>}
       {recent.length > 0 && (
         <section>
           <h3 className="lib-day-title">Derniers obtenus</h3>
           <ul className="trophy-strip">
-            {recent.map((group) => {
-              const o = group.find((g) => g.account === data.me) ?? group[0];
-              const t = data.trophies.find((x) => x.id === o.trophy);
-              return (
-                t && (
-                  <li key={`${o.trophy}-${o.account}`}>
-                    <WonBy view={view} obtained={o} title={t.title} names={group.map((g) => nameOf(view, g.account))} onClick={() => open({ trophy: t.id, player: o.account })} />
-                  </li>
-                )
-              );
-            })}
+            {recent.map(({ o, trophy }) => (
+              <li key={`${o.trophy}-${o.account}`}>
+                <WonBy view={view} obtained={o} trophy={trophy} named onClick={() => open({ trophy: trophy.id, player: o.account })} />
+              </li>
+            ))}
           </ul>
         </section>
       )}
-      {[...games].map(([rom, list]) => (
-        <section key={rom}>
-          <h3 className="lib-day-title">
-            {list[0].game || "Jeu"}
-            <span className="lib-day-count">
-              {list.filter((t) => data.mine[t.id]?.obtained).length} sur {list.length}
-            </span>
-          </h3>
-          <TrophyGrid view={view} trophies={list} open={open} />
-        </section>
-      ))}
+      {matching.length > 0 && (
+        <div className="trophy-filters">
+          <Choice value={shown} placeholder="Afficher" options={SHOWN} onChange={setShown} />
+          <Choice value={order} placeholder="Trier" options={ORDERS} onChange={setOrder} />
+        </div>
+      )}
+      {matching.length > 0 && trophies.length === 0 && <p className="lib-empty">{shown === "obtenus" ? "Vous n'avez encore aucun de ces trophées." : "Vous avez déjà tous ces trophées."}</p>}
+      <ByGame view={view} trophies={trophies} open={open} />
     </>
   );
 }
 
 // ---------------------------------------------------------------- chez les autres
 
-function Others({ view, query, open, player, last, onPlayer }: Page & { player: number | null; last: number | null; onPlayer: (id: number | null) => void }) {
+const SORTS = [{ value: "nom", label: "Joueurs par nom" }, ...countByRank([]).map(({ rank }) => ({ value: rank as string, label: `Le plus de trophées ${rank}` }))];
+
+const plural = (n: number, word: string) => `${n}\u00a0${word}${n > 1 ? "s" : ""}`;
+
+function Others({ view, query, open, sort, onSort, player, last, onPlayer }: Page & { sort: string; onSort: (sort: string) => void; player: number | null; last: number | null; onPlayer: (id: number | null) => void }) {
   const data = view.data!;
   const [all, setAll] = useState(false);
   const people = data.players
-    .filter((p) => p.id !== data.me)
     .map((p) => ({
       ...p,
       // Du plus récent au plus ancien : l'ordre du serveur.
@@ -150,10 +176,12 @@ function Others({ view, query, open, player, last, onPlayer }: Page & { player: 
       created: data.trophies.filter((t) => t.origin === "player" && t.author === p.id && !t.archived),
     }))
     .filter((p) => p.won.length || p.created.length)
-    .sort((a, b) => a.username.localeCompare(b.username, "fr"));
-  if (!people.length) return <p className="lib-empty">Aucun autre joueur n'a encore de trophée. Ils apparaîtront ici.</p>;
+    .map((p) => ({ ...p, ranks: countByRank(p.won.map((x) => x.trophy)) }));
+  const wantedRank = (p: (typeof people)[number]) => p.ranks.find((r) => r.rank === sort)?.count ?? 0;
+  people.sort((a, b) => wantedRank(b) - wantedRank(a) || a.username.localeCompare(b.username, "fr"));
+  if (!people.some((p) => p.id !== data.me)) return <p className="lib-empty">Aucun autre joueur n'a encore de trophée. Ils apparaîtront ici.</p>;
 
-  const opened = people.find((p) => p.id === player);
+  const opened = people.find((p) => p.id === player && p.id !== data.me);
   if (!opened) {
     const list = people.filter((p) => found(query, p.username, ...[...p.won.map((x) => x.trophy), ...p.created].flatMap((t) => [t.title, t.game])));
     return (
@@ -161,6 +189,9 @@ function Others({ view, query, open, player, last, onPlayer }: Page & { player: 
         <h3 className="lib-day-title">
           Joueurs<span className="lib-day-count">{list.length}</span>
         </h3>
+        <div className="trophy-filters">
+          <Choice value={sort} placeholder="Trier" options={SORTS} onChange={onSort} />
+        </div>
         {list.length === 0 && <p className="lib-empty">Aucun joueur ne correspond.</p>}
         <ul className="trophy-people">
           {list.map((p) => (
@@ -172,8 +203,20 @@ function Others({ view, query, open, player, last, onPlayer }: Page & { player: 
               >
                 <PlayerAvatar player={p} />
                 <span className="trophy-text">
-                  <strong className="trophy-title">{p.username}</strong>
-                  <span>{[p.won.length && `${p.won.length} obtenu${p.won.length > 1 ? "s" : ""}`, p.created.length && `${p.created.length} créé${p.created.length > 1 ? "s" : ""}`].filter(Boolean).join(", ")}</span>
+                  <strong className="trophy-title" title={p.username}>
+                    {p.username}
+                  </strong>
+                  <span>
+                    {plural(p.won.length, "obtenu")}, {plural(p.created.length, "créé")}
+                  </span>
+                </span>
+                <span className="trophy-tally">
+                  {p.ranks.map(({ rank, count }) => (
+                    <span key={rank} className={count ? undefined : "is-none"}>
+                      <RankTag rank={rank} />
+                      {count}
+                    </span>
+                  ))}
                 </span>
               </button>
             </li>
@@ -197,6 +240,7 @@ function Others({ view, query, open, player, last, onPlayer }: Page & { player: 
         <PlayerAvatar player={opened} />
         <h3>{opened.username}</h3>
       </div>
+      {opened.won.length > 0 && <RankSummary trophies={opened.won.map((x) => x.trophy)} />}
       {!won.length && !created.length && <p className="lib-empty">Aucun trophée ne correspond.</p>}
       {won.length > 0 && (
         <section>
@@ -207,7 +251,7 @@ function Others({ view, query, open, player, last, onPlayer }: Page & { player: 
           <ul className="trophy-strip">
             {shown.map(({ o, trophy }) => (
               <li key={o.trophy}>
-                <WonBy view={view} obtained={o} title={trophy.title} names={[trophy.game]} onClick={() => open({ trophy: o.trophy, player: o.account })} />
+                <WonBy view={view} obtained={o} trophy={trophy} onClick={() => open({ trophy: o.trophy, player: o.account })} />
               </li>
             ))}
           </ul>
@@ -237,6 +281,7 @@ function Mine({ view, query, open }: Page) {
   const data = view.data!;
   const matching = data.trophies.filter((t) => found(query, t.title, t.game));
   const won = matching.filter((t) => data.mine[t.id]?.obtained).sort((a, b) => data.mine[b.id].obtained!.at - data.mine[a.id].obtained!.at);
+  const recent = won.slice(0, RECENT).flatMap((trophy) => data.obtained.filter((o) => o.trophy === trophy.id && o.account === data.me).map((o) => ({ o, trophy })));
   const asked = matching.flatMap((trophy) =>
     trophy.steps.flatMap((s) => {
       const state = myStep(view, trophy, s.id);
@@ -248,14 +293,22 @@ function Mine({ view, query, open }: Page) {
     return <p className="lib-empty">{query ? "Aucun trophée ne correspond." : "Vous n'avez pas encore de trophée. Ouvrez un défi dans « Tous », puis proposez votre capture."}</p>;
   return (
     <>
-      {won.length > 0 && (
-        <section>
-          <h3 className="lib-day-title">
-            Obtenus<span className="lib-day-count">{won.length}</span>
-          </h3>
-          <TrophyGrid view={view} trophies={won} open={open} />
-        </section>
+      {!query && won.length > 0 && (
+        <>
+          <RankSummary trophies={won} />
+          <section>
+            <h3 className="lib-day-title">Derniers obtenus</h3>
+            <ul className="trophy-strip">
+              {recent.map(({ o, trophy }) => (
+                <li key={trophy.id}>
+                  <WonBy view={view} obtained={o} trophy={trophy} onClick={() => open({ trophy: trophy.id })} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        </>
       )}
+      <ByGame view={view} trophies={won} open={open} />
       {asked.length > 0 && (
         <section>
           <h3 className="lib-day-title">
@@ -265,14 +318,14 @@ function Mine({ view, query, open }: Page) {
             {asked.map(({ trophy, step, state, request }) => (
               <li key={`${trophy.id}-${step}`}>
                 <button className="trophy-won" onClick={() => open({ trophy: trophy.id })}>
-                  <TrophyFrame url={state.file ? `capture:${state.file}` : shotUrl(view.server, request.shot)} won={false} />
+                  <TrophyFrame url={state.file ? `capture:${state.file}` : shotUrl(view.server, request.shot)} won={false} rank={trophy.rank} />
                   <strong className="trophy-title">{trophy.title}</strong>
                   {stepName(trophy, step) && <span>{stepName(trophy, step)}</span>}
                   <span>
                     <span className={`inbox-status is-${state.pending && !state.local?.error ? "wait" : "error"}`}>{state.local?.error ? "Non envoyée" : state.pending ? "Pré-validé" : "Refusée"}</span>
                   </span>
                   {(state.local?.error || request.message) && <span className="trophy-desc">{state.local?.error || request.message}</span>}
-                  {!state.pending && request.by && <span className="n-hint">par {nameOf(view, request.by)}</span>}
+                  {!state.pending && request.by && <span className="n-hint">par {playerOf(view, request.by).username}</span>}
                 </button>
               </li>
             ))}
@@ -365,7 +418,7 @@ function Creations({ view, query, open }: Page) {
               <li key={i}>
                 <span className="n-hint">{trophyDate(d.at)}</span>
                 <span>
-                  {data.trophies.find((t) => t.id === d.trophy)?.title}, demande de {playerOf(view, d.account).username} {d.action} par {d.by === data.me ? "vous" : playerOf(view, d.by).username}
+                  {data.trophies.find((t) => t.id === d.trophy)?.title}, demande de {playerOf(view, d.account).username} {d.action} par {playerOf(view, d.by).username}
                   {d.message && `. « ${d.message} »`}
                 </span>
               </li>
@@ -385,6 +438,7 @@ function ProposalLine({ view, proposal: p, locked, onEdit, onWithdraw }: { view:
     <li className="inbox-item trophy-line">
       <div className="trophy-text">
         <div className="inbox-head">
+          <RankTag rank={p.rank} />
           <strong>{p.title}</strong>
           <span className={`inbox-status is-${refused || failed ? "error" : "wait"}`}>
             {failed ? "Non envoyée" : refused ? "Refusée" : p.trophy ? "Modification en attente" : "En attente"}
@@ -396,7 +450,7 @@ function ProposalLine({ view, proposal: p, locked, onEdit, onWithdraw }: { view:
         {refused && (
           <>
             {p.message && <p className="trophy-comment">{p.message}</p>}
-            {p.by && <p className="n-hint">Réponse de {nameOf(view, p.by)}</p>}
+            {p.by && <p className="n-hint">Réponse de {playerOf(view, p.by).username}</p>}
           </>
         )}
       </div>

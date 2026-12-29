@@ -12,6 +12,7 @@ import { Dialog } from "./Dialog";
 import { PlayerAvatar } from "./FriendsMenu";
 import { SubTabs } from "./SubTabs";
 import { losses, Draft, NEW, TrophyForm, Versions } from "./TrophyForm";
+import { RankTag } from "./TrophyRank";
 import { ShotPicker } from "./TrophyRequest";
 import { PendingStep, RequestCard, Run, stepName, toInput, toSeconds, trophyDate, useRun } from "./TrophyReview";
 import "./Trophies.css";
@@ -152,6 +153,7 @@ function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; pr
       ) : (
         <>
           <strong>{proposal.title}</strong>
+          {proposal.rank ? <RankTag rank={proposal.rank} word /> : <span className="n-hint">Sans rang</span>}
           {proposal.description && <p className="trophy-full">{proposal.description}</p>}
           {proposal.steps.length > 1 && (
             <ol className="trophy-plain-steps">
@@ -260,8 +262,12 @@ function TrophyList({ data, locked, run }: { data: TrophiesAdmin; locked: boolea
         {shown.map((t, i) => (
           <li key={t.id} className="inbox-item trophy-line">
             <div className="trophy-text">
-              <strong>{t.title}</strong>
+              <span className="inbox-head">
+                <RankTag rank={t.rank} />
+                <strong>{t.title}</strong>
+              </span>
               <span className="n-hint">
+                {!t.rank && "Sans rang. "}
                 {t.game}
                 {t.steps.length > 1 && `, ${t.steps.length} étapes`}
                 {t.author ? `. ${t.origin === "player" ? "Proposé" : "Créé"} par ${authorName(data, t.author)}` : ". Créé par un administrateur"}

@@ -112,10 +112,10 @@ await image("demande", FENETRE, [[el(".shot-pick")], [el("textarea")], [action("
 
 await joueur(2);
 await onglet("Mes trophées");
-const refusee = el(".trophies li", "Moon");
+const refusee = el(".trophies li", "AMoon");
 await js(`${refusee}.scrollIntoView({block:"center"})`);
-await image("suivi", [el(".trophies li", "Kino der Toten"), refusee, el(".trophies li", "Plus vite")], [[el(".trophies li", "Kino der Toten")], [refusee]], 26);
-await clic(".trophies button", "ObtenuDer Eisendrache"); // étiquette de la photo, puis titre
+await image("suivi", [el(".trophies li", "Kino der Toten"), refusee, el(".trophies li", "SPlus vite")], [[el(".trophies li", "Kino der Toten")], [refusee]], 26);
+await clic(".trophies button", "ObtenuADer Eisendrache"); // étiquette de la photo, rang, puis titre
 await clic(".dialog-actions button", "Régler le cadre");
 await image("cadre", FENETRE, [[el(".trophy-stage")], [el(".trophy-moves")]]);
 
@@ -125,7 +125,7 @@ const demande = el(".trophies .inbox-item", "D");
 if (await js(el(".lib-msg--row button", "Fermer") + "?1:0")) await clic(".lib-msg--row button", "Fermer");
 await js("scrollTo(0,0)");
 await image("valider", [el("nav.lib-tabs"), demande], [[el(".lib-tab-new")], [`${demande}.querySelector("img")`], [`[...${demande}.querySelectorAll("button")].find(b=>b.textContent.includes("Valider"))`, `[...${demande}.querySelectorAll("button")].find(b=>b.textContent.includes("Refuser"))`]], 14);
-const proposee = el(".trophies .inbox-item", "Le tour du monde");
+const proposee = el(".trophies .inbox-item", "CLe tour du monde");
 const corriger = el(".trophies .inbox-item", "Être très fort");
 await js(`${corriger}.scrollIntoView({block:"center"})`);
 await image("propositions", [proposee, corriger], [[proposee], [corriger]], 26);
@@ -136,14 +136,15 @@ await remplir("input[type=search]", "Jeu factice 2");
 await clic(".dialog button", "Jeu factice 2");
 await remplir("input.n-input:not([type=search])", "Le saut de la foi");
 await remplir("textarea", "Sautez du clocher et atterrissez dans le foin. La photo montre le vol.");
-await image("proposer", FENETRE, [[el(".trophy-picked")], [`${el("input.n-input:not([type=search])")}.closest(".n-field")`, `${el("textarea")}.closest(".n-field")`], [el(".dialog button", "Proposer")]]);
+await clic(".dialog .rank-pick", "B");
+await image("proposer", FENETRE, [[el(".trophy-picked")], [`${el("input.n-input:not([type=search])")}.closest(".n-field")`, `${el("textarea")}.closest(".n-field")`], [`${el(".rank-pick")}.closest("fieldset")`], [el(".dialog button", "Proposer")]]);
 
 await joueur(2);
 await clic("nav.lib-tabs button", "Bibliothèque");
 await remplir("input[type=search]", "Jeu factice 2");
 await wait(900);
 await clic(".card", "Jeu factice 2");
-await clic(".gd-tab", "Screenshots");
+await clic(".gd-tab", "Captures");
 await attendre(el(".gd-shots img"));
 const capture = `[...document.querySelectorAll(".gd-shots .shot")].find(e=>e.textContent.includes("Proposer pour"))`;
 await image("captures", [el(".shots-head"), capture], [[el(".shots-tools button", "Importer")], [`${capture}.querySelector(".n-link")`]], 14);

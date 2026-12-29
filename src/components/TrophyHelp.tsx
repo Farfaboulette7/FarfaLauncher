@@ -1,6 +1,7 @@
 // « Comment ça marche » : l'aide de l'onglet Trophées, aussi ouverte par les liens des fenêtres de
 // demande et de proposition. Images : captures de la version de test (docs/trophees.md, « Refaire
 // les images de l'aide »).
+import { TrophyRank } from "../api/backend";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import cadre from "../assets/aide/cadre.webp";
@@ -14,12 +15,14 @@ import valider from "../assets/aide/valider.webp";
 import { Dialog } from "./Dialog";
 import { hotkeyLabel, useHotkeys } from "./HotkeySetting";
 import { Lightbox } from "./Lightbox";
+import { RANKS, RankTag } from "./TrophyRank";
 import "./TrophyHelp.css";
 
 const SECTIONS = {
   bref: "En bref",
   capture: "Prendre une capture",
   obtenir: "Obtenir un trophée",
+  rangs: "Les rangs",
   photo: "Changer la photo",
   creer: "Créer un trophée",
   valider: "Valider les demandes de ses amis",
@@ -94,7 +97,7 @@ export function TrophyHelp({ at }: { at?: HelpSection }) {
             </li>
           </ul>
           <p className="n-notice">Vos captures sont visibles par tous les joueurs.</p>
-          <Shot src={captures} alt="Onglet Screenshots d'un jeu. 1 : importer une ancienne image. 2 : proposer une capture pour un trophée." />
+          <Shot src={captures} alt="Onglet Captures d'un jeu. 1 : importer une ancienne image. 2 : proposer une capture pour un trophée." />
         </>,
       )}
 
@@ -116,6 +119,22 @@ export function TrophyHelp({ at }: { at?: HelpSection }) {
       )}
 
       {part(
+        "rangs",
+        <>
+          <p>Le rang dit si le défi est difficile. L'auteur le propose, un administrateur peut le corriger.</p>
+          <ul className="help-ranks">
+            {(Object.keys(RANKS) as TrophyRank[]).map((r) => (
+              <li key={r}>
+                <RankTag rank={r} word />
+                <span>{RANKS[r].hint}</span>
+              </li>
+            ))}
+          </ul>
+          <p>La lettre prend sa couleur quand vous avez le trophée. Dans « Chez les autres », triez les joueurs par rang.</p>
+        </>,
+      )}
+
+      {part(
         "photo",
         <>
           <p>
@@ -129,7 +148,7 @@ export function TrophyHelp({ at }: { at?: HelpSection }) {
         "creer",
         <>
           <p>Dans « Mes créations », le bouton « Proposer un trophée » sert à inventer un défi pour vos amis. Un administrateur le lit, puis le publie.</p>
-          <Shot src={proposer} alt="Formulaire de proposition. 1 : le jeu. 2 : le titre et la description. 3 : le bouton « Proposer »." />
+          <Shot src={proposer} alt="Formulaire de proposition. 1 : le jeu. 2 : le titre et la description. 3 : le rang. 4 : le bouton « Proposer »." />
           <dl className="help-examples">
             <div>
               <dt>Bon défi</dt>

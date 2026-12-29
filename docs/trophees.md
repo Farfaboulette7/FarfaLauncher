@@ -14,6 +14,7 @@ La gestion est dans *Admin → Trophées*, pour les administrateurs de RomM, de 
 | Modifier | | propose, un administrateur accepte | tout de suite |
 | Valider ou refuser une photo | | oui, sauf la sienne | oui |
 | Archiver, remettre en service | | oui, sauf si un administrateur a archivé | oui |
+| Choisir le rang | propose | propose | tout de suite, dernier mot |
 | Changer l'ordre, accorder, corriger une date, annuler | | | oui |
 
 Un trophée créé par un administrateur, ou avant la 1.5.2, appartient à tous les administrateurs : il est
@@ -30,14 +31,29 @@ Le texte a changé pendant votre lecture : rien n'est publié, la nouvelle versi
 ## Créer un trophée
 
 1. *Trophées → Mes créations → Créer un trophée* (ou *Admin → Trophées*) : le jeu, un titre, une description.
-2. Un seul défi : rien d'autre à faire. Plusieurs : *Découper en étapes*, une ligne par étape.
-3. *Publier*. Il apparaît chez tout le monde, et sur Discord.
+2. Son rang, de C à S (ci-dessous).
+3. Un seul défi : rien d'autre à faire. Plusieurs : *Découper en étapes*, une ligne par étape.
+4. *Publier*. Il apparaît chez tout le monde, et sur Discord.
 
 **Plusieurs trophées qui se ressemblent** : *Dupliquer*, changer le titre, enregistrer. Chaque trophée
 publié fait une annonce Discord. Les flèches règlent l'ordre affiché.
 
 **Modifier** : ceux qui l'ont le gardent, même si vous ajoutez une étape. **Archiver** : il n'est plus
 proposé, mais reste dans les albums. Rien ne se supprime.
+
+## Les rangs
+
+| Rang | | Pour un défi |
+|---|---|---|
+| C | Cool ! | accessible à tous |
+| B | Badass ! | qui demande de l'entraînement |
+| A | Apocalyptic ! | très difficile |
+| S | Savage ! | presque impossible |
+
+Le rang est obligatoire pour enregistrer un trophée depuis la 1.5.6. Ceux d'avant n'en ont pas : rien ne
+s'affiche tant qu'un administrateur ne l'a pas choisi (*Admin → Trophées → Modifier*). Pas encore obtenu, un
+trophée montre sa lettre sans couleur. *Chez les autres* trie les joueurs par nom, ou par nombre de trophées
+d'un rang : pas de points, ni de classement général (choix de l'utilisateur).
 
 ## Répondre à une demande
 

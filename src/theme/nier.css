@@ -34,6 +34,11 @@
   /* Fonds d'étiquettes : le texte --nier-high s'y lit (4,5:1). */
   --nier-alert-fill: #943c27;
   --nier-ok-fill: #4f5b39;
+  /* Rangs des trophées : lisibles sur le papier, et sous un texte --nier-high (4,5:1). */
+  --rank-c: #445a41;
+  --rank-b: #37536b;
+  --rank-a: #6d4a0c;
+  --rank-s: #8c2440;
 
   --nier-high-trans: rgba(218, 212, 187, 0.82);
   --nier-low-trans: rgba(87, 84, 74, 0.6);
@@ -113,6 +118,10 @@
   --nier-ok: #93a37a;
   --nier-alert-fill: #d9785f;
   --nier-ok-fill: #93a37a;
+  --rank-c: #9db892;
+  --rank-b: #8fb4cf;
+  --rank-a: #dcb15c;
+  --rank-s: #e2677f;
 
   --nier-high-trans: rgba(42, 41, 35, 0.86);
   --nier-low-trans: rgba(205, 199, 174, 0.82);
