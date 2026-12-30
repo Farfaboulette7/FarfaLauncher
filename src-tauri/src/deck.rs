@@ -1030,7 +1030,7 @@ async fn trophies(state: &AppState) -> AppResult<Value> {
 /// n'attend pas sans fin). Un seul programme à la fois (verrou d'un jeu qui n'existe pas).
 async fn send_shots(state: &AppState) {
     let Ok(_lock) = lock(state, 0) else { return };
-    if let Err(e) = crate::shots::send_pending(state, std::time::Duration::from_secs(25)).await {
+    if let Err(e) = crate::shots::send_pending(state, std::time::Duration::from_secs(25), None).await {
         tracing::info!("captures gardées ici ({})", e.code());
     }
     crate::trophies::send_requests(state).await;

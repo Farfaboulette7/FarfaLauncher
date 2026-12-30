@@ -63,14 +63,14 @@ ou *Refuser*. Dans *Admin*, la date se corrige aussi.
 
 - Le joueur voit votre réponse au prochain affichage. Refusé, il peut renvoyer une photo.
 - Tant que ce n'est pas validé, les autres joueurs ne savent rien de la demande. La photo, elle, reste
-  visible dans l'onglet Captures du jeu, comme toute capture.
+  visible dans l'onglet Captures du jeu : elle est sur le serveur dès la demande.
 - « Nouvelle photo » : le joueur a déjà l'étape et veut changer d'image. L'ancienne reste en attendant.
 - « Le défi a changé depuis cette demande » : relisez le défi avant de répondre.
 
 ## Accorder sans demande, ou à plusieurs
 
 *Joueurs → Accorder à plusieurs joueurs* : le trophée, l'étape, les joueurs, la date et, si vous en avez
-une, la photo de groupe (n'importe quelle capture du jeu). Sans photo, le trophée montre l'icône ; le
+une, la photo de groupe (une capture déjà sur le serveur, ou une des vôtres, envoyée au moment du choix). Sans photo, le trophée montre l'icône ; le
 joueur pourra en proposer une plus tard.
 
 ## Corriger

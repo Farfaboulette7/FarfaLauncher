@@ -90,9 +90,6 @@ pub fn keep(app: &AppHandle, shot: Shot) -> AppResult<()> {
     let result = shot.image().ok_or(AppError::CaptureFailed).and_then(|image| save(&state.config_dir, rom_id, image));
     if result.is_ok() {
         tracing::info!("capture enregistrée (jeu : {rom_id:?})");
-        if rom_id.is_some() {
-            crate::commands::shots::send_later(app);
-        }
     }
     let error = result.err();
     let _ = app.emit(EVENT, Taken { rom_id, error: error.clone() });

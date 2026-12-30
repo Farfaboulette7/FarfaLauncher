@@ -284,6 +284,7 @@ pub fn run() {
             commands::shots::shots_unsorted,
             commands::shots::shot_assign,
             commands::shots::shot_delete,
+            commands::shots::shot_publish,
             commands::shots::shots_send,
             commands::shots::shots_import,
             commands::shots::shot_import_bytes,

@@ -1,5 +1,5 @@
-// Onglet « Screenshots » d'un jeu : la galerie commune des captures des joueurs, gardées par RomM
-// (src-tauri/src/shots.rs), et l'import d'images.
+// Onglet « Captures » d'un jeu : celles du joueur, gardées sur ce PC, celles des trophées, gardées par
+// RomM (src-tauri/src/shots.rs), et l'import d'images.
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { listen } from "@tauri-apps/api/event";
@@ -33,6 +33,8 @@ export function ScreenshotsTab({ romId }: { romId: number }) {
   const [proposing, setProposing] = useState<GameShot | null>(null);
   const { view: trophies } = useTrophies();
   const proposable = trophies?.data?.trophies.some((t) => t.rom === romId && openSteps(trophies, t).length > 0);
+  /** Captures d'une demande de trophée pas encore partie. */
+  const waiting = trophies?.waiting.flatMap((r) => (r.error ? [] : r.steps.map((s) => s.file))) ?? [];
   const [imported, setImported] = useState<GameShot[]>([]);
   const [importing, setImporting] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -105,7 +107,7 @@ export function ScreenshotsTab({ romId }: { romId: number }) {
     <div className={`shots${dropping ? " shots--drop" : ""}`}>
       <div className="shots-head">
         <HotkeySetting action="capture" label="Capture" />
-        <p className="n-hint">Les captures sont visibles par tous les joueurs.</p>
+        <p className="n-hint">Vos captures restent sur cet ordinateur. Seules celles d'un trophée vont sur le serveur, visibles par tous les joueurs.</p>
         <div className="shots-tools">
           <button className="n-btn n-btn--sm" disabled={importing} onClick={() => void choose()}>
             {importing ? "Préparation…" : "Importer des images"}
@@ -125,7 +127,7 @@ export function ScreenshotsTab({ romId }: { romId: number }) {
       </div>
 
       {error && <p className="n-alert">{error}</p>}
-      {list?.offline && <p className="n-notice">Serveur injoignable : dernières captures connues. Les vôtres partiront à son retour.</p>}
+      {list?.offline && <p className="n-notice">Serveur injoignable : dernières captures connues. Celles d'un trophée partiront à son retour.</p>}
       {!list && !error && (
         <p className="n-hint">
           <span className="n-spinner" /> Chargement des captures…
@@ -133,7 +135,7 @@ export function ScreenshotsTab({ romId }: { romId: number }) {
       )}
       {list && shots.length === 0 && (
         <p className="shots-empty">
-          {mine ? "Vous n'avez pas encore de capture sur ce jeu." : "Personne n'a encore de capture sur ce jeu."} Prenez-en une en jouant, ou importez une image : fichier, glisser-déposer ou coller.
+          {mine ? "Vous n'avez pas encore de capture sur ce jeu." : "Aucune capture sur ce jeu."} Prenez-en une en jouant, ou importez une image : fichier, glisser-déposer ou coller.
         </p>
       )}
 
@@ -157,7 +159,7 @@ export function ScreenshotsTab({ romId }: { romId: number }) {
                 </button>
               </p>
             )}
-            {s.file && <p className="shot-who">En attente d'envoi</p>}
+            {s.file && <p className="shot-who">{waiting.includes(s.file) ? "En attente d'envoi" : "Sur cet ordinateur"}</p>}
           </li>
         ))}
       </ul>
@@ -236,7 +238,7 @@ function RemoveDialog({ shot, onClose }: { shot: GameShot; onClose: () => void }
         </>
       }
     >
-      <p>Elle disparaîtra pour tous les joueurs, sans retour possible.</p>
+      <p>{shot.file ? "Elle sera effacée de cet ordinateur, sans retour possible." : "Elle disparaîtra pour tous les joueurs, sans retour possible."}</p>
       {error && <p className="n-alert">{error}</p>}
     </Dialog>
   );
@@ -293,7 +295,7 @@ function ImportDialog({ romId, shots, onDone }: { romId: number; shots: GameShot
         </>
       }
     >
-      <p>Elles seront visibles par tous les joueurs. Vérifiez la date de chaque image : c'est le jour où vous l'avez prise.</p>
+      <p>Elles restent sur cet ordinateur. Vérifiez la date de chaque image : c'est le jour où vous l'avez prise.</p>
       <ul className="shots-import-list">
         {shots.map((s) => (
           <li key={s.file}>
@@ -313,7 +315,7 @@ function ImportDialog({ romId, shots, onDone }: { romId: number; shots: GameShot
   );
 }
 
-/** Capture en attente, montrée dans une fenêtre. */
+/** Capture montrée dans une fenêtre. */
 export function Preview({ url }: { url: string }) {
   const { src } = useCachedImage(url);
   return <div className="shot-preview">{src ? <img src={src} alt="" /> : <span className="n-spinner" />}</div>;

@@ -220,6 +220,13 @@ pub fn request(state: &AppState, mut new: Request) -> AppResult<()> {
     })
 }
 
+/// Captures de ce PC demandées pour un trophée (« jeu/nom ») : les seules que le launcher envoie.
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub fn wanted_shots(state: &AppState) -> Vec<String> {
+    let waiting = mine::<Request>(state, &shots::current_owner(&state.config_dir)).unwrap_or_default();
+    waiting.into_iter().filter(|r| r.error.is_none()).flat_map(|r| r.steps).filter(|s| s.shot.is_none()).filter_map(|s| s.file).collect()
+}
+
 /// Oublie une demande pas encore reçue par le serveur.
 pub fn forget(state: &AppState, key: &str) -> AppResult<()> {
     edit_queue(&state.config_dir, |queue: &mut Vec<Request>| queue.retain(|r| r.key != key))
@@ -460,6 +467,10 @@ mod tests {
         request(&state, asking("s1")).unwrap();
         assert!(!send_requests(&state).await, "capture pas encore envoyée");
         assert!(matches!(check_unused(&state, None, Some(&format!("42/{SHOT}"))).await, Err(AppError::ShotInTrophy)));
+        // Seule la capture demandée part, et pas sous un autre compte.
+        assert_eq!(wanted_shots(&state), [format!("42/{SHOT}")]);
+        shots::send_pending(&state, std::time::Duration::MAX, Some(&["42/autre.jpg".into()])).await.unwrap();
+        assert!(shot.exists() && received.lock().unwrap().is_empty(), "les autres captures restent ici");
         std::fs::remove_file(&shot).unwrap();
 
         shots::set_owner(&dir, &base, 8);

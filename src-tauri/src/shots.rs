@@ -1,9 +1,9 @@
-//! Onglet « Screenshots » : captures des joueurs, gardées par RomM (docs/romm-api.md §10).
+//! Onglet « Captures » : captures du joueur, et celles que RomM garde (docs/romm-api.md §10).
 //! Partagé avec le moteur du Steam Deck.
 //!
-//! Une capture attend sur ce PC, dans `<config>/captures/<romId>/`, jusqu'à ce que RomM l'ait
-//! reçue et rendue publique ; elle est alors effacée d'ici. Serveur éteint : elle attend, et
-//! repart au prochain envoi. Deux autres dossiers ne partent jamais seuls :
+//! Une capture reste sur ce PC, dans `<config>/captures/<romId>/`. Seule celle demandée pour un
+//! trophée part sur RomM (place du NAS) ; reçue et rendue publique, elle est effacée d'ici. Serveur
+//! éteint : elle attend, et repart au prochain envoi. Sur le Deck, toutes partent. Deux autres dossiers ne partent jamais seuls :
 //! - `a-classer` : fenêtre inconnue, le joueur choisit le jeu ;
 //! - `import` : images choisies, pas encore confirmées.
 //!
@@ -73,7 +73,7 @@ pub fn local_file(config_dir: &Path, key: &str) -> Option<PathBuf> {
 pub struct Shot {
     /// Identifiant RomM ; `None` : pas encore envoyée.
     pub id: Option<i64>,
-    /// « dossier/nom » d'une capture en attente sur ce PC.
+    /// « dossier/nom » d'une capture gardée sur ce PC.
     pub file: Option<String>,
     /// Adresse à donner à `image_path`.
     pub url: String,
@@ -368,14 +368,17 @@ static SENDING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 /// Envoie les captures en attente ; rend les jeux qui en ont reçu. S'arrête si le serveur ne
 /// répond plus : le reste attend le prochain envoi.
-/// `during` : passé ce temps, n'en commence plus d'autre.
-pub async fn send_pending(state: &AppState, during: Duration) -> AppResult<Vec<i64>> {
+/// `during` : passé ce temps, n'en commence plus d'autre. `only` : seulement ces captures (« jeu/nom »).
+pub async fn send_pending(state: &AppState, during: Duration, only: Option<&[String]>) -> AppResult<Vec<i64>> {
     let _one = SENDING.lock().await;
     let started = std::time::Instant::now();
     let mut sent = Vec::new();
     delete_pending(state).await;
     for rom_id in waiting_games(&root(&state.config_dir)) {
         for shot in local(&state.config_dir, &rom_id.to_string()) {
+            if only.is_some_and(|o| !shot.file.as_ref().is_some_and(|f| o.contains(f))) {
+                continue;
+            }
             if started.elapsed() > during {
                 return Ok(sent);
             }
@@ -557,7 +560,7 @@ mod tests {
         let deleted = || calls.lock().unwrap().iter().filter(|c| c.starts_with("DELETE")).count();
         for (user, count) in [(1, 0), (7, 1), (7, 1)] {
             std::fs::write(owner_file(&dir), owner(&base, user)).unwrap();
-            send_pending(&state, Duration::MAX).await.unwrap();
+            send_pending(&state, Duration::MAX, None).await.unwrap();
             assert_eq!(deleted(), count, "compte {user}");
         }
         std::fs::remove_dir_all(dir).unwrap();
@@ -585,11 +588,11 @@ mod tests {
         let (base, calls) = fake_romm(4, &name);
         state.set_client(Some(RommClient::new(&base, Some("rmm_x".into())).unwrap()));
         // Compte des captures inconnu : rien ne part.
-        assert!(send_pending(&state, Duration::MAX).await.unwrap().is_empty() && !calls.lock().unwrap().iter().any(|c| c.starts_with("POST")));
+        assert!(send_pending(&state, Duration::MAX, None).await.unwrap().is_empty() && !calls.lock().unwrap().iter().any(|c| c.starts_with("POST")));
         set_owner(&dir, &base, 7);
-        assert!(send_pending(&state, Duration::MAX).await.unwrap().is_empty());
+        assert!(send_pending(&state, Duration::MAX, None).await.unwrap().is_empty());
         assert!(folder.join(&name).exists());
-        assert_eq!(send_pending(&state, Duration::MAX).await.unwrap(), vec![42]);
+        assert_eq!(send_pending(&state, Duration::MAX, Some(&[format!("42/{name}")])).await.unwrap(), vec![42]);
         assert!(!folder.join(&name).exists());
         let post = format!("POST /api/screenshots?rom_id=42 {name}");
         let put = "PUT /api/screenshots/7 ".to_string();

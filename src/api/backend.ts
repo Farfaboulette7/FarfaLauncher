@@ -39,7 +39,7 @@ export interface Hotkey {
 export interface GameShot {
   /** Identifiant RomM ; `null` : pas encore envoyée. */
   id: number | null;
-  /** Capture en attente sur ce PC. */
+  /** Capture gardée sur ce PC. */
   file: string | null;
   /** Pour `imagePath` ; suivie de `#mini`, sa miniature. */
   url: string;
@@ -1416,7 +1416,7 @@ export const backend = {
   hotkeyEditing: (on: boolean) => invoke<void>("hotkey_editing", { on }),
   shotsList: (romId: number) => invoke<{ shots: GameShot[]; offline: boolean }>("shots_list", { romId }),
   shotsUnsorted: () => invoke<GameShot[]>("shots_unsorted"),
-  /** Range une capture en attente sur un jeu et l'envoie ; `date` en secondes, `null` : inchangée. */
+  /** Range une capture sur un jeu ; `date` en secondes, `null` : inchangée. */
   shotAssign: (file: string, romId: number, date: number | null) => invoke<string>("shot_assign", { file, romId, date }),
   shotDelete: (id: number | null, file: string | null) => invoke<void>("shot_delete", { id, file }),
   trophiesView: () => invoke<TrophiesView>("trophies_view"),
@@ -1439,7 +1439,9 @@ export const backend = {
   trophyDecide: (id: string, body: { account: number; step: string; key: string; shot: number | null; accept: boolean; message: string; date: number }, admin: boolean) => invoke<void>("trophy_decide", { id, body, admin }),
   trophyGrant: (id: string, body: { accounts: number[]; step: string; shot: number | null; date: number }) => invoke<void>("trophy_grant", { id, body }),
   trophyCancel: (id: string, account: number, step: string) => invoke<void>("trophy_cancel", { id, account, step }),
-  /** Envoie les captures gardées hors ligne. */
+  /** Envoie une capture au serveur ; rend son identifiant RomM. */
+  shotPublish: (file: string) => invoke<number>("shot_publish", { file }),
+  /** Envoie les demandes de trophée gardées hors ligne, avec leurs captures. */
   shotsSend: () => invoke<void>("shots_send"),
   shotsImport: (paths: string[]) => invoke<ImportedShot[]>("shots_import", { paths }),
   shotImportBytes: (bytes: Uint8Array) => invoke<GameShot>("shot_import_bytes", bytes),

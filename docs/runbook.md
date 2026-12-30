@@ -219,7 +219,7 @@ désinstallation s'est arrêtée.
 |---|---|
 | « image noire » | Jeu en plein écran exclusif : choisir « fenêtré sans bordure » dans le jeu. |
 | Rien, aucun son | Raccourci pris par un autre logiciel : *Paramètres → Captures et menu en jeu*. Sous Linux, les raccourcis demandent KDE. |
-| La capture n'est pas chez les autres | Serveur éteint (NAS de 2 h à 6 h) : elle attend et part seule. Elle est dans `captures/<numéro du jeu>/`, à côté des réglages. |
+| La capture n'est pas chez les autres | Normal depuis la 1.5.7 : seule celle d'un trophée va sur le serveur (NAS éteint de 2 h à 6 h : elle attend et part seule). Les autres sont dans `captures/<numéro du jeu>/`, à côté des réglages. |
 | Linux : le menu en jeu passe derrière le jeu | Jeu Proton qui redemande le premier plan (vu dans Black Ops III pendant le chargement). Le menu se remet devant tout seul ; sinon, refaire le raccourci. Réglé dans `ingame_kwin.js`. |
 | « Captures à classer » | La fenêtre n'était pas un jeu du launcher : choisir le jeu, ou supprimer. |
 | Mac : autorisation demandée | *Réglages Système → Confidentialité → Enregistrement de l'écran*, cocher FaRFa project, puis le relancer. |

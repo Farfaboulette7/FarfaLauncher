@@ -96,7 +96,7 @@ export function TrophyHelp({ at }: { at?: HelpSection }) {
               <strong>Une ancienne image</strong> : sur la page du jeu, onglet Captures, « Importer des images ».
             </li>
           </ul>
-          <p className="n-notice">Vos captures sont visibles par tous les joueurs.</p>
+          <p className="n-notice">Vos captures restent sur votre ordinateur. Celle que vous proposez pour un trophée va sur le serveur, visible par tous les joueurs.</p>
           <Shot src={captures} alt="Onglet Captures d'un jeu. 1 : importer une ancienne image. 2 : proposer une capture pour un trophée." />
         </>,
       )}

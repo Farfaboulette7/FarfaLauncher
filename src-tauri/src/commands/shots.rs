@@ -15,12 +15,12 @@ const CHANGED: &str = "shots-changed";
 /// Temps entre deux essais d'envoi des captures en attente.
 const RETRY: std::time::Duration = std::time::Duration::from_secs(120);
 
-/// Envoie les captures en attente, sans bloquer.
+/// Envoie les captures demandées pour un trophée, puis les demandes, sans bloquer.
 pub fn send_later(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
-        match shots::send_pending(&state, std::time::Duration::MAX).await {
+        match shots::send_pending(&state, std::time::Duration::MAX, Some(&crate::trophies::wanted_shots(&state))).await {
             Ok(sent) if sent.is_empty() => {}
             Ok(_) => drop(app.emit(CHANGED, ())),
             Err(e) => tracing::info!("captures gardées ici ({})", e.code()),
@@ -53,13 +53,8 @@ pub fn shots_send(app: AppHandle) {
 }
 
 #[tauri::command]
-pub async fn shots_list(app: AppHandle, state: State<'_, AppState>, rom_id: i64) -> AppResult<ShotList> {
-    let list = shots::list(&state, rom_id).await?;
-    // Le serveur répond : ce qui attendait part tout de suite.
-    if !list.offline && list.shots.iter().any(|s| s.file.is_some()) {
-        send_later(&app);
-    }
-    Ok(list)
+pub async fn shots_list(state: State<'_, AppState>, rom_id: i64) -> AppResult<ShotList> {
+    shots::list(&state, rom_id).await
 }
 
 /// Captures dont la fenêtre n'était pas un jeu du launcher.
@@ -68,16 +63,26 @@ pub fn shots_unsorted(state: State<'_, AppState>) -> Vec<Shot> {
     shots::local(&state.config_dir, shots::UNSORTED)
 }
 
-/// Range une capture (à classer, ou importée) sur un jeu et l'envoie. Rend sa nouvelle place.
+/// Range une capture (à classer, ou importée) sur un jeu. Rend sa nouvelle place.
 #[tauri::command]
 pub fn shot_assign(app: AppHandle, state: State<'_, AppState>, file: String, rom_id: i64, date: Option<i64>) -> AppResult<String> {
     let key = shots::assign(&state.config_dir, &file, rom_id, date)?;
     let _ = app.emit(CHANGED, ());
-    send_later(&app);
     Ok(key)
 }
 
-/// Supprime une capture : de RomM (`id`) ou en attente ici (`file`). Refusé si un trophée s'en sert.
+/// Envoie tout de suite une capture (photo d'un trophée accordé par un administrateur) ; rend son
+/// identifiant RomM.
+#[tauri::command]
+pub async fn shot_publish(app: AppHandle, state: State<'_, AppState>, file: String) -> AppResult<i64> {
+    let (rom_id, name) = file.split_once('/').and_then(|(id, name)| Some((id.parse().ok()?, name))).ok_or(AppError::Internal)?;
+    shots::send_pending(&state, std::time::Duration::MAX, Some(std::slice::from_ref(&file))).await?;
+    let id = shots::sent_ids(&state, rom_id, name).await?.first().copied().ok_or(AppError::ServerUnreachable)?;
+    let _ = app.emit(CHANGED, ());
+    Ok(id)
+}
+
+/// Supprime une capture : de RomM (`id`) ou de ce PC (`file`). Refusé si un trophée s'en sert.
 #[tauri::command]
 pub async fn shot_delete(app: AppHandle, state: State<'_, AppState>, id: Option<i64>, file: Option<String>) -> AppResult<()> {
     crate::trophies::check_unused(&state, id, file.as_deref()).await?;

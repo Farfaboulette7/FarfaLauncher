@@ -244,7 +244,7 @@ Rien ne s'affiche si c'est bon.
   [`outils/surveille-rapports/INSTALLER.md`](https://github.com/Farfaboulette7/FarfaRomManager/blob/master/outils/surveille-rapports/INSTALLER.md)
   du dépôt FarfaRomManager.
 - **Steam Deck** : NieRDeck télécharge seul le nouveau moteur. Si vous publiez aussi
-  NieRDeck, mettez son `package.json` au même numéro que le launcher.
+  NieRDeck, montez le numéro de son `package.json` (1.0.1, 1.0.2… : à lui, pas celui du launcher).
 - Vérifier que la release est bien publique :
   https://github.com/Farfaboulette7/FarfaLauncher/releases
 

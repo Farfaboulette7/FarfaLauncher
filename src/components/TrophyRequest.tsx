@@ -31,7 +31,8 @@ function ZoomButton({ url }: { url: string | null }) {
   );
 }
 
-/** Choix d'une capture du jeu. `mine` : seulement celles du joueur, avec import d'une image. */
+/** Choix d'une capture du jeu. `mine` : seulement celles du joueur, avec import d'une image. Sinon, celle
+ * choisie sur ce PC est envoyée tout de suite : l'administrateur a besoin de son identifiant. */
 export function ShotPicker({ romId, mine, value, onChange }: { romId: number; mine: boolean; value: string | null; onChange: (shot: GameShot) => void }) {
   const [shots, setShots] = useState<GameShot[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -40,8 +41,7 @@ export function ShotPicker({ romId, mine, value, onChange }: { romId: number; mi
   const load = useCallback(
     () =>
       backend.shotsList(romId).then((l) => {
-        // Une capture pas encore envoyée n'a pas d'identifiant : seul son auteur peut la choisir.
-        const list = l.shots.filter((s) => (mine ? s.mine : s.id));
+        const list = l.shots.filter((s) => !mine || s.mine);
         setShots(list);
         return list;
       }),
@@ -60,10 +60,22 @@ export function ShotPicker({ romId, mine, value, onChange }: { romId: number; mi
       const [image] = await backend.shotsImport([path]);
       if (!image.shot?.file) throw image.error ?? new Error();
       const key = await backend.shotAssign(image.shot.file, romId, null);
-      // Déjà partie sur RomM au moment de la relecture : c'est celle qui n'était pas là avant.
-      const before = new Set(shots?.map((s) => s.id));
       const list = await load();
-      onChange(list.find((s) => s.file === key) ?? list.find((s) => s.id && !before.has(s.id)) ?? { ...image.shot, file: key, url: `capture:${key}` });
+      onChange(list.find((s) => s.file === key) ?? { ...image.shot, file: key, url: `capture:${key}` });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+    setBusy(false);
+  }
+
+  async function choose(shot: GameShot) {
+    if (mine || !shot.file) return onChange(shot);
+    setBusy(true);
+    setError(null);
+    try {
+      const id = await backend.shotPublish(shot.file);
+      const list = await load();
+      onChange(list.find((s) => s.id === id) ?? { ...shot, id, file: null });
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -78,7 +90,7 @@ export function ShotPicker({ romId, mine, value, onChange }: { romId: number; mi
       <ul>
         {shown?.map((s) => (
           <li key={s.file ?? s.id}>
-            <PickThumb shot={s} chosen={s.url === value} onClick={() => onChange(s)} />
+            <PickThumb shot={s} chosen={s.url === value} disabled={busy} onClick={() => void choose(s)} />
           </li>
         ))}
       </ul>
@@ -95,15 +107,16 @@ export function ShotPicker({ romId, mine, value, onChange }: { romId: number; mi
         )}
         {!!shots?.length && <ZoomButton url={value} />}
       </div>
+      {!mine && shots?.some((s) => s.file) && <p className="n-hint">{busy ? "Envoi au serveur…" : "Une de vos captures, une fois choisie, va sur le serveur, visible par tous les joueurs."}</p>}
       {error && <p className="n-alert">{error}</p>}
     </div>
   );
 }
 
-function PickThumb({ shot, chosen, onClick }: { shot: GameShot; chosen: boolean; onClick: () => void }) {
+function PickThumb({ shot, chosen, disabled, onClick }: { shot: GameShot; chosen: boolean; disabled: boolean; onClick: () => void }) {
   const { src } = useCachedImage(`${shot.url}#mini`);
   return (
-    <button type="button" className="shot-pick" aria-pressed={chosen} aria-label={`Capture de ${shot.username ?? "vous"}, ${shotDate(shot.date)}`} onClick={onClick}>
+    <button type="button" className="shot-pick" aria-pressed={chosen} disabled={disabled} aria-label={`Capture de ${shot.username ?? "vous"}, ${shotDate(shot.date)}`} onClick={onClick}>
       {src ? <img src={src} alt="" /> : <span className="n-spinner" />}
     </button>
   );
@@ -165,7 +178,7 @@ export function RequestDialog({ view, trophy, onClose }: { view: TrophiesView; t
           : single
             ? "Choisissez la capture qui montre votre réussite."
             : "Cochez ce que vous avez réussi, avec une capture pour chaque étape."}{" "}
-        Les captures sont visibles par tous les joueurs.
+        Les captures choisies vont sur le serveur, visibles par tous les joueurs.
       </p>
       <ul className="trophy-steps">
         {steps.map((s) => {
@@ -254,6 +267,7 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
       }
     >
       <Preview url={shot.url} />
+      {shot.file && <p className="n-hint">Elle ira sur le serveur, visible par tous les joueurs.</p>}
       <div className="shot-picker-actions">
         <ZoomButton url={shot.url} />
       </div>

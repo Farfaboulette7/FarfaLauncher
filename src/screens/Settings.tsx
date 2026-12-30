@@ -329,7 +329,7 @@ export function Settings({ session, installs, onBack, onLogout, onCacheCleared, 
                   <HotkeySetting action="capture" label="Capture" />
                   <HotkeySetting action="menu" label="Menu en jeu" />
                   <p className="n-hint">
-                    Les captures sont visibles par tous les joueurs. Ces raccourcis valent pour tous les jeux, sur cet ordinateur.
+                    Les captures restent sur cet ordinateur, sauf celles proposées pour un trophée. Ces raccourcis valent pour tous les jeux, sur cet ordinateur.
                     À la manette, maintenez Start et Select une seconde pour ouvrir le menu.
                   </p>
                 </div>

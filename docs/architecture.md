@@ -258,7 +258,7 @@ Routes du gestionnaire : [README du gestionnaire, « Pour le launcher »](https:
 | Jeton | Gestionnaire d'identification Windows | Secret Service (KWallet, GNOME Keyring), sinon `~/.config/<id>/token.json` (droits 0600) |
 | Journaux (un fichier par jour) | `%LOCALAPPDATA%\<id>\logs\` | `~/.local/share/<id>/logs/` |
 | Cache (liste des jeux, jaquettes, livrets, sons) | `%LOCALAPPDATA%\<id>\cache\` | `~/.cache/<id>/cache/` |
-| Captures en attente d'envoi | `%APPDATA%\<id>\captures\` | `~/.config/<id>/captures/` (§10) |
+| Captures du joueur | `%APPDATA%\<id>\captures\` | `~/.config/<id>/captures/` (§10) |
 | Demandes de trophées en attente | `%APPDATA%\<id>\demandes-trophees.json` | `~/.config/<id>/demandes-trophees.json` (§11) |
 | Préfixes Proton | — | dans le dossier de réglages |
 | Jeux (par défaut) | `Jeux\` à côté du launcher installé (`%LOCALAPPDATA%\FarfaLauncher\Jeux`) | `Jeux/` à côté de l'AppImage, sinon `~/FarfaLauncher/Jeux` |
@@ -325,7 +325,7 @@ chaque release.
   `controls_info`). `commandes-regler <id>` (boutons des joueurs en JSON sur l'entrée standard) et
   `commandes-portee <id> <jeu|emulateur|tous>` la changent. Elle donne en plus les raccourcis de
   l'émulateur (`deck_buttons.rs`) : menu (L4) et accéléré (L5), et, sauf sur Switch, sauver et
-  charger l'état, sans bouton par défaut. Le moteur lit ces boutons lui-même : rien dans `Hotkeys.ini`.
+  charger l'état, sans bouton par défaut, à maintenir 1 seconde. Le moteur lit ces boutons lui-même : rien dans `Hotkeys.ini`.
 - Rapports de bug, avis, signalements et demandes : `community.rs` (sans Tauri) porte le code de
   `commands/report.rs` et `commands/community.rs`, que le moteur appelle aussi (`signaler`,
   `mes-rapports`, `repondre-rapport`, `avis`, `avis-publier`, `signalements`, `mes-demandes`…).
@@ -379,14 +379,16 @@ JPEG, 1440 pixels de haut au plus (`pictures.rs`).
 
 | Dossier | Contenu |
 |---|---|
-| `<romId>/` | Attend l'envoi. Effacée d'ici une fois reçue et rendue publique par RomM. |
+| `<romId>/` | Captures du joueur, gardées ici. Celle d'un trophée est effacée d'ici une fois reçue et rendue publique par RomM. |
 | `a-classer/` | Fenêtre qui n'est pas un jeu du launcher : ne part jamais seule, le joueur choisit le jeu. |
 | `import/` | Image choisie, pas encore confirmée. Vidé au démarrage. |
 
 `compte` retient le joueur connecté : si un autre se connecte sur ce PC, les captures en attente sont
 mises de côté (`compte-…`) au lieu de partir sous son nom, et reviennent avec leur joueur.
 
-Envoi : tout de suite, puis toutes les 2 minutes tant qu'il en reste, et à l'ouverture de l'onglet.
+Envoi : seulement les captures d'une demande de trophée (`wanted_shots`), pour économiser la place du NAS ;
+à la demande, puis toutes les 2 minutes tant qu'il en reste. La photo choisie par un administrateur part
+tout de suite (`shot_publish`). Sur le Deck, toutes les captures partent encore à la fin de la partie.
 
 **Menu** (`ingame.rs`) : seulement pour un jeu lancé par le launcher. Le jeu **n'est plus mis en pause**.
 Au clavier, la colonne prend la main (rien n'arrive au jeu) puis la rend. À la manette, la manette agit

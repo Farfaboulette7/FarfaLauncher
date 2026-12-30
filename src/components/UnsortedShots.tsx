@@ -1,5 +1,5 @@
 // Captures prises dans une fenêtre inconnue du launcher : le joueur choisit le jeu ou les
-// supprime. Rien n'est envoyé avant ce choix.
+// supprime. Rien n'est envoyé.
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { backend, errorMessage, Game, GameShot } from "../api/backend";
@@ -67,7 +67,7 @@ function SortDialog({ shot, left, onClose }: { shot: GameShot; left: number; onC
       }
     >
       <Preview url={shot.url} />
-      <p className="n-hint">Prise le {shotDate(shot.date)}. Elle reste sur cet ordinateur tant que vous n'avez pas choisi son jeu ; ensuite, tous les joueurs la verront.</p>
+      <p className="n-hint">Prise le {shotDate(shot.date)}. Elle reste sur cet ordinateur ; choisissez son jeu pour la retrouver dans son onglet Captures.</p>
       <label className="n-field">
         <span className="n-label">À quel jeu appartient-elle ?</span>
         <input className="n-input" type="search" value={term} placeholder="Nom du jeu" onChange={(e) => setTerm(e.target.value)} />
