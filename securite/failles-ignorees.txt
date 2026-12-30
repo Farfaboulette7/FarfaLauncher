@@ -17,3 +17,9 @@ RUSTSEC-2026-0543  2026-12-12  chrono non maintenue, sans version corrigée. Jam
                                tauri-utils) cite `chrono_0_4?/std`, et Cargo y inscrit alors la dépendance
                                optionnelle sans l'activer (`cargo tree -i chrono --target all` : rien).
                                Le launcher utilise `time`. Retirer quand serde_with ne la tire plus.
+RUSTSEC-2026-0724  2026-12-30  zbus 4.4.0 et zvariant 4.2.0 (déni de service par D-Bus). Jamais compilées : dans
+RUSTSEC-2026-0740  2026-12-30  Cargo.lock seulement à cause de secret-service, dépendance optionnelle de keyring
+RUSTSEC-2026-0741  2026-12-30  que le launcher n'active pas (`cargo tree -i zbus@4.4.0 --target all` : rien).
+                               Les versions utilisées sont corrigées (zbus 5.19.2, zvariant 5.15.2) : ne jamais
+                               redescendre en dessous, ces lignes le cacheraient. Retirer quand keyring ne tire
+                               plus secret-service.
