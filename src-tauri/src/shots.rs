@@ -255,7 +255,10 @@ fn waiting_games(dir: &Path) -> Vec<i64> {
 pub fn take_from_steam(config_dir: &Path, steam: &Path, shortcut: u32, rom_id: i64, since: std::time::SystemTime) -> usize {
     let entries = |dir: PathBuf| std::fs::read_dir(dir).into_iter().flatten().filter_map(Result::ok).map(|e| e.path());
     let mut taken = 0;
-    for path in entries(steam.join("userdata")).flat_map(|user| entries(user.join(format!("760/remote/{shortcut}/screenshots")))) {
+    // Steam ne garde que les 24 derniers bits du raccourci : 0xF43D00A9 donne le dossier 0xD03D00A9
+    // (0x3D00A9 avant décembre 2026).
+    let ours = |dir: &PathBuf| dir.file_name().and_then(|n| n.to_str()?.parse::<u32>().ok()).is_some_and(|n| n & 0xFF_FFFF == shortcut & 0xFF_FFFF);
+    for path in entries(steam.join("userdata")).flat_map(|user| entries(user.join("760/remote"))).filter(ours).flat_map(|app| entries(app.join("screenshots"))) {
         let Some(date) = path.metadata().ok().filter(|m| m.is_file()).and_then(|m| m.modified().ok()).filter(|d| *d >= since) else { continue };
         let name = name(date.into(), &crate::cache::hash_name(&path.to_string_lossy()));
         let kept = std::fs::read(&path)
@@ -428,17 +431,19 @@ mod tests {
             image::RgbImage::from_pixel(8, 8, image::Rgb([9, 90, 200])).save(&file).unwrap();
             std::fs::File::options().write(true).open(file).unwrap().set_modified(std::time::UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
         };
+        // Numéros relevés sur un vrai Deck : raccourci 0xB4642B80, dossiers 0xD0642B80 et 0x642B80.
         shot("3496225664", "a.jpg", 1_796_000_100);
+        shot("6564736", "ancien-steam.jpg", 1_796_000_100);
         shot("3496225664", "avant.jpg", 1_795_000_000);
         shot("3111222333", "navigateur.jpg", 1_796_000_100);
         shot("7", "accueil.jpg", 1_796_000_100);
         shot("11998720", "jeu-steam.jpg", 1_796_000_100);
         let since = std::time::UNIX_EPOCH + Duration::from_secs(1_796_000_000);
         for _ in 0..2 {
-            assert_eq!(take_from_steam(&dir, &dir.join("steam"), 3_496_225_664, 42, since), 1);
+            assert_eq!(take_from_steam(&dir, &dir.join("steam"), 0xB464_2B80, 42, since), 2);
         }
         let kept = local(&dir, "42");
-        assert_eq!((kept.len(), kept[0].date.as_str()), (1, "2026-11-30T00:55:00Z"));
+        assert_eq!((kept.len(), kept[0].date.as_str()), (2, "2026-11-30T00:55:00Z"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
