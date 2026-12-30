@@ -265,6 +265,9 @@ mod tests {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::sync::{Arc, Mutex};
 
+    /// Un test à la fois : `SENDING` est commun, `send` ne fait rien pendant l'envoi de l'autre.
+    static ALONE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
     /// Ce que les faux serveurs ont vu.
     #[derive(Default)]
     struct Seen {
@@ -363,6 +366,7 @@ mod tests {
     // Coupée au milieu d'un morceau, la vidéo reprend au bon octet, arrive entière, puis est liée.
     #[tokio::test]
     async fn resumes_after_a_cut() {
+        let _alone = ALONE.lock().await;
         let (state, dir, seen, bytes) = asked(CHUNK as usize * 2 + 12345).await;
         seen.lock().unwrap().cut = Some(700_000);
         assert!(!send(&state).await, "coupée");
@@ -378,6 +382,7 @@ mod tests {
     // et « Réessayer » reprend. Abandonnée : le serveur le sait, la demande reste.
     #[tokio::test]
     async fn expired_paused_missing_and_dropped() {
+        let _alone = ALONE.lock().await;
         let (state, dir, seen, bytes) = asked(300_000).await;
         state.running.lock_or_recover().insert(1);
         assert!(!send(&state).await && seen.lock().unwrap().opened == 0);
