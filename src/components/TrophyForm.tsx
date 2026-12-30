@@ -2,7 +2,7 @@
 // Trophées (`TrophyFormDialog` : créer, proposer, modifier, corriger une proposition).
 import { ReactNode, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { backend, errorMessage, Game, TrophiesAdmin, TrophiesView, Trophy, TrophyText } from "../api/backend";
+import { backend, errorMessage, Game, TrophiesView, Trophy, TrophyText } from "../api/backend";
 import { MyProposal, myProposals, reloadTrophies } from "../hooks/useTrophies";
 import { Dialog } from "./Dialog";
 import { RankPicker, RankTag } from "./TrophyRank";
@@ -55,19 +55,6 @@ export function Versions({ before, after, labels }: { before: TrophyText; after:
         {(mine.rank ?? null) !== (other.rank ?? null) && <span>Rang : {mine.rank ? <RankTag rank={mine.rank} word /> : "aucun"}</span>}
         {mine.rom !== other.rom && <span>Jeu : {pair(mine.game, other.game)}</span>}
         {mine.description && <p className="trophy-full">{pair(mine.description, other.description)}</p>}
-        {mine.steps.some((s) => s.text) && (
-          <ol>
-            {mine.steps.map((s, i) => {
-              const same = other.steps.find((o) => o.id && o.id === s.id);
-              return (
-                <li key={s.id ?? `n${i}`}>
-                  {same ? pair(s.text, same.text) : <mark>{s.text || "Étape"}</mark>}
-                  {!same && <span className="n-hint"> {side ? "ajoutée" : "retirée"}</span>}
-                </li>
-              );
-            })}
-          </ol>
-        )}
       </div>
     );
   };
@@ -79,16 +66,6 @@ export function Versions({ before, after, labels }: { before: TrophyText; after:
   );
 }
 
-/** Demandes et validations qui disparaîtraient avec les étapes retirées. */
-export function losses(data: TrophiesAdmin, trophy: Trophy | undefined, steps: { id?: string }[]): string | null {
-  const gone = trophy?.steps.filter((s) => !steps.some((x) => x.id === s.id)) ?? [];
-  const states = data.players.flatMap((p) => gone.map((s) => p.progress[trophy!.id]?.steps[s.id] ?? {}));
-  const [asked, valid] = [states.filter((s) => s.pending).length, states.filter((s) => s.valid).length];
-  if (!asked && !valid) return null;
-  const count = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
-  return `Étape retirée : ${[asked && count(asked, "demande en attente"), valid && count(valid, "validation")].filter(Boolean).join(" et ")} ${asked + valid > 1 ? "seront perdues" : "sera perdue"}. Les joueurs concernés seront prévenus.`;
-}
-
 export function TrophyForm({
   draft,
   heading,
@@ -97,7 +74,6 @@ export function TrophyForm({
   fixedGame,
   latest,
   known,
-  warn,
   onSave,
   onClose,
 }: {
@@ -111,19 +87,14 @@ export function TrophyForm({
   latest?: TrophyText & { print?: string };
   /** Trophées existants, montrés sous le jeu choisi pour éviter les doublons. */
   known?: Trophy[];
-  /** Ce que ces étapes feraient perdre. */
-  warn?: (steps: Draft["steps"]) => string | null;
   /** Vrai : enregistré. `print` : empreinte de la version de départ. */
   onSave: (text: TrophyText, print?: string) => Promise<boolean>;
   onClose: () => void;
 }) {
   const [form, setForm] = useState(draft);
-  const single = form.steps.length === 1;
   const moved = !!latest?.print && !!form.print && latest.print !== form.print;
-  const ready = !moved && form.rom !== null && form.title.trim() && form.rank && (single || form.steps.every((s) => s.text.trim()));
-  const setSteps = (steps: Draft["steps"]) => setForm({ ...form, steps });
+  const ready = !moved && form.rom !== null && form.title.trim() && form.rank;
   const same = known?.filter((t) => t.rom === form.rom && t.id !== draft.id && !t.archived) ?? [];
-  const warning = warn?.(form.steps);
   async function submit() {
     const { rom, game, title, description, steps, rank } = form;
     if (rom !== null && (await onSave({ rom, game, title, description, steps, rank }, form.print))) onClose();
@@ -154,29 +125,6 @@ export function TrophyForm({
         <textarea className="n-input" rows={3} maxLength={1000} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
       </label>
       <RankPicker value={form.rank} onChange={(rank) => setForm({ ...form, rank })} />
-      {!single && (
-        <fieldset className="trophy-choice">
-          <legend className="n-label">Étapes</legend>
-          <ol className="trophy-form-steps">
-            {form.steps.map((s, i) => (
-              <li key={s.id ?? `n${i}`}>
-                <input className="n-input" aria-label={`Étape ${i + 1}`} maxLength={200} value={s.text} onChange={(e) => setSteps(form.steps.map((x, n) => (n === i ? { ...x, text: e.target.value } : x)))} />
-                <button className="n-link" onClick={() => setSteps(form.steps.filter((_, n) => n !== i))}>
-                  Retirer
-                </button>
-              </li>
-            ))}
-          </ol>
-          {form.steps.some((s) => !s.text.trim()) && <p className="n-hint">Chaque étape doit avoir un texte.</p>}
-          {draft.id && <p className="n-hint">Une étape retirée disparaît aussi des albums. Ceux qui ont le trophée le gardent.</p>}
-        </fieldset>
-      )}
-      <div className="fiches-toolbar">
-        <button className="n-btn n-btn--sm" disabled={form.steps.length >= 30} onClick={() => setSteps([...form.steps, { text: "" }])}>
-          {single ? "Découper en étapes" : "Ajouter une étape"}
-        </button>
-      </div>
-      {warning && <p className="n-alert">{warning}</p>}
       {moved && latest && (
         <div className="n-notice trophy-moved" role="alert">
           <p>Le texte a changé entre-temps. Voici la dernière version.</p>
@@ -185,11 +133,7 @@ export function TrophyForm({
             <button className="n-btn n-btn--sm" onClick={() => setForm({ ...form, ...latest, id: form.id })}>
               Reprendre la dernière version
             </button>
-            <button
-              className="n-btn n-btn--sm"
-              // Une étape retirée entre-temps redevient une étape neuve.
-              onClick={() => setForm({ ...form, print: latest.print, steps: form.steps.map((s) => (latest.steps.some((l) => l.id === s.id) ? s : { text: s.text })) })}
-            >
+            <button className="n-btn n-btn--sm" onClick={() => setForm({ ...form, print: latest.print })}>
               Garder mon texte
             </button>
           </div>
@@ -284,12 +228,6 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
   const [sent, setSent] = useState<string | null>(null);
   const waiting = view.waitingProposals.find((p) => p.id === sent);
   const locked = direct && view.offline;
-  // Ce qu'une étape retirée ferait perdre ; illisible, le formulaire le dit seulement en général.
-  const [all, setAll] = useState<TrophiesAdmin | null>(null);
-  const counted = direct && !!draft.id;
-  useEffect(() => {
-    if (counted) void backend.trophiesAdmin().then(setAll, () => undefined);
-  }, [counted, view]);
 
   async function save(text: TrophyText, print?: string): Promise<boolean> {
     setBusy(true);
@@ -340,7 +278,6 @@ export function TrophyFormDialog({ view, trophy, proposal, game, onClose }: { vi
           fixedGame={!direct && !!draft.id}
           latest={current}
           known={view.data?.trophies}
-          warn={all ? (steps) => losses(all, current, steps) : undefined}
           onSave={save}
           onClose={onClose}
         />

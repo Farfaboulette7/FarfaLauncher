@@ -25,7 +25,7 @@ function publish(next: Store) {
 }
 
 /** Champs absents d'un ancien gestionnaire, ou des dernières données gardées avant la 1.5.2. */
-const OLDER = { admin: false, created: [], toReview: [], reviewed: [], lost: [] };
+const OLDER = { admin: false, created: [], toReview: [], reviewed: [] };
 
 export function reloadTrophies() {
   // Une réponse plus ancienne arrivée en retard n'écrase pas la dernière.
@@ -75,8 +75,8 @@ export function offeredTrophies(view: TrophiesView | null): Trophy[] {
   return data ? data.trophies.filter((t) => !t.archived || data.mine[t.id]) : [];
 }
 
-/** Où en est le joueur sur une étape. `local` : sa demande n'est pas encore reçue par le serveur. */
-export interface MyStep {
+/** Où en est le joueur sur un trophée. `local` : sa demande n'est pas encore reçue par le serveur. */
+export interface MyState {
   valid?: TrophyValid;
   pending?: TrophyAsked;
   refused?: TrophyAsked;
@@ -85,7 +85,8 @@ export interface MyStep {
   local?: { key: string; error: string | null };
 }
 
-export function myStep(view: TrophiesView, trophy: Trophy, step: string): MyStep {
+export function myState(view: TrophiesView, trophy: Trophy): MyState {
+  const step = trophy.steps[0].id;
   const known: TrophyStepState = view.data?.mine[trophy.id]?.steps[step] ?? {};
   for (const w of view.waiting) {
     const s = w.trophy === trophy.id && w.steps.find((x) => x.step === step);
@@ -94,9 +95,9 @@ export function myStep(view: TrophiesView, trophy: Trophy, step: string): MyStep
   return known;
 }
 
-/** Étapes que le joueur peut encore demander. */
-export function openSteps(view: TrophiesView, trophy: Trophy) {
-  return trophy.archived ? [] : trophy.steps.filter((s) => !myStep(view, trophy, s.id).valid);
+/** Le joueur peut encore demander ce trophée. */
+export function canRequest(view: TrophiesView, trophy: Trophy): boolean {
+  return !trophy.archived && !myState(view, trophy).valid;
 }
 
 /** Adresse d'une capture de RomM, pour `useCachedImage`. */
@@ -104,7 +105,7 @@ export function shotUrl(server: string, shot: number | null | undefined): string
   return shot ? `${server}/api/screenshots/${shot}/content` : null;
 }
 
-/** Dernière décision (secondes) reçue sur une étape. */
+/** Dernière décision (secondes) reçue sur un trophée. */
 export function decidedAt(s: TrophyStepState): number {
   return Math.max(s.valid?.decidedAt ?? 0, s.refused?.decidedAt ?? 0);
 }

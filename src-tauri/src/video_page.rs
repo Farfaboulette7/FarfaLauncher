@@ -1,6 +1,6 @@
 //! Petite page locale qui lit une vidéo YouTube. YouTube refuse (erreur 153) un lecteur placé dans
 //! une page sans adresse web, ce qu'est l'interface du launcher sous Mac : le cadre passe
-//! donc par `http://127.0.0.1`, sous Windows aussi (Linux : navigateur). Elle ne sert que cette page, seulement à ce PC.
+//! donc par `http://127.0.0.1`, partout. Elle ne sert que cette page, seulement à ce PC.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};

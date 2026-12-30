@@ -24,6 +24,8 @@ PORT = 8791
 SERVEUR = f"http://127.0.0.1:{PORT}"
 ICI = Path(__file__).resolve().parent
 PROGRAMME = ICI.parents[1] / "src-tauri" / "target-test" / "debug" / ("farfalauncher.exe" if os.name == "nt" else "farfalauncher")
+# Linux : l'AppImage dépliée (facultative), pour essayer avec les modules son et vidéo des joueurs, pas ceux du système.
+APPIMAGE = PROGRAMME.parents[1] / "appimage"
 CONFIG = Path(os.environ["APPDATA"]) if os.name == "nt" else Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
 
 
@@ -98,7 +100,11 @@ def main():
                     if s.connect_ex(("127.0.0.1", PORT)) == 0:
                         break
                 time.sleep(0.1)
-            subprocess.run([str(PROGRAMME), *sys.argv[1:]], check=False)
+            programme = PROGRAMME
+            if (APPIMAGE / "AppRun").exists():
+                shutil.copy2(PROGRAMME, APPIMAGE / "usr" / "bin" / PROGRAMME.name)
+                programme = APPIMAGE / "AppRun"
+            subprocess.run([str(programme), *sys.argv[1:]], check=False)
         finally:
             serveur.terminate()
             jeton_windows(False)

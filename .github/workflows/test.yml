@@ -108,7 +108,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libdbus-1-dev libudev-dev pkg-config libxss-dev libxkbcommon-dev libwayland-dev libegl1-mesa-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxtst-dev libasound2-dev libpulse-dev libdrm-dev libgbm-dev
-          sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          sudo apt-get install -y gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad
+          dpkg -L gstreamer1.0-plugins-bad | grep '/gstreamer-1.0/libgst.*\.so$' | grep -vE 'gst(opusparse|videoparsersbad|openh264|faad)\.so$' | xargs sudo rm
 
       - run: npm ci
 

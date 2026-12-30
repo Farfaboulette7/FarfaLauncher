@@ -53,13 +53,13 @@ export interface GameShot {
 /** Difficulté d'un trophée, de la plus simple à la plus dure. */
 export type TrophyRank = "C" | "B" | "A" | "S";
 
-/** Texte d'un trophée : ce qu'on écrit dans le formulaire. Étape sans `id` : nouvelle. */
+/** Texte d'un trophée : ce qu'on écrit dans le formulaire. */
 export interface TrophyText {
   rom: number;
   game: string;
   title: string;
   description: string;
-  /** Une seule étape : ni liste à cocher, ni choix d'étape. */
+  /** Toujours un seul élément, sans texte : un trophée a un seul objectif. Son `id` porte les validations. */
   steps: { id?: string; text: string }[];
   /** Absent ou `null` : sans rang (d'avant la 1.5.6). */
   rank?: TrophyRank | null;
@@ -96,7 +96,7 @@ export interface TrophyProposal extends TrophyText {
   decidedAt?: number;
 }
 
-/** Demande d'un joueur à valider. `at` : date de l'étape déjà validée (nouvelle photo). */
+/** Demande d'un joueur à valider. `at` : date de la réussite déjà validée (nouvelle photo). */
 export interface TrophyReview extends TrophyAsked {
   trophy: string;
   account: number;
@@ -104,7 +104,7 @@ export interface TrophyReview extends TrophyAsked {
   at: number | null;
 }
 
-/** Vidéo YouTube d'une étape ; `videoComing` : encore en route. */
+/** Vidéo YouTube d'une réussite ; `videoComing` : encore en route. */
 interface WithVideo {
   video?: string;
   videoComing?: boolean;
@@ -151,7 +151,7 @@ export interface TrophyStepState {
   refused?: TrophyAsked;
 }
 
-/** Photo du cadre : étape, position en %, zoom. */
+/** Photo du cadre : position en %, zoom. */
 export interface TrophyDisplay {
   step: string;
   x: number;
@@ -200,7 +200,7 @@ export interface TrophiesView {
     obtained: TrophyObtained[];
     mine: Record<string, TrophyProgress>;
     players: TrophyPlayer[];
-    /** Administrateur : étapes à valider. */
+    /** Administrateur : demandes à valider. */
     pending?: number;
     /** Administrateur : trophées proposés et modifications à décider. */
     pendingProposals?: number;
@@ -213,8 +213,6 @@ export interface TrophiesView {
     toReview: TrophyReview[];
     /** Dernières réponses données sur ces trophées, par ce compte ou un autre. */
     reviewed: { at: number; by: number; account: number; trophy: string; step: string; action: string; message: string }[];
-    /** Étapes demandées ou validées, disparues avec une modification du défi. */
-    lost: { at: number; trophy: string; title: string; step: string }[];
     /** Absent : gestionnaire d'avant les propositions, ou fichier abîmé. */
     proposals?: TrophyProposal[];
   } | null;
@@ -1464,7 +1462,7 @@ export const backend = {
   trophyProposalDecide: (id: string, body: { accept: boolean; version: string; seen?: string; message: string; edit?: TrophyText }) => invoke<void>("trophy_proposal_decide", { id, body }),
   trophiesAdmin: () => invoke<TrophiesAdmin>("trophies_admin"),
   trophiesOrder: (ids: string[]) => invoke<void>("trophies_order", { ids }),
-  /** `id` null : nouveau trophée. Une étape sans `id` est nouvelle. */
+  /** `id` null : nouveau trophée. */
   trophySave: (id: string | null, body: TrophyText & { seen?: string }) => invoke<void>("trophy_save", { id, body }),
   /** `admin` : par la route de l'administrateur, sinon par celle de l'auteur. */
   trophyArchive: (id: string, archived: boolean, admin: boolean) => invoke<void>("trophy_archive", { id, archived, admin }),

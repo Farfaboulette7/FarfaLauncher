@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { open as openFiles } from "@tauri-apps/plugin-dialog";
 import { backend, errorMessage, GameShot, TrophiesView, Trophy, TrophyRequestStep } from "../api/backend";
 import { useCachedImage } from "../hooks/useCachedImage";
-import { myStep, openSteps } from "../hooks/useTrophies";
+import { canRequest, myState } from "../hooks/useTrophies";
 import { Choice } from "./Choice";
 import { Dialog } from "./Dialog";
 import { Preview, shotDate } from "./ScreenshotsTab";
@@ -17,7 +17,7 @@ const COMMENT_MAX = 500;
 const SHOWN = 12;
 
 const seconds = (s: GameShot) => Math.floor(new Date(s.date).getTime() / 1000);
-const asked = (step: string, shot: GameShot, comment: string, video: string | null): TrophyRequestStep => ({ step, shot: shot.id, file: shot.id ? null : shot.file, date: seconds(shot), comment: comment.trim(), video });
+const asked = (trophy: Trophy, shot: GameShot, comment: string, video: string | null): TrophyRequestStep => ({ step: trophy.steps[0].id, shot: shot.id, file: shot.id ? null : shot.file, date: seconds(shot), comment: comment.trim(), video });
 
 /** La capture choisie, en plein écran : pour vérifier que c'est la bonne. */
 function ZoomButton({ url }: { url: string | null }) {
@@ -134,23 +134,20 @@ function Comment({ trophy, value, onChange }: { trophy?: Trophy; value: string; 
   );
 }
 
-/** Étapes à demander, chacune avec sa capture. Trophée déjà obtenu : changement de photo. */
+/** Demande de validation d'un trophée. Déjà obtenu : changement de photo. */
 export function RequestDialog({ view, trophy, onClose }: { view: TrophiesView; trophy: Trophy; onClose: () => void }) {
   const obtained = !!view.data?.mine[trophy.id]?.obtained;
-  const steps = obtained ? trophy.steps : openSteps(view, trophy);
-  const single = trophy.steps.length === 1;
-  const [checked, setChecked] = useState<string[]>(steps.length === 1 ? [steps[0].id] : []);
-  const [shots, setShots] = useState<Record<string, GameShot>>({});
-  const [comments, setComments] = useState<Record<string, string>>({});
-  const [videos, setVideos] = useState<Record<string, string | null>>({});
+  const [shot, setShot] = useState<GameShot | null>(null);
+  const [comment, setComment] = useState("");
+  const [video, setVideo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const missing = checked.filter((id) => !shots[id]).length;
 
   function send() {
+    if (!shot) return;
     setBusy(true);
     backend
-      .trophyRequest(trophy.id, checked.map((id) => asked(id, shots[id], comments[id] ?? "", videos[id] ?? null)))
+      .trophyRequest(trophy.id, [asked(trophy, shot, comment, video)])
       .then(onClose)
       .catch((e) => {
         setError(errorMessage(e));
@@ -168,70 +165,43 @@ export function RequestDialog({ view, trophy, onClose }: { view: TrophiesView; t
           <button className="n-btn" onClick={onClose}>
             Annuler
           </button>
-          <button className="n-btn" disabled={busy || !checked.length || missing > 0} onClick={send}>
+          <button className="n-btn" disabled={busy || !shot} onClick={send}>
             Demander la validation
           </button>
         </>
       }
     >
       <p>
-        {obtained
-          ? "La nouvelle photo doit être validée. L'ancienne reste affichée en attendant."
-          : single
-            ? "Choisissez la capture qui montre votre réussite."
-            : "Cochez ce que vous avez réussi, avec une capture pour chaque étape."}{" "}
-        Les captures choisies vont sur le serveur, visibles par tous les joueurs.
+        {obtained ? "La nouvelle photo doit être validée. L'ancienne reste affichée en attendant." : "Choisissez la capture qui montre votre réussite."} La capture choisie va sur le serveur, visible par tous les joueurs.
       </p>
-      <ul className="trophy-steps">
-        {steps.map((s) => {
-          const on = checked.includes(s.id);
-          return (
-            <li key={s.id} className="trophy-ask">
-              {!single && (
-                <label className="n-check">
-                  <input type="checkbox" checked={on} onChange={() => setChecked(on ? checked.filter((c) => c !== s.id) : [...checked, s.id])} />
-                  <span>{s.text}</span>
-                </label>
-              )}
-              {on && (
-                <>
-                  {myStep(view, trophy, s.id).pending && <p className="n-notice">Une demande attend déjà : celle-ci la remplacera.</p>}
-                  <ShotPicker romId={trophy.rom} mine value={shots[s.id]?.url ?? null} onChange={(shot) => setShots((all) => ({ ...all, [s.id]: shot }))} />
-                  <VideoPicker view={view} value={videos[s.id] ?? null} onChange={(path) => setVideos((all) => ({ ...all, [s.id]: path }))} />
-                  <Comment trophy={trophy} value={comments[s.id] ?? ""} onChange={(v) => setComments({ ...comments, [s.id]: v })} />
-                </>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {missing > 0 && <p className="n-hint">{missing > 1 ? `Il manque ${missing} captures.` : "Il manque une capture."}</p>}
+      {myState(view, trophy).pending && <p className="n-notice">Une demande attend déjà : celle-ci la remplacera.</p>}
+      <ShotPicker romId={trophy.rom} mine value={shot?.url ?? null} onChange={setShot} />
+      <VideoPicker view={view} value={video} onChange={setVideo} />
+      <Comment trophy={trophy} value={comment} onChange={setComment} />
+      {!shot && <p className="n-hint">Il manque une capture.</p>}
       {error && <p className="n-alert">{error}</p>}
       <HelpLink at={obtained ? "photo" : "obtenir"} />
     </Dialog>
   );
 }
 
-/** « Proposer pour un trophée » : la capture est déjà choisie, reste le trophée et l'étape. */
+/** « Proposer pour un trophée » : la capture est déjà choisie, reste le trophée. */
 export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesView; romId: number; shot: GameShot; onClose: () => void }) {
-  const trophies = (view.data?.trophies ?? []).filter((t) => t.rom === romId && openSteps(view, t).length > 0);
+  const trophies = (view.data?.trophies ?? []).filter((t) => t.rom === romId && canRequest(view, t));
   const [trophyId, setTrophyId] = useState(trophies.length === 1 ? trophies[0].id : null);
-  const [stepId, setStepId] = useState<string | null>(null);
   const [comment, setComment] = useState("");
   const [video, setVideo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const trophy = trophies.find((t) => t.id === trophyId);
-  const steps = trophy ? openSteps(view, trophy) : [];
-  const step = steps.length === 1 ? steps[0].id : stepId;
-  const waiting = !!trophy && !!step && !!myStep(view, trophy, step).pending;
+  const waiting = !!trophy && !!myState(view, trophy).pending;
 
   function send() {
-    if (!trophy || !step) return;
+    if (!trophy) return;
     setBusy(true);
     backend
-      .trophyRequest(trophy.id, [asked(step, shot, comment, video)])
+      .trophyRequest(trophy.id, [asked(trophy, shot, comment, video)])
       .then(() => setSent(true))
       .catch((e) => {
         setError(errorMessage(e));
@@ -264,7 +234,7 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
           <button className="n-btn" onClick={onClose}>
             Annuler
           </button>
-          <button className="n-btn" disabled={busy || !step} onClick={send}>
+          <button className="n-btn" disabled={busy || !trophy} onClick={send}>
             {waiting ? "Remplacer la demande" : "Demander la validation"}
           </button>
         </>
@@ -280,28 +250,10 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
           value={trophyId ?? ""}
           placeholder="Choisir le trophée"
           options={trophies.map((t) => ({ value: t.id, label: t.title }))}
-          onChange={(v) => {
-            setTrophyId(v);
-            setStepId(null);
-          }}
+          onChange={setTrophyId}
         />
       ) : (
         <p>{trophy?.title}</p>
-      )}
-      {trophy && trophy.steps.length > 1 && (
-        <fieldset className="trophy-choice">
-          <legend className="n-label">Étape</legend>
-          <ul className="choice-list">
-            {steps.map((s) => (
-              <li key={s.id}>
-                <label>
-                  <input type="radio" name="step" checked={s.id === step} onChange={() => setStepId(s.id)} />
-                  {s.text}
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
       )}
       {waiting && <p className="n-notice">Une demande attend déjà : cette photo remplacera l'autre.</p>}
       <VideoPicker view={view} value={video} onChange={setVideo} />

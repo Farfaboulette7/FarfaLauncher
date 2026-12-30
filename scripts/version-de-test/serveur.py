@@ -109,7 +109,7 @@ def activite_neuve(etat):
 
 
 def trophees_neufs(etat):
-    """Trophées de départ : les 14 cartes, un trophée à étapes, un seul sur un autre jeu, et tous
+    """Trophées de départ : les 14 cartes, un seul sur un autre jeu, et tous
     les états possibles (Amarante, compte 2, les a presque tous)."""
     shutil.rmtree(TROPHEES.racine, ignore_errors=True)
     tous, jour, maintenant = jeux(), 86400, int(time.time())
@@ -126,8 +126,8 @@ def trophees_neufs(etat):
                                  "is_public": True, "created_at": date.isoformat()})
         return numero
 
-    def texte(jeu, titre, description, etapes=("",), rang=None):
-        return {"rom": jeu["id"], "game": jeu["name"], "title": titre, "description": description, "steps": [{"text": e} for e in etapes], "rank": rang}
+    def texte(jeu, titre, description, rang=None):
+        return {"rom": jeu["id"], "game": jeu["name"], "title": titre, "description": description, "steps": [{"text": ""}], "rank": rang}
 
     def creer(*quoi):
         return TROPHEES.creer(texte(*quoi))
@@ -140,9 +140,11 @@ def trophees_neufs(etat):
         if accepte is not None:
             return TROPHEES.trancher(1, ident, {"accept": accepte, "version": p["print"], "seen": seen, "message": message})[0]
 
-    def demander(compte, jeu, trophee, i, etape=0, commentaire="", accepte=None, message=""):
-        cle, ident = f"factice-{etat['suivant']:06}", trophee["steps"][etape]["id"]
-        TROPHEES.demander(compte, trophee["id"], {"key": cle, "steps": [{"step": ident, "shot": photo(compte, jeu, i), "date": maintenant - (20 - i) * jour, "comment": commentaire}]})
+    def demander(compte, jeu, trophee, i, commentaire="", accepte=None, message="", video=False):
+        cle, ident = f"factice-{etat['suivant']:06}", trophee["steps"][0]["id"]
+        TROPHEES.demander(compte, trophee["id"], {"key": cle, "steps": [{"step": ident, "shot": photo(compte, jeu, i), "date": maintenant - (20 - i) * jour, "comment": commentaire, "video": video}]})
+        if video:
+            TROPHEES.attacher_video(compte, trophee["id"], {"key": cle, "step": ident, "video": VIDEO})
         if accepte is not None:
             TROPHEES.decider(1, trophee["id"], {"account": compte, "step": ident, "key": cle, "accept": accepte, "message": message})
 
@@ -150,8 +152,8 @@ def trophees_neufs(etat):
         TROPHEES.accorder(1, trophee["id"], {"accounts": comptes, "step": trophee["steps"][0]["id"], "shot": capture, "date": maintenant - (20 - i) * jour})
 
     # Tous les rangs, et des trophées sans rang (d'avant la 1.5.6).
-    cartes = {nom: creer(bo3, nom, description, ("",), (*RANGS, None)[i % 5]) for i, (nom, description) in enumerate(CARTES)}
-    demander(2, bo3, cartes["Der Eisendrache"], 1, commentaire="À trois heures du matin, mais on l'a eue.", accepte=True, message="Bravo !")
+    cartes = {nom: creer(bo3, nom, description, (*RANGS, None)[i % 5]) for i, (nom, description) in enumerate(CARTES)}
+    demander(2, bo3, cartes["Der Eisendrache"], 1, commentaire="À trois heures du matin, mais on l'a eue.", accepte=True, message="Bravo !", video=True)
     demander(4, bo3, cartes["Der Eisendrache"], 5, accepte=True)
     demander(2, bo3, cartes["Kino der Toten"], 8, commentaire="Manche 31 au bout.")
     demander(2, bo3, cartes["Moon"], 9, accepte=False, message="On ne voit pas la fin de la quête. Vous avez une autre capture ?")
@@ -159,11 +161,9 @@ def trophees_neufs(etat):
     accorder([2, 3, 4, 5], cartes["Origins"], photo(5, bo3, 6), 6)
     demander(3, bo3, cartes["Shadows of Evil"], 7, accepte=True)
     demander(5, bo3, cartes["Revelations"], 10, commentaire="<b>Texte</b> avec des signes & des <balises>.")
-    grand = creer(autres[0], "Le grand tour", "Trois défis, dans l'ordre que vous voulez.", ("Finir le jeu en difficile", "Battre le boss caché", "Trouver tous les coffres"), "S")
-    demander(2, autres[0], grand, 2, accepte=True)
-    demander(2, autres[0], grand, 11, etape=1, commentaire="Au dixième essai.")
-    for etape in range(3):
-        demander(6, autres[0], grand, 4 + etape, etape=etape, commentaire="Commentaire privé d'Eglantine.", accepte=True)
+    grand = creer(autres[0], "Le grand tour", "Finissez le jeu en difficile, avec tous les coffres.", "S")
+    demander(2, autres[0], grand, 11, commentaire="Au dixième essai.")
+    demander(6, autres[0], grand, 6, commentaire="Commentaire privé d'Eglantine.", accepte=True)
     creer(autres[1], "Sans tomber une seule fois", "Traversez le premier niveau sans jamais tomber.")
     for i in (15, 16, 17, 18):  # de quoi demander ce trophée (images de l'aide, aide.mjs)
         photo(2, autres[1], i)
@@ -172,9 +172,9 @@ def trophees_neufs(etat):
     demander(3, autres[1], chute, 6, accepte=True)
     demander(4, autres[1], chute, 12, commentaire="Il me restait un point de vie.")
     demander(5, autres[1], chute, 13)
-    duo = proposer(2, texte(autres[0], "Le duo parfait", "À deux, sans perdre une seule vie.", ("Le premier monde", "Le dernier monde"), "A"), accepte=True)
-    demander(4, autres[0], duo, 14, etape=1)
-    proposer(2, {**duo, "description": "À deux, sans perdre une seule vie ni prendre de bonus.", "steps": [duo["steps"][0], {"text": "Le boss final"}], "rank": "S"}, trophee=duo)
+    duo = proposer(2, texte(autres[0], "Le duo parfait", "À deux, sans perdre une seule vie.", "A"), accepte=True)
+    demander(4, autres[0], duo, 14)
+    proposer(2, {**duo, "description": "À deux, sans perdre une seule vie ni prendre de bonus.", "rank": "S"}, trophee=duo)
     vite = proposer(3, texte(bo3, "Plus vite que la lumière", "Atteignez la manche 20 en moins de trente minutes.", rang="S"), accepte=True)
     demander(2, bo3, vite, 15, commentaire="28 minutes et 12 secondes.")
     demander(6, bo3, vite, 16, accepte=True)
@@ -183,7 +183,7 @@ def trophees_neufs(etat):
     proposer(2, texte(autres[2], "Le tour du monde", "Visitez les douze villes en une seule partie.", rang="C"))
     proposer(2, texte(bo3, "Être très fort", "Jouez vraiment bien."), accepte=False, message="Trop vague : comment le voir sur une photo ?")
     proposer(4, texte(bo3, "Sans <b>recharger</b>", "Une manche complète sans recharger une seule arme. @everyone"))
-    proposer(5, texte(autres[0], "Collection complète", "Montrez l'écran des objets.", ("Les armes", "Les armures", "Les reliques"), "A"))
+    proposer(5, texte(autres[0], "Collection complète", "Montrez l'écran des objets.", "A"))
 
 
 def jeux():
@@ -200,8 +200,8 @@ def lire():
         if TROPHEES:
             trophees_neufs(etat)
         ecrire(etat)
-    # Données d'avant les propositions, ou d'avant les rangs.
-    if TROPHEES and not ((TROPHEES.racine / "propositions.json").exists() and any("rank" in t for t in TROPHEES.vue_admin([])["trophies"])):
+    # Données d'avant les propositions, d'avant les rangs, ou avec des étapes (jusqu'à la 1.5.7).
+    if TROPHEES and not ((TROPHEES.racine / "propositions.json").exists() and any("rank" in t for t in TROPHEES.vue_admin([])["trophies"]) and all(len(t["steps"]) == 1 for t in TROPHEES.vue_admin([])["trophies"])):
         trophees_neufs(etat)
         ecrire(etat)
     if TROPHEES and "avis" not in etat:  # données d'avant l'activité

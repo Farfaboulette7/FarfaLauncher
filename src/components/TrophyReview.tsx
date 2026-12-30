@@ -43,22 +43,20 @@ export function trophyDate(secs: number): string {
 
 export const toInput = (secs: number) => localInput(new Date(secs * 1000).toISOString());
 export const toSeconds = (local: string) => Math.floor(new Date(local).getTime() / 1000);
-/** Nom d'une étape ; vide pour un trophée d'une seule étape. */
-export const stepName = (t: Trophy, step: string) => (t.steps.length > 1 ? (t.steps.find((s) => s.id === step)?.text ?? "Étape retirée") : "");
 
-export interface PendingStep {
+export interface PendingRequest {
   player: TrophyPlayer;
   trophy: Trophy;
   step: string;
   asked: TrophyAsked;
-  /** Date de réussite proposée. Nouvelle photo d'une étape validée : la date déjà validée. */
+  /** Date de réussite proposée. Nouvelle photo d'un trophée obtenu : la date déjà validée. */
   date: number;
-  /** Étape déjà validée : le joueur propose une autre photo. */
+  /** Trophée déjà obtenu : le joueur propose une autre photo. */
   photoOnly: boolean;
 }
 
 /** `admin` : peut corriger la date ; l'auteur, non. */
-export function RequestCard({ request, server, locked, run, admin }: { request: PendingStep; server: string; locked: boolean; run: Run; admin: boolean }) {
+export function RequestCard({ request, server, locked, run, admin }: { request: PendingRequest; server: string; locked: boolean; run: Run; admin: boolean }) {
   const { player, trophy, step, asked, photoOnly } = request;
   const [message, setMessage] = useState("");
   const [date, setDate] = useState(toInput(request.date));
@@ -93,7 +91,6 @@ export function RequestCard({ request, server, locked, run, admin }: { request: 
           {trophy.title}
           {trophy.game && <span className="n-hint"> {trophy.game}</span>}
         </p>
-        {stepName(trophy, step) && <p>Étape : {stepName(trophy, step)}</p>}
         {(trophy.updatedAt ?? 0) > asked.sentAt && <p className="n-notice">Le défi a changé depuis cette demande.</p>}
         {asked.comment && <p className="trophy-comment">{asked.comment}</p>}
         <VideoButton id={asked.video} />

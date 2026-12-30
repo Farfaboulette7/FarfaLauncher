@@ -4,7 +4,7 @@
 import { useRef, useState } from "react";
 import { backend, TrophiesView, Trophy } from "../api/backend";
 import { useReveal } from "../reveal";
-import { MyProposal, myProposals, myReviews, myStep, offeredTrophies, shotUrl, useTrophies } from "../hooks/useTrophies";
+import { MyProposal, myProposals, myReviews, myState, offeredTrophies, shotUrl, useTrophies } from "../hooks/useTrophies";
 import { Choice } from "./Choice";
 import { PlayerAvatar } from "./FriendsMenu";
 import { SubTabs } from "./SubTabs";
@@ -12,7 +12,7 @@ import { Opened, OpenedTrophy, playerOf, requestOf, Status, TrophyFrame, TrophyG
 import { HelpInvite, TrophyHelp } from "./TrophyHelp";
 import { NewTrophyButton, TrophyFormDialog } from "./TrophyForm";
 import { countByRank, rankLevel, RankSummary, RankTag } from "./TrophyRank";
-import { RequestCard, stepName, trophyDate, useRun } from "./TrophyReview";
+import { RequestCard, trophyDate, useRun } from "./TrophyReview";
 import { VideoUploads } from "./TrophyVideo";
 
 const RECENT = 6;
@@ -283,13 +283,11 @@ function Mine({ view, query, open }: Page) {
   const matching = data.trophies.filter((t) => found(query, t.title, t.game));
   const won = matching.filter((t) => data.mine[t.id]?.obtained).sort((a, b) => data.mine[b.id].obtained!.at - data.mine[a.id].obtained!.at);
   const recent = won.slice(0, RECENT).flatMap((trophy) => data.obtained.filter((o) => o.trophy === trophy.id && o.account === data.me).map((o) => ({ o, trophy })));
-  const asked = matching.flatMap((trophy) =>
-    trophy.steps.flatMap((s) => {
-      const state = myStep(view, trophy, s.id);
-      const request = state.pending ?? state.refused;
-      return request ? [{ trophy, step: s.id, state, request }] : [];
-    }),
-  );
+  const asked = matching.flatMap((trophy) => {
+    const state = myState(view, trophy);
+    const request = state.pending ?? state.refused;
+    return request ? [{ trophy, state, request }] : [];
+  });
   if (!won.length && !asked.length && !view.videos.length)
     return <p className="lib-empty">{query ? "Aucun trophée ne correspond." : "Vous n'avez pas encore de trophée. Ouvrez un défi dans « Tous », puis proposez votre capture."}</p>;
   return (
@@ -317,12 +315,11 @@ function Mine({ view, query, open }: Page) {
             Mes demandes<span className="lib-day-count">{asked.length}</span>
           </h3>
           <ul className="trophy-strip">
-            {asked.map(({ trophy, step, state, request }) => (
-              <li key={`${trophy.id}-${step}`}>
+            {asked.map(({ trophy, state, request }) => (
+              <li key={trophy.id}>
                 <button className="trophy-won" onClick={() => open({ trophy: trophy.id })}>
                   <TrophyFrame url={state.file ? `capture:${state.file}` : shotUrl(view.server, request.shot)} won={false} rank={trophy.rank} />
                   <strong className="trophy-title">{trophy.title}</strong>
-                  {stepName(trophy, step) && <span>{stepName(trophy, step)}</span>}
                   <span>
                     <span className={`inbox-status is-${state.pending && !state.local?.error ? "wait" : "error"}`}>{state.local?.error ? "Non envoyée" : state.pending ? "Pré-validé" : "Refusée"}</span>
                   </span>

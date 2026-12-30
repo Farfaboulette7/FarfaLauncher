@@ -11,10 +11,10 @@ import { Choice } from "./Choice";
 import { Dialog } from "./Dialog";
 import { PlayerAvatar } from "./FriendsMenu";
 import { SubTabs } from "./SubTabs";
-import { losses, Draft, NEW, TrophyForm, Versions } from "./TrophyForm";
+import { Draft, NEW, TrophyForm, Versions } from "./TrophyForm";
 import { RankTag } from "./TrophyRank";
 import { ShotPicker } from "./TrophyRequest";
-import { PendingStep, RequestCard, Run, stepName, toInput, toSeconds, trophyDate, useRun } from "./TrophyReview";
+import { PendingRequest, RequestCard, Run, toInput, toSeconds, trophyDate, useRun } from "./TrophyReview";
 import "./Trophies.css";
 import "./AdminTrophiesPanel.css";
 
@@ -61,21 +61,20 @@ export function AdminTrophiesPanel() {
 
 // ---------------------------------------------------------------- demandes
 
-/** Étapes en attente, la plus ancienne demande d'abord. */
-function pendingOf(data: TrophiesAdmin): PendingStep[] {
+/** Demandes en attente, la plus ancienne d'abord. */
+function pendingOf(data: TrophiesAdmin): PendingRequest[] {
   return data.players
     .flatMap((player) =>
-      data.trophies.flatMap((trophy) =>
-        trophy.steps.flatMap((s) => {
-          const state: TrophyStepState = player.progress[trophy.id]?.steps[s.id] ?? {};
-          return state.pending ? [{ player, trophy, step: s.id, asked: state.pending, date: state.valid?.at ?? state.pending.date, photoOnly: !!state.valid }] : [];
-        }),
-      ),
+      data.trophies.flatMap((trophy) => {
+        const step = trophy.steps[0].id;
+        const state: TrophyStepState = player.progress[trophy.id]?.steps[step] ?? {};
+        return state.pending ? [{ player, trophy, step, asked: state.pending, date: state.valid?.at ?? state.pending.date, photoOnly: !!state.valid }] : [];
+      }),
     )
     .sort((a, b) => a.asked.sentAt - b.asked.sentAt);
 }
 
-function Requests({ data, requests, proposals, server, locked, run }: { data: TrophiesAdmin; requests: PendingStep[]; proposals: TrophyProposal[]; server: string; locked: boolean; run: Run }) {
+function Requests({ data, requests, proposals, server, locked, run }: { data: TrophiesAdmin; requests: PendingRequest[]; proposals: TrophyProposal[]; server: string; locked: boolean; run: Run }) {
   return (
     <>
       {requests.length + proposals.length === 0 && <p>Aucune demande en attente.</p>}
@@ -106,7 +105,6 @@ function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; pr
   const [editing, setEditing] = useState<{ trophy?: Trophy } | null>(null);
   const trophy = proposal.edit ? data.trophies.find((t) => t.id === proposal.trophy) : undefined;
   const author = data.players.find((p) => p.id === proposal.author);
-  const lost = losses(data, trophy, proposal.steps);
   const decide = (accept: boolean) => void run(() => backend.trophyProposalDecide(proposal.id, { accept, version: proposal.print, seen: trophy?.print, message }));
   // Le jeu a pu être corrigé depuis par un administrateur : celui du trophée, pas celui de la proposition.
   const text = { ...proposal, ...(trophy && { rom: trophy.rom, game: trophy.game }) };
@@ -121,7 +119,6 @@ function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; pr
           locked={locked || moved}
           latest={text}
           known={data.trophies}
-          warn={(steps) => losses(data, trophy, steps)}
           onSave={(edit, version) => run(() => backend.trophyProposalDecide(proposal.id, { accept: true, version: version ?? "", seen: editing.trophy?.print, message, edit }))}
           onClose={() => setEditing(null)}
         />
@@ -155,16 +152,8 @@ function ProposalCard({ data, proposal, locked, run }: { data: TrophiesAdmin; pr
           <strong>{proposal.title}</strong>
           {proposal.rank ? <RankTag rank={proposal.rank} word /> : <span className="n-hint">Sans rang</span>}
           {proposal.description && <p className="trophy-full">{proposal.description}</p>}
-          {proposal.steps.length > 1 && (
-            <ol className="trophy-plain-steps">
-              {proposal.steps.map((s, i) => (
-                <li key={s.id ?? i}>{s.text}</li>
-              ))}
-            </ol>
-          )}
         </>
       )}
-      {lost && <p className="n-alert">{lost}</p>}
       <label className="n-field">
         <span className="n-label">Message au joueur (facultatif)</span>
         <input className="n-input" maxLength={500} value={message} disabled={locked} onChange={(e) => setMessage(e.target.value)} />
@@ -193,13 +182,13 @@ function History({ data }: { data: TrophiesAdmin }) {
       <ul className="trophy-history">
         {rows.map((d, i) => {
           const trophy = data.trophies.find((t) => t.id === d.trophy);
-          const step = trophy && d.step && stepName(trophy, d.step);
           return (
             <li key={i}>
               <span className="n-hint">{trophyDate(d.at)}</span>
               <span>
                 {data.players.find((p) => p.id === d.account)?.username ?? "Compte supprimé"}, {d.title ?? trophy?.title ?? "trophée retiré"}
-                {step && ` (${step})`} : {d.action}
+{" : "}
+                {d.action}
                 {d.by !== undefined && d.by !== d.account && ` par ${authorName(data, d.by)}`}
                 {d.message && `. « ${d.message} »`}
               </span>
@@ -231,7 +220,6 @@ function TrophyList({ data, locked, run }: { data: TrophiesAdmin; locked: boolea
         heading={draft.id ? "Modifier le trophée" : "Nouveau trophée"}
         locked={locked}
         latest={edited}
-        warn={(steps) => losses(data, edited, steps)}
         onSave={(text, seen) => run(() => backend.trophySave(draft.id, { ...text, seen }))}
         onClose={() => setDraft(null)}
       />
@@ -269,7 +257,6 @@ function TrophyList({ data, locked, run }: { data: TrophiesAdmin; locked: boolea
               <span className="n-hint">
                 {!t.rank && "Sans rang. "}
                 {t.game}
-                {t.steps.length > 1 && `, ${t.steps.length} étapes`}
                 {t.author ? `. ${t.origin === "player" ? "Proposé" : "Créé"} par ${authorName(data, t.author)}` : ". Créé par un administrateur"}
               </span>
             </div>
@@ -290,8 +277,8 @@ function TrophyList({ data, locked, run }: { data: TrophiesAdmin; locked: boolea
               <button
                 className="n-btn n-btn--sm"
                 disabled={locked}
-                // Sans identifiants : les validations restent sur l'original.
-                onClick={() => setDraft({ ...t, id: null, print: undefined, title: `${t.title} (copie)`, steps: t.steps.map((s) => ({ text: s.text })) })}
+                // Sans l'identifiant : les validations restent sur l'original.
+                onClick={() => setDraft({ ...t, id: null, print: undefined, title: `${t.title} (copie)`, steps: NEW.steps })}
               >
                 Dupliquer
               </button>
@@ -310,18 +297,17 @@ function TrophyList({ data, locked, run }: { data: TrophiesAdmin; locked: boolea
 
 interface Grant {
   trophy: Trophy;
-  step: string;
   accounts: number[];
   shot: number | null;
   at: number;
-  /** Correction d'une validation : le joueur et l'étape sont fixés. */
+  /** Correction d'une validation : le joueur est fixé. */
   fixed: boolean;
 }
 
 function Players({ data, server, locked, run }: { data: TrophiesAdmin; server: string; locked: boolean; run: Run }) {
   const [id, setId] = useState<number | null>(data.players[0]?.id ?? null);
   const [grant, setGrant] = useState<Grant | null>(null);
-  const [cancel, setCancel] = useState<{ trophy: Trophy; step: string } | null>(null);
+  const [cancel, setCancel] = useState<Trophy | null>(null);
   const player = data.players.find((p) => p.id === id);
   const trophies = data.trophies.filter((t) => !t.archived || player?.progress[t.id]);
   const now = Math.floor(Date.now() / 1000);
@@ -333,7 +319,7 @@ function Players({ data, server, locked, run }: { data: TrophiesAdmin; server: s
         <button
           className="n-btn n-btn--sm"
           disabled={locked || !first}
-          onClick={() => first && setGrant({ trophy: first, step: first.steps[0].id, accounts: [], shot: null, at: now, fixed: false })}
+          onClick={() => first && setGrant({ trophy: first, accounts: [], shot: null, at: now, fixed: false })}
         >
           Accorder à plusieurs joueurs
         </button>
@@ -354,18 +340,12 @@ function Players({ data, server, locked, run }: { data: TrophiesAdmin; server: s
                   {progress?.obtained && <span className="inbox-status is-done">Obtenu</span>}
                   <span className="n-hint">{t.game}</span>
                 </div>
-                <ul className="trophy-player-steps">
-                  {t.steps.map((s) => (
-                    <PlayerStep
-                      key={s.id}
-                      name={stepName(t, s.id)}
-                      state={progress?.steps[s.id] ?? {}}
-                      locked={locked}
-                      onGrant={(valid) => setGrant({ trophy: t, step: s.id, accounts: [player.id], shot: valid?.shot ?? null, at: valid?.at ?? now, fixed: true })}
-                      onCancel={() => setCancel({ trophy: t, step: s.id })}
-                    />
-                  ))}
-                </ul>
+                <PlayerState
+                  state={progress?.steps[t.steps[0].id] ?? {}}
+                  locked={locked}
+                  onGrant={(valid) => setGrant({ trophy: t, accounts: [player.id], shot: valid?.shot ?? null, at: valid?.at ?? now, fixed: true })}
+                  onCancel={() => setCancel(t)}
+                />
               </li>
             );
           })}
@@ -387,7 +367,7 @@ function Players({ data, server, locked, run }: { data: TrophiesAdmin; server: s
                     disabled={locked}
                     onClick={() => {
                       setCancel(null);
-                      void run(() => backend.trophyCancel(cancel.trophy.id, player.id, cancel.step));
+                      void run(() => backend.trophyCancel(cancel.id, player.id, cancel.steps[0].id));
                     }}
                   >
                     Annuler la validation
@@ -396,7 +376,7 @@ function Players({ data, server, locked, run }: { data: TrophiesAdmin; server: s
               }
             >
               <p>
-                {player.username} n'aura plus « {cancel.trophy.title} » tant que {cancel.trophy.steps.length > 1 ? "cette étape ne sera" : "le défi ne sera"} pas validé de nouveau. Son commentaire et le lien vers sa photo sont effacés, pas la capture.
+                {player.username} n'aura plus « {cancel.title} » tant que le défi ne sera pas validé de nouveau. Son commentaire et le lien vers sa photo sont effacés, pas la capture.
               </p>
             </Dialog>
           )}
@@ -407,14 +387,13 @@ function Players({ data, server, locked, run }: { data: TrophiesAdmin; server: s
   );
 }
 
-function PlayerStep({ name, state, locked, onGrant, onCancel }: { name: string; state: TrophyStepState; locked: boolean; onGrant: (valid?: { shot: number | null; at: number }) => void; onCancel: () => void }) {
+function PlayerState({ state, locked, onGrant, onCancel }: { state: TrophyStepState; locked: boolean; onGrant: (valid?: { shot: number | null; at: number }) => void; onCancel: () => void }) {
   const { valid, pending, refused } = state;
-  const text: ReactNode = valid ? `Validée le ${trophyDate(valid.at)}${valid.shot ? "" : ", sans photo"}` : pending ? "En attente" : refused ? "Refusée" : "Pas encore demandée";
+  const text: ReactNode = valid ? `Validé le ${trophyDate(valid.at)}${valid.shot ? "" : ", sans photo"}` : pending ? "En attente" : refused ? "Refusé" : "Pas encore demandé";
   return (
-    <li>
+    <div className="trophy-player-state">
       <span className={`trophy-mark${valid ? " is-done" : ""}`} aria-hidden="true" />
       <span className="trophy-text">
-        {name && <span>{name}</span>}
         <span className="n-hint">
           {text}
           {valid && pending && ". Nouvelle photo en attente"}
@@ -428,25 +407,25 @@ function PlayerStep({ name, state, locked, onGrant, onCancel }: { name: string; 
           Annuler la validation
         </button>
       )}
-    </li>
+    </div>
   );
 }
 
-/** Accorde une étape à un ou plusieurs joueurs (même photo de groupe, ou sans photo), ou corrige
+/** Accorde un trophée à un ou plusieurs joueurs (même photo de groupe, ou sans photo), ou corrige
  *  la date et la photo d'une validation. */
 function GrantDialog({ data, server, grant, run, onClose }: { data: TrophiesAdmin; server: string; grant: Grant; run: Run; onClose: () => void }) {
   const [form, setForm] = useState(grant);
   const [date, setDate] = useState(toInput(grant.at));
   const [failed, setFailed] = useState(false);
   const { trophy, shot } = form;
-  // À plusieurs : ceux qui ont déjà l'étape gardent leur photo (elle se corrige joueur par joueur).
-  const done = data.players.filter((p) => !grant.fixed && p.progress[trophy.id]?.steps[form.step]?.valid).map((p) => p.id);
+  // À plusieurs : ceux qui ont déjà le trophée gardent leur photo (elle se corrige joueur par joueur).
+  const done = data.players.filter((p) => !grant.fixed && p.progress[trophy.id]?.steps[trophy.steps[0].id]?.valid).map((p) => p.id);
   const accounts = form.accounts.filter((id) => !done.includes(id));
   const toggle = (id: number) => setForm({ ...form, accounts: accounts.includes(id) ? accounts.filter((a) => a !== id) : [...accounts, id] });
   async function save() {
     // Date non touchée : gardée à la seconde près.
     const at = date === toInput(grant.at) ? grant.at : toSeconds(date);
-    if (await run(() => backend.trophyGrant(trophy.id, { accounts, step: form.step, shot, date: at }))) onClose();
+    if (await run(() => backend.trophyGrant(trophy.id, { accounts, step: trophy.steps[0].id, shot, date: at }))) onClose();
     else setFailed(true);
   }
   return (
@@ -476,16 +455,10 @@ function GrantDialog({ data, server, grant, run, onClose }: { data: TrophiesAdmi
               onChange={(id) => {
                 const next = data.trophies.find((t) => t.id === id);
                 // La photo choisie était celle d'un autre jeu.
-                if (next) setForm({ ...form, trophy: next, step: next.steps[0].id, shot: next.rom === trophy.rom ? shot : null });
+                if (next) setForm({ ...form, trophy: next, shot: next.rom === trophy.rom ? shot : null });
               }}
             />
           </div>
-          {trophy.steps.length > 1 && (
-            <div className="n-field">
-              <span className="n-label">Étape</span>
-              <Choice value={form.step} placeholder="Étape" options={trophy.steps.map((s) => ({ value: s.id, label: s.text }))} onChange={(step) => setForm({ ...form, step })} />
-            </div>
-          )}
           <fieldset className="trophy-choice">
             <legend className="n-label">Joueurs</legend>
             <div className="trophy-checks">
@@ -502,7 +475,6 @@ function GrantDialog({ data, server, grant, run, onClose }: { data: TrophiesAdmi
           </fieldset>
         </>
       )}
-      {grant.fixed && stepName(trophy, form.step) && <p>{stepName(trophy, form.step)}</p>}
       <label className="n-field">
         <span className="n-label">Réussi le</span>
         <input className="n-input" type="datetime-local" value={date} max={toInput(Math.floor(Date.now() / 1000))} onChange={(e) => setDate(e.target.value)} />

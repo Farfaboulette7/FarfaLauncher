@@ -1,21 +1,21 @@
 // Trophées : l'album souvenir. Un défi réussi porte la photo du moment (une capture de RomM) ;
 // sinon, l'icône par défaut. Rien à voir avec l'onglet « Succès » (RetroAchievements).
 // - `GameTrophies` : onglet Trophées d'un jeu (celui de la bibliothèque : `TrophiesTab.tsx`) ;
-// - `TrophyDialog` : un trophée ouvert (étapes, photos, qui l'a) ;
+// - `TrophyDialog` : un trophée ouvert (photo, vidéo, qui l'a) ;
 // - `TrophyNews` : rappel des décisions reçues et des demandes à valider.
 // Textes des joueurs et des administrateurs : toujours du texte, jamais du HTML.
 import { PointerEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { backend, errorMessage, TrophiesView, Trophy, TrophyDisplay, TrophyObtained, TrophyPlayer, TrophyRank, TrophyReview } from "../api/backend";
 import { useCachedImage } from "../hooks/useCachedImage";
-import { decidedAt, lastDecision, MyStep, myProposals, myReviews, myStep, offeredTrophies, openSteps, shotUrl, useTrophies } from "../hooks/useTrophies";
+import { decidedAt, lastDecision, MyState, myProposals, myReviews, myState, offeredTrophies, canRequest, shotUrl, useTrophies } from "../hooks/useTrophies";
 import { Dialog } from "./Dialog";
 import { PlayerAvatar } from "./FriendsMenu";
 import { Lightbox } from "./Lightbox";
 import { NewTrophyButton, TrophyFormDialog } from "./TrophyForm";
 import { RankTag } from "./TrophyRank";
 import { RequestDialog } from "./TrophyRequest";
-import { PendingStep, RequestCard, trophyDate, useRun } from "./TrophyReview";
+import { PendingRequest, RequestCard, trophyDate, useRun } from "./TrophyReview";
 import { VideoButton, VideoUploads } from "./TrophyVideo";
 import "./Trophies.css";
 
@@ -67,17 +67,10 @@ export function TrophyFrame({ url, crop = CENTER, won, tag = false, rank, word }
   );
 }
 
-/** Photo et recadrage montrés pour un trophée obtenu : ceux du joueur, sinon la dernière étape. */
-function shownPhoto(o: TrophyObtained): { shot: number | null; crop?: TrophyDisplay } {
-  const chosen = o.display && o.steps.find((s) => s.step === o.display!.step && s.shot);
-  if (chosen) return { shot: chosen.shot, crop: o.display! };
-  return { shot: [...o.steps].reverse().find((s) => s.shot)?.shot ?? null };
-}
-
 function ObtainedFrame({ view, obtained, tag, word }: { view: TrophiesView; obtained: TrophyObtained; tag?: boolean; word?: boolean }) {
-  const { shot, crop } = shownPhoto(obtained);
+  const shot = obtained.steps[0]?.shot;
   const rank = view.data!.trophies.find((t) => t.id === obtained.trophy)?.rank;
-  return <TrophyFrame url={shotUrl(view.server, shot)} crop={crop} won tag={tag} rank={rank} word={word} />;
+  return <TrophyFrame url={shotUrl(view.server, shot)} crop={obtained.display ?? undefined} won tag={tag} rank={rank} word={word} />;
 }
 
 export type Opened = { trophy: string; player?: number } | null;
@@ -97,7 +90,7 @@ function rarity(won: number, accounts?: number): string {
 }
 
 /** Demande à valider, avec son trophée et son joueur. */
-export function requestOf(view: TrophiesView, r: TrophyReview): PendingStep[] {
+export function requestOf(view: TrophiesView, r: TrophyReview): PendingRequest[] {
   const trophy = view.data!.trophies.find((t) => t.id === r.trophy);
   return trophy ? [{ player: playerOf(view, r.account), trophy, step: r.step, asked: r, date: r.at ?? r.date, photoOnly: r.at !== null }] : [];
 }
@@ -196,8 +189,6 @@ export function GameTrophies({ romId, name }: { romId: number; name: string }) {
 
 // ---------------------------------------------------------------- trophée ouvert
 
-const STATES: Record<string, string> = { valid: "Validée", pending: "Pré-validé", refused: "Refusée" };
-
 /** Album d'un trophée : ma progression, ou les photos d'un autre joueur qui l'a. */
 function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; trophy: Trophy; player?: number; onClose: () => void }) {
   const me = view.data!.me;
@@ -217,19 +208,23 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
   const restorable = admin || trophy.archivedBy !== "admin";
   const winners = view.data!.obtained.filter((o) => o.trophy === trophy.id);
   const obtained = winners.find((o) => o.account === who);
-  const single = trophy.steps.length === 1;
   const mine = who === me;
 
-  const steps = trophy.steps.map((s) => {
-    const own: MyStep = mine ? myStep(view, trophy, s.id) : {};
-    const won = obtained?.steps.find((x) => x.step === s.id);
-    const url = shotUrl(view.server, won?.shot ?? own.valid?.shot);
-    const newUrl = own.pending ? (own.file ? `capture:${own.file}` : shotUrl(view.server, own.pending.shot)) : null;
-    return { ...s, own, video: won?.video ?? own.valid?.video, at: won?.at ?? own.valid?.at, comment: own.valid?.comment, by: own.valid?.by && inline(view, own.valid.by), refusedBy: own.refused?.by && inline(view, own.refused.by), url, newUrl };
-  });
-  const urls = steps.flatMap((s) => [s.url, s.newUrl]).filter((u): u is string => !!u);
+  const own: MyState = mine ? myState(view, trophy) : {};
+  const won = obtained?.steps[0];
+  const state: Achievement = {
+    own,
+    done: !!(won ?? own.valid),
+    comment: own.valid?.comment,
+    video: won?.video ?? own.valid?.video,
+    by: own.valid?.by && inline(view, own.valid.by),
+    refusedBy: own.refused?.by && inline(view, own.refused.by),
+    url: shotUrl(view.server, won?.shot ?? own.valid?.shot),
+    newUrl: own.pending ? (own.file ? `capture:${own.file}` : shotUrl(view.server, own.pending.shot)) : null,
+  };
+  const urls = [state.url, state.newUrl].filter((u): u is string => !!u);
   const errors = view.waiting.filter((w) => mine && w.trophy === trophy.id && w.error);
-  const canAsk = mine && (!!obtained || openSteps(view, trophy).length > 0);
+  const canAsk = mine && (!!obtained || canRequest(view, trophy));
 
   return (
     <Dialog
@@ -248,14 +243,14 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
               {trophy.archived ? "Remettre en service" : "Archiver"}
             </button>
           )}
-          {mine && obtained?.steps.some((s) => s.shot) && (
+          {mine && obtained?.steps[0]?.shot && (
             <button className="n-btn" disabled={view.offline} onClick={() => setFraming(true)}>
               Régler le cadre
             </button>
           )}
           {canAsk && (
             <button className="n-btn" onClick={() => setAsking(true)}>
-              {obtained ? (!obtained.steps.some((s) => s.shot) ? "Ajouter une photo" : single ? "Changer la photo" : "Changer une photo") : "Demander la validation"}
+              {obtained ? (obtained.steps[0]?.shot ? "Changer la photo" : "Ajouter une photo") : "Demander la validation"}
             </button>
           )}
           <button className="n-btn" onClick={onClose}>
@@ -267,8 +262,8 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
       <div className="trophy-head">
         {!obtained ? (
           <TrophyFrame url={null} won={false} rank={trophy.rank} />
-        ) : single && steps[0].url ? (
-          <AlbumPhoto url={steps[0].url} label="Voir la photo en grand" onClick={setZoomed} frame={<ObtainedFrame view={view} obtained={obtained} word />} />
+        ) : state.url ? (
+          <AlbumPhoto url={state.url} label="Voir la photo en grand" onClick={setZoomed} frame={<ObtainedFrame view={view} obtained={obtained} word />} />
         ) : (
           <ObtainedFrame view={view} obtained={obtained} word />
         )}
@@ -278,7 +273,7 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
           {obtained && (
             <p>
               {mine ? "Obtenu" : `Obtenu par ${playerOf(view, who).username}`} le {trophyDate(obtained.at)}
-              {single && steps[0].by && `, validé par ${steps[0].by}`}
+              {state.by && `, validé par ${state.by}`}
             </p>
           )}
           <p className="n-hint">{rarity(winners.length, view.data!.accounts)}</p>
@@ -315,11 +310,7 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
 
       {mine && <VideoUploads view={view} trophy={trophy.id} />}
 
-      <ol className="trophy-album">
-        {steps.map((s) => (
-          <StepRow key={s.id} step={s} single={single} onOpen={setZoomed} />
-        ))}
-      </ol>
+      <Details state={state} onOpen={setZoomed} />
 
       {winners.length > 0 && (
         <section>
@@ -374,10 +365,11 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
   );
 }
 
-interface AlbumStep {
-  text: string;
-  own: MyStep;
-  at?: number;
+/** Ma réussite, ou celle du joueur ouvert. */
+interface Achievement {
+  own: MyState;
+  /** Déjà validée. */
+  done: boolean;
   comment?: string;
   video?: string;
   /** Qui a validé, qui a refusé (le joueur ouvert, c'est soi). */
@@ -387,37 +379,34 @@ interface AlbumStep {
   newUrl: string | null;
 }
 
-function StepRow({ step, single, onOpen }: { step: AlbumStep; single: boolean; onOpen: (url: string) => void }) {
-  const { own } = step;
-  const state = own.pending ? "pending" : own.refused ? "refused" : step.at ? "valid" : null;
+/** Sous l'en-tête, qui montre déjà la photo et la date : la demande en cours, le commentaire, la réponse, la vidéo. */
+function Details({ state, onOpen }: { state: Achievement; onOpen: (url: string) => void }) {
+  const { own, done } = state;
   const asked = own.pending ?? own.refused;
-  // Une seule étape : l'en-tête montre déjà la photo et la date.
-  if (single && !asked && !step.comment && !step.video && !own.valid?.message) return null;
+  const comment = state.comment || (!done && asked?.comment);
+  const answer = own.refused?.message || own.valid?.message;
+  if (!asked && !comment && !state.video && !answer) return null;
   return (
-    <li>
-      {!single && <span className={`trophy-mark${step.at ? " is-done" : ""}`} aria-hidden="true" />}
+    <div className="trophy-album">
       <div className="trophy-text">
-        {!single && <span>{step.text}</span>}
-        {state && state !== "valid" && (
+        {asked && (
           <span>
-            <span className={`inbox-status is-${state === "refused" ? "error" : "wait"}`}>{step.at ? `Nouvelle photo ${state === "refused" ? "refusée" : "en attente"}` : STATES[state]}</span>
+            <span className={`inbox-status is-${own.pending ? "wait" : "error"}`}>{done ? `Nouvelle photo ${own.pending ? "en attente" : "refusée"}` : own.pending ? "Pré-validé" : "Refusée"}</span>
             {own.local && !own.local.error && <span className="n-hint"> Elle partira au retour du serveur.</span>}
           </span>
         )}
-        {step.at && !single && <span className="n-hint">{trophyDate(step.at)}{step.by && `, validée par ${step.by}`}</span>}
-        {(step.comment || (!step.at && asked?.comment)) && <p className="trophy-comment">{step.comment || asked?.comment}</p>}
-        {(own.refused?.message || own.valid?.message) && <p className="trophy-comment">Réponse : {own.refused?.message || own.valid?.message}</p>}
-        <VideoButton id={step.video} />
-        <VideoButton id={own.pending?.video} label={step.video ? "Voir la nouvelle vidéo" : "Voir la vidéo"} />
-        {step.refusedBy && <p className="n-hint">Refusée par {step.refusedBy}</p>}
+        {comment && <p className="trophy-comment">{comment}</p>}
+        {answer && <p className="trophy-comment">Réponse : {answer}</p>}
+        <VideoButton id={state.video} />
+        <VideoButton id={own.pending?.video} label={state.video ? "Voir la nouvelle vidéo" : "Voir la vidéo"} />
+        {state.refusedBy && <p className="n-hint">Refusée par {state.refusedBy}</p>}
       </div>
-      {step.url && !(single && step.at) && <AlbumPhoto url={step.url} label="Voir la photo en grand" onClick={onOpen} />}
-      {step.newUrl && <AlbumPhoto url={step.newUrl} label="Voir la photo en attente" onClick={onOpen} />}
-    </li>
+      {state.newUrl && <AlbumPhoto url={state.newUrl} label="Voir la photo en attente" onClick={onOpen} />}
+    </div>
   );
 }
 
-/** Photo d'une étape, dans son cadre s'il est donné ; disparue de RomM : le cadre seul, sans erreur. */
+/** Photo d'une réussite, dans son cadre s'il est donné ; disparue de RomM : le cadre seul, sans erreur. */
 function AlbumPhoto({ url, label, onClick, frame }: { url: string; label: string; onClick: (url: string) => void; frame?: ReactNode }) {
   const { src } = useCachedImage(url);
   if (!src) return frame ?? null;
@@ -428,16 +417,13 @@ function AlbumPhoto({ url, label, onClick, frame }: { url: string; label: string
   );
 }
 
-/** Choix de la photo du cadre, puis sa position et son zoom : boutons (manette) ou glisser. */
+/** Position et zoom de la photo du cadre : boutons (manette) ou glisser. */
 function FrameDialog({ view, trophy, obtained, onClose }: { view: TrophiesView; trophy: Trophy; obtained: TrophyObtained; onClose: () => void }) {
-  const photos = obtained.steps.filter((s) => s.shot);
-  const [crop, setCrop] = useState<TrophyDisplay>(() =>
-    obtained.display && photos.some((p) => p.step === obtained.display!.step) ? obtained.display : { step: photos[photos.length - 1].step, ...CENTER },
-  );
+  const { step, shot } = obtained.steps[0];
+  const [crop, setCrop] = useState<TrophyDisplay>(obtained.display ?? { step, ...CENTER });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const drag = useRef<{ x: number; y: number } | null>(null);
-  const shot = photos.find((p) => p.step === crop.step)?.shot;
   const within = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
   const move = (dx: number, dy: number, dz = 0) => setCrop((c) => ({ ...c, x: within(c.x + dx, 0, 100), y: within(c.y + dy, 0, 100), zoom: within(c.zoom + dz, 1, 4) }));
   const onMove = (e: PointerEvent<HTMLDivElement>) => {
@@ -499,25 +485,10 @@ function FrameDialog({ view, trophy, obtained, onClose }: { view: TrophiesView; 
             {sign}
           </button>
         ))}
-        <button className="n-btn n-btn--sm" onClick={() => setCrop({ step: crop.step, ...CENTER })}>
+        <button className="n-btn n-btn--sm" onClick={() => setCrop({ step, ...CENTER })}>
           Recentrer
         </button>
       </div>
-      {photos.length > 1 && (
-        <fieldset className="trophy-choice">
-          <legend className="n-label">Photo</legend>
-          <ul className="choice-list">
-            {photos.map((p) => (
-              <li key={p.step}>
-                <label>
-                  <input type="radio" name="photo" checked={p.step === crop.step} onChange={() => setCrop({ step: p.step, ...CENTER })} />
-                  {trophy.steps.find((s) => s.id === p.step)?.text}
-                </label>
-              </li>
-            ))}
-          </ul>
-        </fieldset>
-      )}
       {error && <p className="n-alert">{error}</p>}
     </Dialog>
   );
@@ -529,7 +500,7 @@ function FrameDialog({ view, trophy, obtained, onClose }: { view: TrophiesView; 
 const seenKey = (view: TrophiesView) => `farfa.trophiesSeen|${view.server}|${view.data!.me}`;
 
 /** Dernière réponse reçue (secondes). */
-const lastAnswer = (view: TrophiesView) => Math.max(lastDecision(view.data!.mine), ...(view.data!.proposals ?? []).map((p) => p.decidedAt ?? 0), ...view.data!.lost.map((l) => l.at));
+const lastAnswer = (view: TrophiesView) => Math.max(lastDecision(view.data!.mine), ...(view.data!.proposals ?? []).map((p) => p.decidedAt ?? 0));
 /** Dernier événement (secondes) dont le joueur peut être prévenu. */
 const lastNews = (view: TrophiesView) => Math.max(lastAnswer(view), ...myReviews(view).map((r) => r.sentAt));
 
@@ -541,7 +512,7 @@ interface News {
 
 /** Ce qui est arrivé depuis `seen` : demandes à valider d'abord, puis les réponses reçues. */
 function newsSince(view: TrophiesView, seen: number): News[] {
-  const { mine, trophies, lost, proposals = [], me } = view.data!;
+  const { mine, trophies, proposals = [], me } = view.data!;
   const titleOf = (id: string) => trophies.find((t) => t.id === id)?.title ?? "";
   const reviews = myReviews(view)
     .filter((r) => r.sentAt > seen && r.account !== me)
@@ -550,7 +521,7 @@ function newsSince(view: TrophiesView, seen: number): News[] {
     const p = mine[t.id];
     const recent = Object.values(p?.steps ?? {}).filter((s) => decidedAt(s) > seen);
     if (!recent.length) return [];
-    const text = p.obtained && p.obtained.since > seen ? "Trophée obtenu" : recent.some((s) => s.refused) ? "Demande refusée" : p.obtained ? "Photo validée" : "Étape validée";
+    const text = p.obtained && p.obtained.since > seen ? "Trophée obtenu" : recent.some((s) => s.refused) ? "Demande refusée" : "Photo validée";
     return [{ trophy: t.id, text: `${text} : ${t.title}` }];
   });
   const answers = proposals
@@ -559,8 +530,7 @@ function newsSince(view: TrophiesView, seen: number): News[] {
       if (p.status === "refused") return { text: `${p.edit ? "Modification refusée" : "Proposition refusée"} : ${p.title}` };
       return { text: `${p.edit ? "Modification acceptée" : "Votre trophée est publié"} : ${titleOf(p.trophy ?? "") || p.title}`, trophy: p.trophy ?? undefined };
     });
-  const gone = [...new Map(lost.filter((l) => l.at > seen).map((l) => [l.trophy, l.title]))].map(([id, title]) => ({ text: `Le défi « ${titleOf(id) || title} » a changé, une étape que vous aviez demandée a disparu`, trophy: id }));
-  return [...[...new Set(reviews)].map((text) => ({ text })), ...decisions, ...answers, ...gone];
+  return [...[...new Set(reviews)].map((text) => ({ text })), ...decisions, ...answers];
 }
 
 /** Rappel en haut de la bibliothèque : demande à valider, trophée obtenu, réponse reçue… */

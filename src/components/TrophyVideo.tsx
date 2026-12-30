@@ -3,9 +3,8 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { open as openFiles } from "@tauri-apps/plugin-dialog";
 import { backend, errorMessage, formatSize, TrophiesView, TrophyVideo } from "../api/backend";
-import { LINUX } from "../audioGuard";
 import { reloadTrophies } from "../hooks/useTrophies";
-import { stepName } from "./TrophyReview";
+import { setMusicPaused } from "../music";
 import "./TrophyVideo.css";
 
 const EXTENSIONS = ["mp4", "mkv", "webm", "mov", "m4v", "avi", "wmv", "flv"];
@@ -42,17 +41,15 @@ export function VideoPicker({ view, value, onChange }: { view: TrophiesView; val
   );
 }
 
-/** Bouton qui ouvre la vidéo dans le launcher. Sous Linux, dans le navigateur : WebKitGTK n'y a pas toujours de quoi lire le son de YouTube, la fenêtre reste noire. */
+/** Bouton qui ouvre la vidéo dans le launcher. */
 export function VideoButton({ id, label = "Voir la vidéo" }: { id?: string; label?: string }) {
   const [playing, setPlaying] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   if (!id) return null;
   return (
     <div>
-      <button className="n-btn n-btn--sm" onClick={() => (LINUX ? void backend.videoOpen(id).catch((e) => setError(errorMessage(e))) : setPlaying(true))}>
+      <button className="n-btn n-btn--sm" onClick={() => setPlaying(true)}>
         {label}
       </button>
-      {error && <p className="n-alert">{error}</p>}
       {playing && <Player id={id} onClose={() => setPlaying(false)} />}
     </div>
   );
@@ -67,6 +64,11 @@ function Player({ id, onClose }: { id: string; onClose: () => void }) {
       .then(setPage)
       .catch((e) => setError(errorMessage(e)));
   }, [id]);
+  // La musique du launcher se tait pendant la vidéo, puis reprend au même endroit.
+  useEffect(() => {
+    setMusicPaused(true);
+    return () => setMusicPaused(false);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -76,14 +78,12 @@ function Player({ id, onClose }: { id: string; onClose: () => void }) {
     <div className="lightbox trophy-player-box" role="dialog" aria-modal="true" aria-label="Vidéo" onClick={(e) => e.target === e.currentTarget && onClose()}>
       {page ? <iframe src={page} title="Vidéo" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen /> : !error && <span className="n-spinner" />}
       {error && <p className="n-alert">{error}</p>}
-      <div className="shot-picker-actions">
-        <button className="n-btn n-btn--sm" autoFocus onClick={onClose}>
-          Fermer
-        </button>
-        <button className="n-btn n-btn--sm" onClick={() => backend.videoOpen(id).then(onClose, (e) => setError(errorMessage(e)))}>
-          Ouvrir dans le navigateur
-        </button>
-      </div>
+      <button className="n-link" title="Ouvrir dans le navigateur" onClick={() => backend.videoOpen(id).then(onClose, (e) => setError(errorMessage(e)))}>
+        https://www.youtube.com/watch?v={id}
+      </button>
+      <button className="n-btn n-btn--sm" autoFocus onClick={onClose}>
+        Fermer
+      </button>
     </div>,
     document.body,
   );
@@ -130,7 +130,7 @@ function Upload({ view, video, act }: { view: TrophiesView; video: TrophyVideo; 
   return (
     <li>
       <span className="trophy-text">
-        <span>{[trophy?.title, trophy && stepName(trophy, video.step)].filter(Boolean).join(", ")}</span>
+        <span>{trophy?.title}</span>
         <span className="n-hint">{fileName(video.path)}</span>
         {!video.error && <progress className="trophy-progress" max={100} value={percent} aria-label="Envoi de la vidéo" />}
         <span className={video.error ? "n-alert" : "trophy-tabular"}>{state}</span>

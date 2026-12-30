@@ -10,7 +10,7 @@ import { useCachedImage } from "../hooks/useCachedImage";
 import { Dialog } from "./Dialog";
 import { HotkeySetting } from "./HotkeySetting";
 import { Lightbox } from "./Lightbox";
-import { openSteps, useTrophies } from "../hooks/useTrophies";
+import { canRequest, useTrophies } from "../hooks/useTrophies";
 import { ProposeDialog } from "./TrophyRequest";
 import "./ScreenshotsTab.css";
 
@@ -32,7 +32,7 @@ export function ScreenshotsTab({ romId }: { romId: number }) {
   /** Capture proposée pour un trophée. */
   const [proposing, setProposing] = useState<GameShot | null>(null);
   const { view: trophies } = useTrophies();
-  const proposable = trophies?.data?.trophies.some((t) => t.rom === romId && openSteps(trophies, t).length > 0);
+  const proposable = trophies?.data?.trophies.some((t) => t.rom === romId && canRequest(trophies, t));
   /** Captures d'une demande de trophée pas encore partie. */
   const waiting = trophies?.waiting.flatMap((r) => (r.error ? [] : r.steps.map((s) => s.file))) ?? [];
   const [imported, setImported] = useState<GameShot[]>([]);

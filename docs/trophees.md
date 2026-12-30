@@ -23,8 +23,7 @@ dans leurs « Mes créations ».
 ## Répondre à une proposition
 
 *Admin → Trophées*, « Trophées proposés » : *Publier*, *Modifier puis publier*, ou *Refuser* avec un
-message. Une modification montre l'ancienne et la nouvelle version côte à côte. Si une étape disparaît, le
-nombre de demandes et de validations perdues est écrit avant d'accepter ; les joueurs touchés sont prévenus.
+message. Une modification montre l'ancienne et la nouvelle version côte à côte.
 
 Le texte a changé pendant votre lecture : rien n'est publié, la nouvelle version s'affiche.
 
@@ -32,13 +31,14 @@ Le texte a changé pendant votre lecture : rien n'est publié, la nouvelle versi
 
 1. *Trophées → Mes créations → Créer un trophée* (ou *Admin → Trophées*) : le jeu, un titre, une description.
 2. Son rang, de C à S (ci-dessous).
-3. Un seul défi : rien d'autre à faire. Plusieurs : *Découper en étapes*, une ligne par étape.
-4. *Publier*. Il apparaît chez tout le monde, et sur Discord.
+3. *Publier*. Il apparaît chez tout le monde, et sur Discord.
 
 **Plusieurs trophées qui se ressemblent** : *Dupliquer*, changer le titre, enregistrer. Chaque trophée
 publié fait une annonce Discord. Les flèches règlent l'ordre affiché.
 
-**Modifier** : ceux qui l'ont le gardent, même si vous ajoutez une étape. **Archiver** : il n'est plus
+Un trophée a **un seul objectif**, écrit dans sa description (choix de l'utilisateur, 1.5.7). Deux défis : deux trophées.
+
+**Modifier** : ceux qui l'ont le gardent. **Archiver** : il n'est plus
 proposé, mais reste dans les albums. Rien ne se supprime.
 
 ## Les rangs
@@ -64,7 +64,7 @@ ou *Refuser*. Dans *Admin*, la date se corrige aussi.
 - Le joueur voit votre réponse au prochain affichage. Refusé, il peut renvoyer une photo.
 - Tant que ce n'est pas validé, les autres joueurs ne savent rien de la demande. La photo, elle, reste
   visible dans l'onglet Captures du jeu : elle est sur le serveur dès la demande.
-- « Nouvelle photo » : le joueur a déjà l'étape et veut changer d'image. L'ancienne reste en attendant.
+- « Nouvelle photo » : le joueur a déjà le trophée et veut changer d'image. L'ancienne reste en attendant.
 - « Le défi a changé depuis cette demande » : relisez le défi avant de répondre.
 
 ## Les vidéos
@@ -74,7 +74,7 @@ Steam Deck, sur la chaîne YouTube des trophées, **non répertoriée**.
 
 - Pas encore arrivée : « Une vidéo est encore en cours d'envoi ». Validez maintenant, et elle s'ajoutera au
   trophée sans que vous l'ayez vue ; attendez si vous voulez la regarder.
-- Refuser la demande, annuler l'étape ou accepter une nouvelle vidéo efface l'ancienne de la chaîne. Le fichier
+- Refuser la demande, annuler la validation ou accepter une nouvelle vidéo efface l'ancienne de la chaîne. Le fichier
   du joueur, lui, n'est jamais touché.
 - Limites : 12 heures par vidéo, 10 vidéos par joueur et par jour, 100 par jour pour tout le monde (YouTube).
 - YouTube peut fermer ou effacer une vidéo : téléchargez la chaîne une ou deux fois par an avec Google Takeout.
@@ -84,13 +84,13 @@ n'apparaît pas.
 
 ## Accorder sans demande, ou à plusieurs
 
-*Joueurs → Accorder à plusieurs joueurs* : le trophée, l'étape, les joueurs, la date et, si vous en avez
+*Joueurs → Accorder à plusieurs joueurs* : le trophée, les joueurs, la date et, si vous en avez
 une, la photo de groupe (une capture déjà sur le serveur, ou une des vôtres, envoyée au moment du choix). Sans photo, le trophée montre l'icône ; le
 joueur pourra en proposer une plus tard.
 
 ## Corriger
 
-*Joueurs* → le joueur : changer la date ou la photo d'une étape, ou l'annuler. Annuler une étape retire le
+*Joueurs* → le joueur : changer la date ou la photo d'une réussite, ou l'annuler. Annuler retire le
 trophée jusqu'à une nouvelle validation. Chaque décision est notée dans l'historique.
 
 ## Les annonces Discord

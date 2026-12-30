@@ -30,7 +30,7 @@ const SECTIONS = {
 };
 export type HelpSection = keyof typeof SECTIONS;
 
-/** Image d'une étape ; un clic l'agrandit. `alt` dit aussi ce que montrent les numéros. */
+/** Image de l'aide ; un clic l'agrandit. `alt` dit aussi ce que montrent les numéros. */
 function Shot({ src, alt }: { src: string; alt: string }) {
   const [zoom, setZoom] = useState(false);
   return (

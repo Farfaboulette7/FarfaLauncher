@@ -11,14 +11,11 @@
 .trophy-line { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .trophy-line .trophy-text { flex: 1 1 220px; }
 .trophy-line-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.trophy-form-steps { display: flex; flex-direction: column; gap: 8px; margin: 0 0 8px; padding-left: 1.6em; }
-.trophy-form-steps li > .n-input { width: calc(100% - 5.5em); margin-right: 10px; }
 .trophy-picked { align-items: baseline; }
 .trophy-who .choice { flex: 0 1 280px; }
-.trophy-player-steps { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
-.trophy-player-steps li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
-.trophy-player-steps .trophy-mark { margin-top: 0; align-self: center; }
-.trophy-player-steps .trophy-text { flex: 1 1 200px; gap: 0; }
+.trophy-player-state { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 8px; }
+.trophy-player-state .trophy-mark { align-self: center; }
+.trophy-player-state .trophy-text { flex: 1 1 200px; gap: 0; }
 .trophy-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
 @media (max-width: 760px) { .trophy-decide { grid-template-columns: 1fr; } }
 

@@ -423,9 +423,10 @@ onglet Succès). Mode d'emploi : [trophees.md](trophees.md). Règles et stockage
   cette vidéo : le launcher y envoie le fichier par morceaux de 8 Mo, sans jeton, puis donne l'identifiant
   au gestionnaire, qui le vérifie. Coupé, l'envoi reprend où YouTube en était ; adresse expirée, il
   recommence. En pause pendant une partie. Le fichier du joueur n'est jamais effacé.
-- **Lecture d'une vidéo** : sous Windows et Mac, dans une page servie sur `127.0.0.1` (`video_page.rs`) :
-  YouTube refuse une page Tauri (erreur 153). Sous Linux et sur le Deck, dans le navigateur : WebKitGTK n'a
-  pas toujours de quoi lire le son de YouTube, et la fenêtre resterait noire.
+- **Lecture d'une vidéo** : dans une page servie sur `127.0.0.1` (`video_page.rs`) : YouTube refuse une page
+  Tauri (erreur 153). Son lien, dessous, l'ouvre dans le navigateur. Sous Linux, WebKitGTK lit avec GStreamer :
+  l'AppImage embarque quatre modules de `plugins-bad` (Opus, AAC, H.264 ; `release.yml`, `test.yml`), sans lesquels
+  la fenêtre reste noire. Sur le Deck, NieRDeck met le lecteur dans une fenêtre de Steam (`Player`, `trophies.tsx`).
 - **Qui voit quels boutons** : `created` et `toReview` viennent du serveur, qui revérifie à chaque action.
 - **Suppression d'une capture** : le serveur dit si elle sert à un trophée (`check_unused`) ; serveur
   injoignable, une capture déjà envoyée ne se supprime de toute façon pas.
