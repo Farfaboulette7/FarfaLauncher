@@ -342,23 +342,28 @@ mod tests {
     fn signing_key_only_behind_owner_approval() {
         let ci = include_str!("../../../.github/workflows/ci.yml");
         assert!(!ci.contains("TAURI_SIGNING"), "ci.yml ne doit jamais recevoir la clé de signature");
-        for (nom, wf) in [
-            ("test.yml", include_str!("../../../.github/workflows/test.yml")),
-            ("release.yml", include_str!("../../../.github/workflows/release.yml")),
+        for (nom, wf, attendus) in [
+            ("test.yml", include_str!("../../../.github/workflows/test.yml"), &["build"][..]),
+            ("release.yml", include_str!("../../../.github/workflows/release.yml"), &["build", "build-mac"][..]),
         ] {
-            assert_eq!(wf.matches("secrets.TAURI_SIGNING_PRIVATE_KEY }}").count(), 1, "{nom} : la clé dans un seul job");
-            assert_eq!(wf.matches("environment: signature").count(), 1, "{nom} : environnement « signature » manquant");
-            // L'environnement est déclaré dans le job qui reçoit la clé (« build »).
-            // Lignes du job : de « build: » jusqu'au job suivant (ligne à deux espaces de retrait).
+            // Un job commence par une ligne « nom: » à deux espaces de retrait. Les commentaires ne comptent pas.
             let wf = wf.replace("\r\n", "\n");
-            let build: String = wf
-                .lines()
-                .skip_while(|l| *l != "  build:")
-                .skip(1)
-                .take_while(|l| !(l.starts_with("  ") && l.chars().nth(2).is_some_and(|c| c.is_ascii_alphabetic())))
-                .collect::<Vec<_>>()
-                .join("\n");
-            assert!(build.contains("environment: signature") && build.contains("TAURI_SIGNING_PRIVATE_KEY"), "{nom} : job build");
+            let (tete, corps) = wf.split_once("\njobs:\n").expect("jobs:");
+            assert!(!tete.lines().any(|l| !l.starts_with('#') && l.contains("TAURI_SIGNING")), "{nom} : clé donnée à tous les jobs");
+            let mut jobs: Vec<(&str, String)> = Vec::new();
+            for l in corps.lines().filter(|l| !l.trim_start().starts_with('#')) {
+                if l.starts_with("  ") && l.chars().nth(2).is_some_and(|c| c.is_ascii_alphabetic()) {
+                    jobs.push((l.trim().trim_end_matches(':'), String::new()));
+                } else if let Some((_, job)) = jobs.last_mut() {
+                    job.push_str(l);
+                    job.push('\n');
+                }
+            }
+            let avec_cle: Vec<&str> = jobs.iter().filter(|(_, job)| job.contains("TAURI_SIGNING")).map(|(n, _)| *n).collect();
+            assert_eq!(avec_cle, attendus, "{nom} : jobs qui reçoivent la clé");
+            for (job, texte) in jobs.iter().filter(|(n, _)| attendus.contains(n)) {
+                assert!(texte.contains("\n    environment: signature\n"), "{nom} : {job} sans l'approbation du propriétaire");
+            }
         }
     }
 

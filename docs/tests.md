@@ -93,7 +93,7 @@ Il n'y a pas de tests de l'interface (React) : `tsc` vérifie seulement les type
 |---|---|---|
 | `tests.yml` | appelé par les trois suivants, jamais seul | `npm ci`, `tsc`, `npm run build` (l'interface est embarquée dans le Rust), `cargo test` |
 | `ci.yml` | chaque push sur n'importe quelle branche, chaque pull request, ou à la main | **tests** sur Windows, Linux et Mac ; **deck** : compile et essaie `farfalauncherdeck`, binaire dans les artefacts ; **mac-app** : `.dmg` dans les artefacts, **sans** la clé de signature |
-| `release.yml` | tag `vX.Y.Z` ou `vX.Y.Z-beta.N` | **tests** (Windows, Linux) d'abord ; seulement s'ils passent : création de la release et Deck, puis **attente de votre approbation** (environnement `signature`), compilation signée Windows, AppImage, Mac, publication et canal bêta |
+| `release.yml` | tag `vX.Y.Z` ou `vX.Y.Z-beta.N` | **tests** (Windows, Linux) d'abord ; seulement s'ils passent : création de la release et Deck, puis **attente de votre approbation** (environnement `signature`), compilation signée Windows et AppImage, publication et canal bêta ; le Mac s'ajoute ensuite, sans bloquer |
 | `test.yml` | tag `test-<rapport>-<n>` (poussé par `outils/surveille-rapports`) | **tests** (Windows, Linux) d'abord ; seulement s'ils passent : **attente de votre approbation** (environnement `signature`), puis pré-release de test signée pour le joueur |
 | `mac-e2e.yml` | tag `tour-mac-*` ou à la main | tour réel des émulateurs sur Mac (vrai serveur) |
 | `securite.yml` | chaque push sur une branche, chaque pull request, chaque lundi, ou à la main | **contrôles de sécurité** : secrets (gitleaks), failles connues des dépendances npm et Rust (voir section 4) |
@@ -240,8 +240,8 @@ D'où trois règles :
 |---|---|---|
 | `ci.yml` (tous les jobs, dont `mac-app`) | **jamais** | non |
 | `tests.yml` (appelé par les autres) | non | non : les tests passent **avant** l'approbation |
-| `release.yml` → `create-release`, `deck` (lecture seule), `deck-release`, `publish-release` | non | non |
-| `release.yml` → `build` | oui | **oui** (environnement `signature`) |
+| `release.yml` → `create-release`, `deck` (lecture seule), `deck-release`, `publish-release`, `publish-mac` | non | non |
+| `release.yml` → `build`, `build-mac` (lecture seule) | oui | **oui** (environnement `signature`) |
 | `test.yml` → `create-release`, `publish-release` | non | non |
 | `test.yml` → `build` | oui | **oui** (environnement `signature`) |
 

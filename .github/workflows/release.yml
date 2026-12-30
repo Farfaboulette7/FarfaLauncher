@@ -3,6 +3,10 @@
 # paquets de mise à jour et publie une GitHub Release avec latest.json (lu par le module de
 # mise à jour). Si un test échoue, rien n'est créé ni publié : corriger, puis repousser le tag.
 #
+# Le Mac ne bloque personne : GitHub n'a pas toujours de machine Mac libre et annule alors le job.
+# La version sort sans lui ; publish-mac l'ajoute dès que build-mac a réussi, même des jours plus
+# tard (« Re-run failed jobs »).
+#
 # Deux canaux :
 #   - stable (tag vX.Y.Z) : release normale, la « dernière release » de GitHub, lue par tous
 #     les launchers (releases/latest/download/latest.json) ;
@@ -87,7 +91,7 @@ jobs:
             });
             return data.id;
 
-  # Compilation et signature : SEUL job de ce workflow qui reçoit la clé de signature.
+  # Compilation et signature : avec build-mac, SEULS jobs de ce workflow qui reçoivent la clé.
   #
   # Approbation obligatoire (faille SG3) : une bêta peut contenir le correctif d'un rapport,
   # écrit par claude -p d'après le message d'un joueur. Le propriétaire le relit avant de
@@ -100,7 +104,7 @@ jobs:
   #     (bouton « Review deployments ») ; avant, il ne voit pas les secrets ;
   #   - les tests (job « tests ») passent avant, sans clé ni approbation : on n'approuve
   #     qu'une version dont les tests sont verts. Une seule approbation libère les trois
-  #     systèmes (Windows, Linux, Mac).
+  #     systèmes (Windows, Linux, et Mac dans build-mac, qui attend en même temps).
   # Approuver veut dire : « j'ai relu le diff depuis la version précédente et il ne contient
   # que ce que j'attends ». Ce qu'il faut regarder : docs/release.md, « Approuver la signature ».
   build:
@@ -109,13 +113,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: windows-latest
-            args: ""
-          - platform: ubuntu-22.04
-            args: ""
-          - platform: macos-latest
-            args: "--target aarch64-apple-darwin"
+        platform: [windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.platform }}
     permissions:
       contents: write
@@ -130,8 +128,6 @@ jobs:
           cache: npm
 
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branche stable (2026-11-24)
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
 
       # Pas de cache Rust (Swatinem/rust-cache) dans ce job : le cache est rempli par d'autres
       # runs (CI des branches et de main, qui reçoit des fusions non relues) et il n'est pas
@@ -158,7 +154,51 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: ${{ matrix.args }}
+
+  # Mac à part de « build » : publish-release ne l'attend pas. Mêmes règles pour la clé
+  # (approbation, pas de cache Rust). En lecture seule : les fichiers partent en artefact du run,
+  # publish-mac les joint à la release. Il ne touche donc jamais latest.json en même temps que
+  # publish-release.
+  build-mac:
+    needs: create-release
+    environment: signature
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # branche stable (2026-11-24)
+
+      - run: npm ci
+
+      - name: Compiler et signer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --bundles app,dmg
+
+      # Noms attendus par publish-mac, et par les joueurs qui ont déjà le launcher.
+      - name: Préparer
+        run: |
+          mkdir mac
+          cp src-tauri/target/release/bundle/dmg/*.dmg "mac/FarfaLauncher_${GITHUB_REF_NAME#v}_aarch64.dmg"
+          cp src-tauri/target/release/bundle/macos/*.app.tar.gz mac/FarfaLauncher_aarch64.app.tar.gz
+          cp src-tauri/target/release/bundle/macos/*.app.tar.gz.sig mac/FarfaLauncher_aarch64.app.tar.gz.sig
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FarfaLauncher-mac-release
+          path: mac
+          retention-days: 7
+          if-no-files-found: error
 
   # FarfaLauncherDeck : le même moteur sans interface, pour le Steam Deck (onglet
   # Catalogue de NieRDeck, qui le télécharge depuis la dernière release).
@@ -318,3 +358,72 @@ jobs:
               headers: { 'content-type': 'application/json' },
             });
             core.info(`Canal bêta : ${context.ref.replace('refs/tags/', '')}`);
+
+  # Ajoute le Mac à la version déjà publiée : .dmg, archive de mise à jour, latest.json, canal bêta.
+  # N'exécute rien du dépôt (pas de checkout) et ne reçoit pas la clé.
+  publish-mac:
+    needs: [create-release, publish-release, build-mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: FarfaLauncher-mac-release
+          path: mac
+
+      - name: Joindre le Mac à la release
+        uses: actions/github-script@v7
+        env:
+          release_id: ${{ needs.create-release.outputs.release_id }}
+        with:
+          script: |
+            const fs = require('fs');
+            const { owner, repo } = context.repo;
+            const tag = context.ref.replace('refs/tags/', '');
+            const id = Number(process.env.release_id);
+            const archive = 'FarfaLauncher_aarch64.app.tar.gz';
+
+            const lister = (release_id) => github.paginate(github.rest.repos.listReleaseAssets, { owner, repo, release_id });
+            const lire = async (asset) => {
+              const { data } = await github.request('GET /repos/{owner}/{repo}/releases/assets/{asset_id}', {
+                owner, repo, asset_id: asset.id, headers: { accept: 'application/octet-stream' },
+              });
+              return JSON.parse(Buffer.from(data).toString('utf8'));
+            };
+            // Un fichier du même nom (job relancé) est remplacé.
+            const joindre = async (release_id, name, data) => {
+              const ancien = (await lister(release_id)).find((a) => a.name === name);
+              if (ancien) await github.rest.repos.deleteReleaseAsset({ owner, repo, asset_id: ancien.id });
+              await github.rest.repos.uploadReleaseAsset({
+                owner, repo, release_id, name, data,
+                headers: { 'content-type': name.endsWith('.json') ? 'application/json' : 'application/octet-stream' },
+              });
+            };
+
+            // latest.json lu d'abord : illisible ou absent, rien n'est changé.
+            const latest = (await lister(id)).find((a) => a.name === 'latest.json');
+            if (!latest) throw new Error('Pas de latest.json dans la release : Mac non ajouté.');
+            const manifest = await lire(latest);
+            const signature = fs.readFileSync(`mac/${archive}.sig`, 'utf8');
+            for (const name of [`FarfaLauncher_${tag.slice(1)}_aarch64.dmg`, archive]) {
+              await joindre(id, name, fs.readFileSync(`mac/${name}`));
+            }
+            const ajouterMac = (m, base) => {
+              const mac = { signature, url: `https://github.com/${owner}/${repo}/releases/${base}/${archive}` };
+              m.platforms['darwin-aarch64'] = mac;
+              m.platforms['darwin-aarch64-app'] = mac;
+              return JSON.stringify(m, null, 2);
+            };
+            await joindre(id, 'latest.json', Buffer.from(ajouterMac(manifest, 'latest/download')));
+
+            // Canal bêta : seulement s'il est encore sur cette version (Mac relancé après une
+            // version plus récente : le remplacer ferait reculer tout le canal).
+            const beta = (await github.rest.repos.getReleaseByTag({ owner, repo, tag: 'canal-beta' })).data;
+            const latestBeta = (await lister(beta.id)).find((a) => a.name === 'latest.json');
+            const canal = latestBeta && (await lire(latestBeta));
+            if (!canal || canal.version !== manifest.version) {
+              core.info(`Canal bêta déjà sur ${canal?.version ?? 'rien'} : inchangé.`);
+              return;
+            }
+            await joindre(beta.id, 'latest.json', Buffer.from(ajouterMac(canal, `download/${tag}`)));

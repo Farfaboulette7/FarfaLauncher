@@ -73,10 +73,10 @@ La dernière ligne construit **la** version de test :
 - `tests.yml` : `tsc`, `npm run build`, `cargo test`. Appelé par les trois suivants.
 - `ci.yml` : chaque push, toutes branches : tests Windows/Linux/Mac, binaire du Deck, `.dmg`.
 - `release.yml` : tag `vX.Y.Z` ou `vX.Y.Z-beta.N`. **Tests d'abord** ; s'ils échouent, rien
-  n'est publié.
+  n'est publié. Le Mac ne bloque pas : `publish-mac` l'ajoute après la publication.
 - `test.yml` : tag `test-<rapport>-<n>` (version de test d'un rapport de bug). Tests d'abord.
-- Clé de signature : seulement dans le job `build` de `release.yml` et `test.yml`, qui déclare
-  `environment: signature` (secrets de cet environnement, approbation du propriétaire après
+- Clé de signature : seulement dans les jobs `build` (`release.yml`, `test.yml`) et `build-mac`
+  (`release.yml`), qui déclarent `environment: signature` (secrets de cet environnement, approbation du propriétaire après
   les tests, run en *Waiting* en attendant). **Jamais** dans `ci.yml` ni ailleurs (faille SG3).
   Voir `docs/tests.md` §5 et `docs/release.md` §6 bis et §12.
 - `smoke.yml` : chaque matin, partie réseau du smoke test (secrets `ROMM_SMOKE_*`).

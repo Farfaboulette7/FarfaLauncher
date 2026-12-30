@@ -146,10 +146,13 @@ Le push du tag lance le workflow « Release » (onglet **Actions** du dépôt). 
 4. **Attente de votre approbation** : le run passe en jaune, « Waiting », et GitHub vous
    envoie un e-mail. **Vous devez approuver** la signature, sinon rien ne se publie
    (§6 bis).
-5. **Compilation signée** (job `build`) : installateur Windows (`_x64-setup.exe`), AppImage
-   Linux, `.dmg` Mac. Chaque paquet est signé avec la clé (§10).
+5. **Compilation signée** (jobs `build` et `build-mac`) : installateur Windows
+   (`_x64-setup.exe`), AppImage Linux, `.dmg` Mac. Chaque paquet est signé avec la clé (§10).
 6. **Publication** : le brouillon devient public, avec `latest.json`. Ce fichier est aussi
    copié dans la release technique `canal-beta`.
+7. **Mac** : la publication ne l'attend pas, car GitHub n'a pas toujours de machine Mac libre.
+   `publish-mac` l'ajoute à la version déjà publiée dès que `build-mac` a réussi. Si GitHub a
+   annulé `build-mac` : **Re-run failed jobs** sur le run, puis approuver de nouveau la signature.
 
 Ensuite :
 
@@ -160,9 +163,9 @@ Ensuite :
 
 ## 6 bis. Approuver la signature
 
-La clé de signature est rangée dans l'environnement GitHub **`signature`**. Seul le job
-`build` de `release.yml` et de `test.yml` y a accès, et seulement après **votre**
-approbation. Pourquoi : les versions de test et les bêtas des correctifs contiennent du
+La clé de signature est rangée dans l'environnement GitHub **`signature`**. Seuls les
+jobs `build` (`release.yml`, `test.yml`) et `build-mac` (`release.yml`) y ont accès, et
+seulement après **votre** approbation. Pourquoi : les versions de test et les bêtas des correctifs contiennent du
 code écrit par Claude d'après le message d'un joueur. Pour une version de test, personne ne
 l'a encore relu ; pour une bêta, vous l'avez relu avant `publier-beta.bat` (§9), et
 l'approbation est la seconde vérification. Un code piégé pourrait voler la clé pendant la compilation et
@@ -338,6 +341,7 @@ Lecture d'une erreur : [tests.md §3](tests.md).
 | **build** rouge dès le début, « TAURI_SIGNING_PRIVATE_KEY » vide ou clé introuvable | brouillon | Les secrets ne sont pas dans l'environnement `signature` (§12). |
 | **build**, **deck** ou **deck-release** | une release **brouillon** existe, invisible des joueurs | Erreur passagère (réseau, `apt-get`, `npm ci`) : bouton **Re-run failed jobs**. Vraie erreur : supprimer le brouillon (page Releases → le brouillon → *Delete*), corriger, reposer le tag. |
 | **publish-release** | brouillon complet | **Re-run failed jobs**. |
+| **build-mac** ou **publish-mac** | version **publiée** pour Windows, Linux et le Deck, sans le Mac | Annulé (pas de machine Mac libre) : **Re-run failed jobs** quand vous voulez. Vraie erreur : corriger dans la version suivante. Ne pas reposer le tag. |
 
 Reposer le tag sur le commit corrigé :
 
