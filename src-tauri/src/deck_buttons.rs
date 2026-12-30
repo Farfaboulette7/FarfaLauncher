@@ -1,6 +1,6 @@
 //! Steam Deck, pendant un jeu d'émulateur : raccourcis de l'émulateur sur les boutons du Deck.
 //! Par défaut, L4 ouvre le menu (ou sort du plein écran, pour atteindre la barre de menus) et L5
-//! accélère le jeu ; sauver et charger l'état n'ont pas de bouton par défaut. Le joueur
+//! accélère le jeu ; sauver et charger l'état (1 seconde maintenu) n'en ont pas par défaut. Le joueur
 //! les change dans la page « Contrôles » de NieRDeck (controls.rs). Steam ne transmet pas les
 //! boutons arrière aux jeux : la manette du Deck est lue directement (hidraw, lisible par
 //! l'utilisateur sous SteamOS) et les touches sont tapées par `xdotool` dans la fenêtre du jeu.
@@ -12,14 +12,19 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
-/// Touche (syntaxe xdotool) : tapée à chaque appui, ou tenue tant que le bouton l'est.
+/// Touche (syntaxe xdotool) : tapée à chaque appui, tenue tant que le bouton l'est, ou tapée une fois
+/// le bouton maintenu `LONG` (un appui par accident ne fait rien).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Press {
     Tap(&'static str),
     Hold(&'static str),
+    Long(&'static str),
 }
-use Press::{Hold, Tap};
+use Press::{Hold, Long, Tap};
+
+const LONG: Duration = Duration::from_secs(1);
 
 /// Raccourci d'un émulateur. `pad` : bouton du Deck par défaut (vide : aucun).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -56,7 +61,7 @@ pub fn shortcuts(emulator_id: &str) -> Vec<Shortcut> {
     let s = |id, label, pad, press| Shortcut { id, label, pad, press };
     let mut out = vec![s("menu", "Menu de l'émulateur", "l4", Tap(menu)), s("fast", "Accéléré", "l5", fast)];
     if let Some((save, load)) = states {
-        out.extend([s("save-state", "Sauver l'état", "", Tap(save)), s("load-state", "Charger l'état", "", Tap(load))]);
+        out.extend([s("save-state", "Sauver l'état", "", Long(save)), s("load-state", "Charger l'état", "", Long(load))]);
     }
     out
 }
@@ -175,6 +180,16 @@ fn deck_hidraw() -> Option<PathBuf> {
     })
 }
 
+/// Bouton maintenu depuis `LONG` ? Vrai une seule fois par appui.
+fn held_long(since: &mut Option<Instant>, was: bool, now: bool, at: Instant) -> bool {
+    match (was, now) {
+        (false, true) => *since = Some(at),
+        (_, false) => *since = None,
+        _ => {}
+    }
+    since.take_if(|s| at.duration_since(*s) >= LONG).is_some()
+}
+
 fn xdotool(action: &str, key: &str) {
     if let Err(e) = Command::new("xdotool").args([action, key]).status() {
         tracing::warn!("boutons arrière : xdotool introuvable ({e})");
@@ -195,14 +210,16 @@ pub fn watch(shortcuts: Vec<(u64, Press)>, done: Arc<AtomicBool>) {
         };
         tracing::info!("raccourcis du Deck : {shortcuts:x?}");
         let (mut buf, mut was) = ([0u8; 64], 0);
+        let mut since = vec![None; shortcuts.len()];
         while !done.load(Ordering::Relaxed) {
             let Ok(n) = dev.read(&mut buf) else { break };
             let Some(now) = held(&buf[..n]) else { continue };
-            for (mask, press) in &shortcuts {
+            for ((mask, press), since) in shortcuts.iter().zip(&mut since) {
                 match (press, was & mask != 0, now & mask != 0) {
                     (Tap(key), false, true) => xdotool("key", key),
                     (Hold(key), false, true) => xdotool("keydown", key),
                     (Hold(key), true, false) => xdotool("keyup", key),
+                    (Long(key), was, now) if held_long(since, was, now, Instant::now()) => xdotool("key", key),
                     _ => {}
                 }
             }
@@ -243,7 +260,18 @@ mod tests {
         for (id, source) in [("menu", ""), ("save-state", "r4"), ("load-state", "inconnu")] {
             mine.pad.insert(id.into(), source.into());
         }
-        assert_eq!(bound("dolphin", Some(&mine)), [(l5, Hold("Tab")), (r4, Tap("shift+F1"))]);
+        assert_eq!(bound("dolphin", Some(&mine)), [(l5, Hold("Tab")), (r4, Long("shift+F1"))]);
+    }
+
+    #[test]
+    fn long_press() {
+        let (mut since, t) = (None, Instant::now());
+        let at = |ms| t + Duration::from_millis(ms);
+        assert!(!held_long(&mut since, false, true, at(0)) && !held_long(&mut since, true, true, at(900)));
+        assert!(!held_long(&mut since, true, false, at(950)), "relâché trop tôt");
+        assert!(!held_long(&mut since, false, true, at(1000)) && !held_long(&mut since, true, true, at(1900)), "repart de zéro");
+        assert!(held_long(&mut since, true, true, at(2000)));
+        assert!(!held_long(&mut since, true, true, at(5000)), "une seule fois");
     }
 
     #[test]

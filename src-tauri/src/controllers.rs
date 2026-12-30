@@ -441,6 +441,8 @@ USB Emulation Devices/Show Infinity Base = @(Ctrl+I)
             let chosen = mine.and_then(|p| if pad.is_some() { p.pad.get(b.id) } else { p.keys.get(b.id) }).map(String::as_str);
             let default = if pad.is_some() { b.pad } else { b.keys };
             let source = if !gamecube { "" } else { chosen.unwrap_or(if taken(default) { "" } else { default }) };
+            // États : bouton maintenu 1 seconde, contre les appuis par accident.
+            let press = |device: &str, e: &str| if b.id == "fast" { input(device, e) } else { format!("hold({}, 1)", input(device, e)) };
             for k in b.config {
                 let plain = ini_value(&defaults, "Hotkeys", k).unwrap_or_default();
                 // La touche de Dolphin au clavier reste, à côté de celle de la manette.
@@ -449,8 +451,8 @@ USB Emulation Devices/Show Infinity Base = @(Ctrl+I)
                     None => input(kb, plain),
                 };
                 let value = match (pad, expression(source)) {
-                    (Some(device), Some(e)) => format!("{own} | {}", input(device, &e)),
-                    (None, Some(e)) => input(kb, &e),
+                    (Some(device), Some(e)) => format!("{own} | {}", press(device, &e)),
+                    (None, Some(e)) => press(kb, &e),
                     (None, None) if gamecube && chosen.is_some() => String::new(),
                     _ => own.clone(),
                 };
@@ -2319,8 +2321,8 @@ mod tests {
         let mine = binds("pad", &[("fast", ""), ("save-state", "select"), ("load-state", "start")]);
         let set = dolphin::hotkeys(custom, "", pad, Some(&mine), true);
         assert_eq!(ini_value(&set, "Hotkeys", FAST), Some(tab.as_str()));
-        assert_eq!(ini_value(&set, "Hotkeys", SAVE), Some(format!("@(`{kb}:Shift`+`{kb}:F1`) | `SDL/0/Pro Controller:Back`").as_str()));
-        assert_eq!(ini_value(&set, "Hotkeys", LOAD), Some(format!("`{kb}:F1` | `SDL/0/Pro Controller:Start`").as_str()));
+        assert_eq!(ini_value(&set, "Hotkeys", SAVE), Some(format!("@(`{kb}:Shift`+`{kb}:F1`) | hold(`SDL/0/Pro Controller:Back`, 1)").as_str()));
+        assert_eq!(ini_value(&set, "Hotkeys", LOAD), Some(format!("`{kb}:F1` | hold(`SDL/0/Pro Controller:Start`, 1)").as_str()));
         // Le jeu suivant n'a pas ces réglages : ils ne le suivent pas.
         let next = dolphin::hotkeys(&set, "", pad, None, true);
         assert_eq!(ini_value(&next, "Hotkeys", LOAD), Some(format!("`{kb}:F1`").as_str()));
@@ -2328,7 +2330,7 @@ mod tests {
         // Au clavier : rien à écrire par défaut, la touche choisie remplace celle de Dolphin.
         assert_eq!(dolphin::hotkeys("", "", None, None, true), "");
         let keys = dolphin::hotkeys("", "", None, Some(&binds("keys", &[("load-state", "key:F5"), ("fast", "")])), true);
-        assert_eq!(ini_value(&keys, "Hotkeys", LOAD), Some(format!("`{kb}:F5`").as_str()));
+        assert_eq!(ini_value(&keys, "Hotkeys", LOAD), Some(format!("hold(`{kb}:F5`, 1)").as_str()));
         assert_eq!(ini_value(&keys, "Hotkeys", FAST), Some(""));
         assert_eq!(ini_value(&keys, "Hotkeys", SAVE), Some("@(Shift+F1)"));
     }

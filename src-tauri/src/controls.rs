@@ -189,13 +189,13 @@ pub fn gc_buttons() -> Vec<ConsoleButton> {
 }
 
 /// Raccourcis de Dolphin réglables avec les boutons GameCube. L'accéléré tient tant que la touche
-/// est maintenue ; les états sont ceux de l'emplacement 1.
+/// est maintenue ; les états, ceux de l'emplacement 1, demandent une seconde (`controllers.rs`).
 pub fn gc_hotkeys() -> Vec<ConsoleButton> {
     let b = |id, label, pad, keys, config| ConsoleButton { id, label, pad, keys, config, hotkey: true };
     vec![
         b("fast", "Accéléré", "lb", "key:Tab", &["Emulation Speed/Disable Emulation Speed Limit"]),
-        b("save-state", "Sauver l'état", "", "", &["Save State/Save State Slot 1"]),
-        b("load-state", "Charger l'état", "", "", &["Load State/Load State Slot 1"]),
+        b("save-state", "Sauver l'état (1 s)", "", "", &["Save State/Save State Slot 1"]),
+        b("load-state", "Charger l'état (1 s)", "", "", &["Load State/Load State Slot 1"]),
     ]
 }
 
