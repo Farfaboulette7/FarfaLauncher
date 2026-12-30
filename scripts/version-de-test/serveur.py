@@ -274,6 +274,9 @@ class Serveur(BaseHTTPRequestHandler):
                 self.close_connection = True
                 return None
             chemin = url.path.rstrip("/")
+            if m := re.fullmatch(r"/(?:music/|sfx/)?(assets\.json|[\w-]+\.(?:ogg|wav))", chemin):
+                son = DONNEES / "sons" / m[1]
+                return self.rendre(200, son.read_bytes(), "application/octet-stream") if son.is_file() else self.rendre(404, {"detail": "Son absent du cache"})
             if chemin == "/api/me":
                 return self.rendre(200, {"id": self.moi, "admin": self.moi == 1})
             if chemin == "/api/fiches" and self.moi == 1:

@@ -8,6 +8,7 @@ y jouer change leur sauvegarde sur le disque, comme une vraie partie ; elle ne p
 mais le vrai launcher l'enverra à la partie suivante.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -17,6 +18,7 @@ import sys
 import time
 import zlib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 VRAI = "fr.farfaboulette.farfalauncher"
 TEST = VRAI + ".test"
@@ -27,6 +29,7 @@ PROGRAMME = ICI.parents[1] / "src-tauri" / "target-test" / "debug" / ("farfalaun
 # Linux : l'AppImage dépliée (facultative), pour essayer avec les modules son et vidéo des joueurs, pas ceux du système.
 APPIMAGE = PROGRAMME.parents[1] / "appimage"
 CONFIG = Path(os.environ["APPDATA"]) if os.name == "nt" else Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+CACHE = Path(os.environ["LOCALAPPDATA"]) if os.name == "nt" else Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
 
 
 def lire(chemin, defaut):
@@ -79,6 +82,31 @@ def preparer(config):
     return donnees
 
 
+def sons(vrai, donnees):
+    """Musiques et bruitages déjà téléchargés par le vrai launcher : le faux serveur les ressert, sans contacter le vrai."""
+    dossier, cache = donnees / "sons", CACHE / VRAI / "cache"
+    dossier.mkdir(exist_ok=True)
+    reglages = lire(vrai / "settings.json", {})
+    hote = urlsplit(reglages.get("server_url") or "").netloc
+    # Nom en cache : SHA-1 de l'adresse complète (`cache.rs`). Adresse déduite : l'un de ces deux domaines (`assets.rs`).
+    bases = [(reglages.get("assets_url") or "").rstrip("/"), f"https://assets.{hote}", f"https://assets.{hote.partition('.')[2]}"]
+
+    def copier(chemin, sous_dossier):
+        nom = Path(chemin).name
+        for base in bases:
+            source = cache / sous_dossier / (hashlib.sha1(f"{base}/{chemin}".encode()).hexdigest() + Path(nom).suffix)
+            if source.exists():
+                shutil.copy(source, dossier / nom)
+                return True
+        return False
+
+    for nom in ("OpeningMenu", "Click", "deplacementFocus", "deplacementOption", "DownloadEnd", "LancementGame", "retourSelection", "Error"):
+        copier(f"sfx/{nom}.wav", "sounds")
+    morceaux = lire(cache / "music" / "assets.json", {}).get("music", [])
+    gardes = [m for m in morceaux if all([copier(m[v]["file"], "music") for v in ("normal", "8bit")])]
+    (dossier / "assets.json").write_text(json.dumps({"music": gardes}, ensure_ascii=False), encoding="utf-8")
+
+
 def jeton_windows(poser):
     """Jeton factice dans le coffre de Windows, où le launcher le lit ; retiré à la fermeture."""
     if os.name == "nt":
@@ -91,6 +119,7 @@ def main():
     if not PROGRAMME.exists():
         sys.exit(f"Version de test absente : {PROGRAMME}")
     donnees = preparer(CONFIG / TEST)
+    sons(CONFIG / VRAI, donnees)
     jeton_windows(True)
     with open(donnees / "serveur.log", "w", encoding="utf-8") as journal:
         serveur = subprocess.Popen([sys.executable, str(ICI / "serveur.py"), str(donnees), str(PORT)], stdout=journal, stderr=journal)
