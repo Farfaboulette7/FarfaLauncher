@@ -104,7 +104,26 @@ export interface TrophyReview extends TrophyAsked {
   at: number | null;
 }
 
-export interface TrophyValid {
+/** Vidéo YouTube d'une étape ; `videoComing` : encore en route. */
+interface WithVideo {
+  video?: string;
+  videoComing?: boolean;
+}
+
+/** Vidéo du joueur en route vers YouTube. */
+export interface TrophyVideo {
+  key: string;
+  trophy: string;
+  step: string;
+  path: string;
+  size: number;
+  sent: number;
+  /** Arrivée : reste à la lier au trophée. */
+  video: string | null;
+  error: string | null;
+}
+
+export interface TrophyValid extends WithVideo {
   shot: number | null;
   at: number;
   comment: string;
@@ -113,7 +132,7 @@ export interface TrophyValid {
   by?: number;
 }
 
-export interface TrophyAsked {
+export interface TrophyAsked extends WithVideo {
   key?: string;
   shot: number | null;
   date: number;
@@ -152,7 +171,7 @@ export interface TrophyObtained {
   at: number;
   display: TrophyDisplay | null;
   /** `comment` : seulement pour ses propres trophées. */
-  steps: { step: string; at: number; shot: number | null; comment?: string }[];
+  steps: { step: string; at: number; shot: number | null; comment?: string; video?: string }[];
 }
 
 export interface TrophyPlayer {
@@ -166,12 +185,16 @@ export interface TrophyRequestStep {
   shot: number | null;
   /** Capture pas encore envoyée, « jeu/nom ». */
   file: string | null;
+  /** Fichier vidéo de ce PC. */
+  video?: string | null;
   date: number;
   comment: string;
 }
 
 export interface TrophiesView {
   data: {
+    /** Le serveur accepte les vidéos ; absent : gestionnaire d'avant la 1.5.7. */
+    videos?: boolean;
     me: number;
     trophies: Trophy[];
     obtained: TrophyObtained[];
@@ -200,6 +223,8 @@ export interface TrophiesView {
   waiting: { key: string; trophy: string; steps: TrophyRequestStep[]; error: string | null }[];
   /** Propositions pas encore reçues par le serveur. */
   waitingProposals: (TrophyText & { id: string; trophy: string | null; seen?: string | null; error: string | null })[];
+  /** Vidéos pas encore sur YouTube. */
+  videos: TrophyVideo[];
   server: string;
 }
 
@@ -1423,6 +1448,13 @@ export const backend = {
   /** Demande de validation, gardée puis envoyée dès que possible. */
   trophyRequest: (trophy: string, steps: TrophyRequestStep[]) => invoke<void>("trophy_request", { request: { trophy, steps } }),
   trophyRequestForget: (key: string) => invoke<void>("trophy_request_forget", { key }),
+  trophyVideos: () => invoke<TrophyVideo[]>("trophy_videos"),
+  trophyVideoRetry: (key: string) => invoke<void>("trophy_video_retry", { key }),
+  /** La demande continue avec sa photo. */
+  trophyVideoForget: (key: string) => invoke<void>("trophy_video_forget", { key }),
+  /** Adresse de la page qui lit cette vidéo YouTube. */
+  videoPage: (id: string) => invoke<string>("video_page", { id }),
+  videoOpen: (id: string) => invoke<void>("video_open", { id }),
   trophyDisplay: (id: string, body: TrophyDisplay) => invoke<void>("trophy_display", { id, body }),
   /** Propose un trophée (ou, avec `trophy`, une modification) ; `id` vide : nouvelle proposition. */
   trophyPropose: (proposal: TrophyText & { id: string; trophy: string | null; seen: string | null }) => invoke<string>("trophy_propose", { proposal }),

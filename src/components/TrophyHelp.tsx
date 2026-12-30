@@ -109,6 +109,9 @@ export function TrophyHelp({ at }: { at?: HelpSection }) {
           <p>Choisissez la capture qui montre votre réussite.</p>
           <Shot src={demande} alt="Fenêtre de demande. 1 : la capture choisie. 2 : un commentaire si besoin. 3 : le bouton pour l'envoyer." />
           <p>
+            <strong>Une vidéo en plus ?</strong> « Ajouter une vidéo », sous la capture. Elle part sur la chaîne YouTube des trophées, non répertoriée, et se regarde ici. Elle peut durer jusqu'à 12 heures.
+          </p>
+          <p>
             <strong>« Pré-validé »</strong> veut dire que votre demande est partie. L'auteur du trophée ou un administrateur doit encore regarder la photo.
           </p>
           <p>

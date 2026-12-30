@@ -16,6 +16,7 @@ import { NewTrophyButton, TrophyFormDialog } from "./TrophyForm";
 import { RankTag } from "./TrophyRank";
 import { RequestDialog } from "./TrophyRequest";
 import { PendingStep, RequestCard, trophyDate, useRun } from "./TrophyReview";
+import { VideoButton, VideoUploads } from "./TrophyVideo";
 import "./Trophies.css";
 
 /** La coupe en tirets, posés un par un : angles nets, et un vide partout où deux lignes de la coupe se touchent
@@ -224,7 +225,7 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
     const won = obtained?.steps.find((x) => x.step === s.id);
     const url = shotUrl(view.server, won?.shot ?? own.valid?.shot);
     const newUrl = own.pending ? (own.file ? `capture:${own.file}` : shotUrl(view.server, own.pending.shot)) : null;
-    return { ...s, own, at: won?.at ?? own.valid?.at, comment: own.valid?.comment, by: own.valid?.by && inline(view, own.valid.by), refusedBy: own.refused?.by && inline(view, own.refused.by), url, newUrl };
+    return { ...s, own, video: won?.video ?? own.valid?.video, at: won?.at ?? own.valid?.at, comment: own.valid?.comment, by: own.valid?.by && inline(view, own.valid.by), refusedBy: own.refused?.by && inline(view, own.refused.by), url, newUrl };
   });
   const urls = steps.flatMap((s) => [s.url, s.newUrl]).filter((u): u is string => !!u);
   const errors = view.waiting.filter((w) => mine && w.trophy === trophy.id && w.error);
@@ -312,6 +313,8 @@ function TrophyDialog({ view, trophy, player, onClose }: { view: TrophiesView; t
         </div>
       ))}
 
+      {mine && <VideoUploads view={view} trophy={trophy.id} />}
+
       <ol className="trophy-album">
         {steps.map((s) => (
           <StepRow key={s.id} step={s} single={single} onOpen={setZoomed} />
@@ -376,6 +379,7 @@ interface AlbumStep {
   own: MyStep;
   at?: number;
   comment?: string;
+  video?: string;
   /** Qui a validé, qui a refusé (le joueur ouvert, c'est soi). */
   by?: string | number;
   refusedBy?: string | number;
@@ -388,7 +392,7 @@ function StepRow({ step, single, onOpen }: { step: AlbumStep; single: boolean; o
   const state = own.pending ? "pending" : own.refused ? "refused" : step.at ? "valid" : null;
   const asked = own.pending ?? own.refused;
   // Une seule étape : l'en-tête montre déjà la photo et la date.
-  if (single && !asked && !step.comment && !own.valid?.message) return null;
+  if (single && !asked && !step.comment && !step.video && !own.valid?.message) return null;
   return (
     <li>
       {!single && <span className={`trophy-mark${step.at ? " is-done" : ""}`} aria-hidden="true" />}
@@ -403,6 +407,8 @@ function StepRow({ step, single, onOpen }: { step: AlbumStep; single: boolean; o
         {step.at && !single && <span className="n-hint">{trophyDate(step.at)}{step.by && `, validée par ${step.by}`}</span>}
         {(step.comment || (!step.at && asked?.comment)) && <p className="trophy-comment">{step.comment || asked?.comment}</p>}
         {(own.refused?.message || own.valid?.message) && <p className="trophy-comment">Réponse : {own.refused?.message || own.valid?.message}</p>}
+        <VideoButton id={step.video} />
+        <VideoButton id={own.pending?.video} label={step.video ? "Voir la nouvelle vidéo" : "Voir la vidéo"} />
         {step.refusedBy && <p className="n-hint">Refusée par {step.refusedBy}</p>}
       </div>
       {step.url && !(single && step.at) && <AlbumPhoto url={step.url} label="Voir la photo en grand" onClick={onOpen} />}

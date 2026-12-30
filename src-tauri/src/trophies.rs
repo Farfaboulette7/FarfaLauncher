@@ -19,6 +19,7 @@ use crate::manager::send_explained;
 use crate::romm::client::{parse_json, RommClient};
 use crate::shots;
 use crate::state::AppState;
+use crate::videos::{self, send_video, Video};
 
 /// Étape demandée, avec sa capture : déjà sur RomM (`shot`) ou en attente ici (`file`, « jeu/nom »).
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -28,6 +29,9 @@ pub struct Step {
     pub shot: Option<i64>,
     #[serde(default)]
     pub file: Option<String>,
+    /// Fichier vidéo de ce PC, en plus de la capture (`videos.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<String>,
     /// Date de réussite, en secondes.
     pub date: i64,
     #[serde(default)]
@@ -80,7 +84,7 @@ pub struct Proposal {
 }
 
 /// Élément d'une file gardée ici jusqu'à sa réception par le serveur.
-trait Queued: Serialize + DeserializeOwned {
+pub trait Queued: Serialize + DeserializeOwned {
     const FILE: &'static str;
     fn key(&self) -> &str;
     fn owner(&self) -> &str;
@@ -110,6 +114,7 @@ macro_rules! queued {
 }
 queued!(Request, "demandes-trophees.json", send_request);
 queued!(Proposal, "propositions-trophees.json", send_proposal);
+queued!(Video, "videos-trophees.json", send_video);
 
 /// Ce que montre l'onglet Trophées.
 #[derive(Serialize)]
@@ -123,6 +128,8 @@ pub struct View {
     pub waiting: Vec<Request>,
     /// Ses propositions pas encore reçues.
     pub waiting_proposals: Vec<Proposal>,
+    /// Ses vidéos pas encore sur YouTube.
+    pub videos: Vec<Video>,
     /// Adresse de RomM : l'image d'une capture est `<server>/api/screenshots/<id>/content`.
     pub server: String,
 }
@@ -135,7 +142,7 @@ struct Copy {
 }
 
 /// Client du gestionnaire (même jeton que RomM), refusé hors ligne.
-fn manager(state: &AppState) -> AppResult<RommClient> {
+pub fn manager(state: &AppState) -> AppResult<RommClient> {
     let base = crate::manager::base_url(&state.settings()).ok_or(AppError::NotAvailable)?;
     Ok(state.online_client()?.with_base(&base))
 }
@@ -166,8 +173,14 @@ pub async fn view(state: &AppState) -> AppResult<View> {
         }
         Err(e) => return Err(e),
     };
-    let (waiting, waiting_proposals) = (mine(state, &owner)?, mine(state, &owner)?);
-    Ok(View { data, offline, waiting, waiting_proposals, server })
+    let (waiting, waiting_proposals, videos) = (mine(state, &owner)?, mine(state, &owner)?, mine(state, &owner)?);
+    Ok(View { data, offline, waiting, waiting_proposals, videos, server })
+}
+
+/// Vidéos du joueur en cours d'envoi, sans rien demander au serveur (avancement).
+#[cfg_attr(not(feature = "gui"), allow(dead_code))]
+pub fn my_videos(state: &AppState) -> AppResult<Vec<Video>> {
+    mine(state, &shots::current_owner(&state.config_dir))
 }
 
 // ---------- Demandes ----------
@@ -191,7 +204,7 @@ fn mine<T: Queued>(state: &AppState, owner: &Option<String>) -> AppResult<Vec<T>
 }
 
 /// Change une file, un programme à la fois (plusieurs moteurs tournent sur le Deck).
-fn edit_queue<T: Queued>(config_dir: &Path, change: impl FnOnce(&mut Vec<T>)) -> AppResult<()> {
+pub fn edit_queue<T: Queued>(config_dir: &Path, change: impl FnOnce(&mut Vec<T>)) -> AppResult<()> {
     let failed = |e: std::io::Error| log_err(AppError::Disk, "écriture des demandes de trophées", e);
     let lock = std::fs::create_dir_all(config_dir).and_then(|_| std::fs::File::create(config_dir.join("demandes-trophees.lock"))).map_err(failed)?;
     lock.lock().map_err(failed)?;
@@ -207,6 +220,9 @@ pub fn request(state: &AppState, mut new: Request) -> AppResult<()> {
     let has_shot = |s: &Step| s.shot.is_some() || s.file.as_deref().is_some_and(|f| shots::local_file(&state.config_dir, f).is_some());
     if new.steps.is_empty() || !new.steps.iter().all(has_shot) {
         return Err(AppError::Internal);
+    }
+    if !new.steps.iter().filter_map(|s| s.video.as_deref()).all(videos::is_video) {
+        return Err(AppError::Refused { message: "Cette vidéo ne peut pas être lue : choisissez un autre fichier.".into() });
     }
     new.key = uuid::Uuid::new_v4().to_string();
     new.owner = shots::current_owner(&state.config_dir).ok_or(AppError::AuthInvalid)?;
@@ -285,7 +301,7 @@ pub async fn send_requests(state: &AppState) -> bool {
 }
 
 /// Envoie une file ; ce qui est reçu en sort.
-async fn send_all<T: Queued + Send + Sync>(state: &AppState) -> bool {
+pub async fn send_all<T: Queued + Send + Sync>(state: &AppState) -> bool {
     let owner = shots::current_owner(&state.config_dir);
     let mut changed = false;
     for mut item in mine::<T>(state, &owner).unwrap_or_default() {
@@ -338,11 +354,12 @@ async fn send_request(state: &AppState, request: &Request) -> AppResult<bool> {
             }
             (None, None) => return Err(AppError::Internal),
         };
-        steps.push(json!({ "step": s.step, "shot": shot, "date": s.date, "comment": s.comment }));
+        steps.push(json!({ "step": s.step, "shot": shot, "date": s.date, "comment": s.comment, "video": s.video.is_some() }));
     }
     let client = manager(state)?;
     let body = json!({ "key": request.key, "steps": steps });
     send_explained(&client, client.post(&path("api/trophies", &request.trophy, "/request")?, &body)).await?;
+    videos::queue(state, request)?;
     Ok(true)
 }
 

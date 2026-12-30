@@ -13,6 +13,7 @@ import { HelpInvite, TrophyHelp } from "./TrophyHelp";
 import { NewTrophyButton, TrophyFormDialog } from "./TrophyForm";
 import { countByRank, rankLevel, RankSummary, RankTag } from "./TrophyRank";
 import { RequestCard, stepName, trophyDate, useRun } from "./TrophyReview";
+import { VideoUploads } from "./TrophyVideo";
 
 const RECENT = 6;
 /** Photos d'un joueur montrées d'abord dans « Chez les autres ». */
@@ -289,10 +290,11 @@ function Mine({ view, query, open }: Page) {
       return request ? [{ trophy, step: s.id, state, request }] : [];
     }),
   );
-  if (!won.length && !asked.length)
+  if (!won.length && !asked.length && !view.videos.length)
     return <p className="lib-empty">{query ? "Aucun trophée ne correspond." : "Vous n'avez pas encore de trophée. Ouvrez un défi dans « Tous », puis proposez votre capture."}</p>;
   return (
     <>
+      {!query && <VideoUploads view={view} />}
       {!query && won.length > 0 && (
         <>
           <RankSummary trophies={won} />

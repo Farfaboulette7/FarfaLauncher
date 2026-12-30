@@ -29,6 +29,10 @@ pub fn send_later(app: &AppHandle) {
         if crate::trophies::send_requests(&state).await {
             let _ = app.emit(super::trophies::CHANGED, ());
         }
+        // En dernier : peut durer des heures. Un envoi déjà en cours continue seul.
+        if crate::videos::send(&state).await {
+            let _ = app.emit(super::trophies::CHANGED, ());
+        }
     });
 }
 

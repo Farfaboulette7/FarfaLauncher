@@ -5,6 +5,7 @@ import { reloadTrophies, shotUrl } from "../hooks/useTrophies";
 import { PlayerAvatar } from "./FriendsMenu";
 import { Lightbox } from "./Lightbox";
 import { localInput, Thumb } from "./ScreenshotsTab";
+import { VideoButton } from "./TrophyVideo";
 import "./ReportsInbox.css";
 import "./Fiches.css";
 import "./Trophies.css";
@@ -95,6 +96,8 @@ export function RequestCard({ request, server, locked, run, admin }: { request: 
         {stepName(trophy, step) && <p>Étape : {stepName(trophy, step)}</p>}
         {(trophy.updatedAt ?? 0) > asked.sentAt && <p className="n-notice">Le défi a changé depuis cette demande.</p>}
         {asked.comment && <p className="trophy-comment">{asked.comment}</p>}
+        <VideoButton id={asked.video} />
+        {asked.videoComing && <p className="n-notice">Une vidéo est encore en cours d'envoi. Si vous validez maintenant, elle s'ajoutera au trophée sans que vous l'ayez vue.</p>}
         {!admin && <p className="n-hint">Réussi le {trophyDate(request.date)}</p>}
         <div className="trophy-decide-fields">
           {admin && (

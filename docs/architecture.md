@@ -70,6 +70,7 @@ fiches des recomps et des émulateurs) est décrit dans le dépôt du gestionnai
 | `stats.rs`, `presence.rs`, `report.rs` | Statistiques entre amis, présence, rapports de bug (vers le gestionnaire). |
 | `achievements.rs` | Succès RetroAchievements d'un jeu : liste et progression du joueur lues dans RomM (`/api/roms/<id>/simple`, `/api/users/me`), progression des amis lue au gestionnaire (`/api/succes/jeux/<raId>`). Voir `docs/romm-api.md` §8. |
 | `trophies.rs` | Trophées (§11) : lecture, demandes gardées puis envoyées. Partagé avec le Deck ; `commands/trophies.rs` ajoute la gestion. |
+| `videos.rs`, `video_page.rs` | Vidéos des trophées (§11) : file d'envoi vers YouTube, partagée avec le Deck ; page locale du lecteur (PC). |
 | `runtimes.rs` | Recomps à plusieurs jeux (Gen1recomp…). |
 | `settings.rs`, `secrets.rs`, `safe_file.rs`, `cache.rs`, `logging.rs`, `state.rs`, `error.rs` | Réglages, jeton, écriture sûre, cache, journaux, état partagé, erreurs. |
 | `dialogs.rs` | Windows seulement : réponse automatique aux fenêtres d'un émulateur. |
@@ -260,6 +261,7 @@ Routes du gestionnaire : [README du gestionnaire, « Pour le launcher »](https:
 | Cache (liste des jeux, jaquettes, livrets, sons) | `%LOCALAPPDATA%\<id>\cache\` | `~/.cache/<id>/cache/` |
 | Captures du joueur | `%APPDATA%\<id>\captures\` | `~/.config/<id>/captures/` (§10) |
 | Demandes de trophées en attente | `%APPDATA%\<id>\demandes-trophees.json` | `~/.config/<id>/demandes-trophees.json` (§11) |
+| Vidéos de trophées à envoyer | `%APPDATA%\<id>\videos-trophees.json` | `~/.config/<id>/videos-trophees.json` (§11) |
 | Préfixes Proton | — | dans le dossier de réglages |
 | Jeux (par défaut) | `Jeux\` à côté du launcher installé (`%LOCALAPPDATA%\FarfaLauncher\Jeux`) | `Jeux/` à côté de l'AppImage, sinon `~/FarfaLauncher/Jeux` |
 
@@ -349,6 +351,7 @@ chaque release.
   le jeu. Les originaux restent dans Steam. `synchroniser` renvoie celles qui attendent.
 - Trophées : `trophees` (lit et envoie ce qui attend), `trophee-demander` (JSON sur l'entrée standard),
   `trophee-oublier <clé>`, `trophee-proposer` et `trophee-creer` (JSON), `trophee-retirer <id> oui|non`,
+  `trophee-videos-envoyer` (lancé à part par NieRDeck), `trophee-video-reessayer <clé>`, `trophee-video-oublier <clé>`,
   `trophee-archiver <id> oui|non`, `trophee-decider <id> admin|auteur` (JSON). Chaque écriture renvoie la
   même vue que `trophees`. `noms` ne sert plus qu'aux NieRDeck d'avant la 1.5.2. Le recadrage de la photo
   et la gestion restent sur le PC.
@@ -415,6 +418,14 @@ onglet Succès). Mode d'emploi : [trophees.md](trophees.md). Règles et stockage
 - **Proposition** (trophée ou modification) : gardée dans `propositions-trophees.json`, envoyée comme une
   demande, avec un identifiant fait ici : un double envoi ne fait pas de doublon. Valider, refuser,
   archiver et répondre à une proposition demandent une connexion : rien n'est gardé pour plus tard.
+- **Vidéo** (`videos.rs`) : une fois la demande reçue par le serveur, la vidéo entre dans
+  `videos-trophees.json`. Le gestionnaire ouvre l'envoi chez YouTube et rend une adresse qui ne sert qu'à
+  cette vidéo : le launcher y envoie le fichier par morceaux de 8 Mo, sans jeton, puis donne l'identifiant
+  au gestionnaire, qui le vérifie. Coupé, l'envoi reprend où YouTube en était ; adresse expirée, il
+  recommence. En pause pendant une partie. Le fichier du joueur n'est jamais effacé.
+- **Lecture d'une vidéo** : sous Windows et Mac, dans une page servie sur `127.0.0.1` (`video_page.rs`) :
+  YouTube refuse une page Tauri (erreur 153). Sous Linux et sur le Deck, dans le navigateur : WebKitGTK n'a
+  pas toujours de quoi lire le son de YouTube, et la fenêtre resterait noire.
 - **Qui voit quels boutons** : `created` et `toReview` viennent du serveur, qui revérifie à chaque action.
 - **Suppression d'une capture** : le serveur dit si elle sert à un trophée (`check_unused`) ; serveur
   injoignable, une capture déjà envoyée ne se supprime de toute façon pas.

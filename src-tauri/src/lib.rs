@@ -59,6 +59,9 @@ mod settings;
 mod shaders;
 mod stats;
 mod trophies;
+#[cfg(feature = "gui")]
+mod video_page;
+mod videos;
 mod virtual_pad;
 mod steam;
 mod support;
@@ -291,6 +294,11 @@ pub fn run() {
             commands::trophies::trophies_view,
             commands::trophies::trophy_request,
             commands::trophies::trophy_request_forget,
+            commands::trophies::trophy_videos,
+            commands::trophies::trophy_video_retry,
+            commands::trophies::trophy_video_forget,
+            commands::trophies::video_page,
+            commands::trophies::video_open,
             commands::trophies::trophy_display,
             commands::trophies::trophy_propose,
             commands::trophies::trophy_withdraw,

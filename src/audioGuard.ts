@@ -8,7 +8,7 @@ import { setMusicSettings } from "./music";
 import { setSoundSettings } from "./sounds";
 
 /** Linux de bureau (AppImage), où le moteur web passe par GStreamer. */
-const LINUX = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+export const LINUX = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 const PROBE_KEY = "farfa.audio.probe";
 const NOTICE_KEY = "farfa.audio.autoDisabled";
 /** Délai au bout duquel l'initialisation est jugée réussie (le moteur répond encore). */

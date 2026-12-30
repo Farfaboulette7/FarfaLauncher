@@ -51,6 +51,9 @@ Commandes (réponses en JSON, une ligne par message) :
   trophee-demander              demande une validation (JSON { trophy, steps: [{ step, shot | file, date,
                                 comment }] } sur l'entrée standard), renvoie `trophees`
   trophee-oublier <clé>         oublie une demande pas encore partie
+  trophee-videos-envoyer        envoie les vidéos en attente (peut durer des heures)
+  trophee-video-reessayer <clé> réessaie une vidéo arrêtée par une erreur
+  trophee-video-oublier <clé>   abandonne une vidéo ; la demande continue
   trophee-proposer              propose un trophée ou une modification (JSON { id, trophy, seen, rom, game,
                                 title, description, steps } sur l'entrée standard), renvoie `trophees`
   trophee-retirer <id> oui|non  retire une proposition (oui : le serveur l'a déjà reçue), renvoie `trophees`
@@ -437,7 +440,7 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
             send_shots(&state).await;
             trophies(&state).await
         }
-        // JSON { trophy, steps: [{ step, shot | file, date, comment }] } sur l'entrée standard.
+        // JSON { trophy, steps: [{ step, shot | file, video, date, comment }] } sur l'entrée standard.
         "trophee-demander" => {
             let state = open_state();
             let request = serde_json::from_str(&read_text()?).map_err(|_| AppError::Internal)?;
@@ -447,6 +450,21 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
         }
         "trophee-oublier" => {
             crate::trophies::forget(&open_state(), rest.first().ok_or(AppError::Internal)?)?;
+            Ok(Value::Null)
+        }
+        // Peut durer des heures : NieRDeck le lance à part. Un seul à la fois (verrou d'un jeu qui n'existe pas).
+        "trophee-videos-envoyer" => {
+            let state = open_state();
+            let _lock = lock(&state, -1)?;
+            crate::videos::send(&state).await;
+            Ok(Value::Null)
+        }
+        "trophee-video-reessayer" => {
+            crate::videos::retry(&open_state(), rest.first().ok_or(AppError::Internal)?)?;
+            Ok(Value::Null)
+        }
+        "trophee-video-oublier" => {
+            crate::videos::forget(&open_state(), rest.first().ok_or(AppError::Internal)?).await?;
             Ok(Value::Null)
         }
         "trophee-proposer" => {

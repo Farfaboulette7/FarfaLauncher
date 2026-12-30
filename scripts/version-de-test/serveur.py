@@ -42,6 +42,9 @@ try:
     TROPHEES = Trophees(DONNEES / "trophees")
 except ImportError:
     TROPHEES = None
+# Faux YouTube : octets reçus par envoi. La vidéo « arrivée » est celle de la documentation de YouTube.
+ENVOIS = {}
+VIDEO = "M7lc1UVf-VE"
 QUETE = "Terminez la grande quête de la carte."
 MANCHE = "Atteignez la manche 30."
 CARTES = [("Shadows of Evil", QUETE), ("The Giant", MANCHE), ("Der Eisendrache", QUETE), ("Zetsubou No Shima", QUETE), ("Gorod Krovi", QUETE),
@@ -252,6 +255,8 @@ class Serveur(BaseHTTPRequestHandler):
     def traiter(self):
         corps = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         url = urlsplit(self.path)
+        if url.path.startswith("/youtube/"):
+            return self.youtube(url.path, len(corps))
         with VERROU:
             etat = lire()
             # Le Steam Deck (deck.py) reste toujours Amarante, même quand ce PC passe administrateur.
@@ -290,6 +295,21 @@ class Serveur(BaseHTTPRequestHandler):
 
     do_GET = do_POST = do_PUT = do_DELETE = do_PATCH = traiter
 
+    def youtube(self, envoi, recus):
+        """Envoi d'une vidéo par morceaux, comme YouTube ; rien n'est gardé."""
+        debut, total = re.fullmatch(r"bytes (\*|\d+)(?:-\d+)?/(\d+)", self.headers["Content-Range"]).groups()
+        if recus and int(debut) == ENVOIS.get(envoi, 0):
+            time.sleep(1)  # le temps de voir l'avancement
+            ENVOIS[envoi] = int(debut) + recus
+        recu = ENVOIS.get(envoi, 0)
+        if recu == int(total):
+            return self.rendre(200, {"id": VIDEO})
+        self.send_response(308)
+        if recu:
+            self.send_header("Range", f"bytes=0-{recu - 1}")
+        self.send_header("Content-Length", "0")
+        return self.end_headers()
+
     def trophees(self, etat, chemin, corps):
         """Mêmes routes et mêmes droits que FarfaRomManager (`api.py`)."""
         moi, corps = self.moi, json.loads(corps or b"{}")
@@ -304,11 +324,16 @@ class Serveur(BaseHTTPRequestHandler):
                     vue["trophies"] = vue["trophies"][:gardes]
                     vues = {t["id"] for t in vue["trophies"]}
                     vue.update(created=[i for i in vue["created"] if i in vues], toReview=[d for d in vue["toReview"] if d["trophy"] in vues], proposals=[], reviewed=[])
-                return {**vue, **({"pending": TROPHEES.en_attente(), "pendingProposals": TROPHEES.propositions_en_attente()} if moi == 1 else {})}
+                return {**vue, "videos": True, **({"pending": TROPHEES.en_attente(), "pendingProposals": TROPHEES.propositions_en_attente()} if moi == 1 else {})}
             case ["GET", "trophies", "shots", capture]:
                 return {"linked": TROPHEES.capture_liee(moi, int(capture))}
             case ["POST", "trophies", ident, "request"]:
                 return TROPHEES.demander(moi, ident, corps)
+            case ["POST", "trophies", ident, "video"]:
+                reference, _ = TROPHEES.preparer_video(moi, JOUEURS[moi - 1], ident, corps)
+                return {"url": f"http://127.0.0.1:{sys.argv[2]}/youtube/{reference}"}
+            case ["PUT", "trophies", ident, "video"]:
+                return {"attached": TROPHEES.attacher_video(moi, ident, corps)}
             case ["PUT", "trophies", ident, "display"]:
                 return TROPHEES.afficher(moi, ident, corps)
             case ["PUT", "trophy-proposals", ident]:

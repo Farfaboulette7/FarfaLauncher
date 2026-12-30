@@ -10,13 +10,14 @@ import { Dialog } from "./Dialog";
 import { Preview, shotDate } from "./ScreenshotsTab";
 import { Lightbox } from "./Lightbox";
 import { HelpLink } from "./TrophyHelp";
+import { VideoPicker } from "./TrophyVideo";
 import "./Trophies.css";
 
 const COMMENT_MAX = 500;
 const SHOWN = 12;
 
 const seconds = (s: GameShot) => Math.floor(new Date(s.date).getTime() / 1000);
-const asked = (step: string, shot: GameShot, comment: string): TrophyRequestStep => ({ step, shot: shot.id, file: shot.id ? null : shot.file, date: seconds(shot), comment: comment.trim() });
+const asked = (step: string, shot: GameShot, comment: string, video: string | null): TrophyRequestStep => ({ step, shot: shot.id, file: shot.id ? null : shot.file, date: seconds(shot), comment: comment.trim(), video });
 
 /** La capture choisie, en plein écran : pour vérifier que c'est la bonne. */
 function ZoomButton({ url }: { url: string | null }) {
@@ -141,6 +142,7 @@ export function RequestDialog({ view, trophy, onClose }: { view: TrophiesView; t
   const [checked, setChecked] = useState<string[]>(steps.length === 1 ? [steps[0].id] : []);
   const [shots, setShots] = useState<Record<string, GameShot>>({});
   const [comments, setComments] = useState<Record<string, string>>({});
+  const [videos, setVideos] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const missing = checked.filter((id) => !shots[id]).length;
@@ -148,7 +150,7 @@ export function RequestDialog({ view, trophy, onClose }: { view: TrophiesView; t
   function send() {
     setBusy(true);
     backend
-      .trophyRequest(trophy.id, checked.map((id) => asked(id, shots[id], comments[id] ?? "")))
+      .trophyRequest(trophy.id, checked.map((id) => asked(id, shots[id], comments[id] ?? "", videos[id] ?? null)))
       .then(onClose)
       .catch((e) => {
         setError(errorMessage(e));
@@ -195,6 +197,7 @@ export function RequestDialog({ view, trophy, onClose }: { view: TrophiesView; t
                 <>
                   {myStep(view, trophy, s.id).pending && <p className="n-notice">Une demande attend déjà : celle-ci la remplacera.</p>}
                   <ShotPicker romId={trophy.rom} mine value={shots[s.id]?.url ?? null} onChange={(shot) => setShots((all) => ({ ...all, [s.id]: shot }))} />
+                  <VideoPicker view={view} value={videos[s.id] ?? null} onChange={(path) => setVideos((all) => ({ ...all, [s.id]: path }))} />
                   <Comment trophy={trophy} value={comments[s.id] ?? ""} onChange={(v) => setComments({ ...comments, [s.id]: v })} />
                 </>
               )}
@@ -215,6 +218,7 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
   const [trophyId, setTrophyId] = useState(trophies.length === 1 ? trophies[0].id : null);
   const [stepId, setStepId] = useState<string | null>(null);
   const [comment, setComment] = useState("");
+  const [video, setVideo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
@@ -227,7 +231,7 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
     if (!trophy || !step) return;
     setBusy(true);
     backend
-      .trophyRequest(trophy.id, [asked(step, shot, comment)])
+      .trophyRequest(trophy.id, [asked(step, shot, comment, video)])
       .then(() => setSent(true))
       .catch((e) => {
         setError(errorMessage(e));
@@ -300,6 +304,7 @@ export function ProposeDialog({ view, romId, shot, onClose }: { view: TrophiesVi
         </fieldset>
       )}
       {waiting && <p className="n-notice">Une demande attend déjà : cette photo remplacera l'autre.</p>}
+      <VideoPicker view={view} value={video} onChange={setVideo} />
       <Comment trophy={trophy} value={comment} onChange={setComment} />
       {error && <p className="n-alert">{error}</p>}
       <HelpLink at="obtenir" />

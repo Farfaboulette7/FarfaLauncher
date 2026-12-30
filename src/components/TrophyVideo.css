@@ -1,0 +1,13 @@
+/* Vidéo d'un trophée : choix, envoi, lecture (TrophyVideo.tsx). */
+.trophy-video-file { overflow-wrap: anywhere; }
+.trophy-player-box { cursor: default; }
+.trophy-player-box iframe { width: min(100%, calc((100vh - 140px) * 16 / 9)); aspect-ratio: 16 / 9; border: 0; background: #000; }
+.trophy-uploads { margin: 0; padding: 0; list-style: none; }
+.trophy-uploads li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 0; }
+.trophy-uploads li + li { border-top: var(--nier-line) solid var(--nier-high-mid); }
+.trophy-uploads .trophy-text { flex: 1 1 260px; }
+.trophy-uploads + .n-hint { margin-top: 8px; }
+.trophy-tabular { font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
+.trophy-progress { appearance: none; width: 100%; height: 6px; border: 0; background: var(--nier-high-mid); }
+.trophy-progress::-webkit-progress-bar { background: var(--nier-high-mid); }
+.trophy-progress::-webkit-progress-value { background: var(--nier-low); }

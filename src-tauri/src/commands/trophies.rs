@@ -6,11 +6,12 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, State};
 
 use super::fiches::manager;
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::manager::send_explained;
 use crate::romm::client::parse_json;
 use crate::state::AppState;
 use crate::trophies::{self, path, Proposal, Request, View};
+use crate::videos::{self, Video};
 
 /// Trophées changés : les écrans ouverts se relisent.
 pub const CHANGED: &str = "trophies-changed";
@@ -35,6 +36,42 @@ pub fn trophy_request_forget(app: AppHandle, state: State<'_, AppState>, key: St
     trophies::forget(&state, &key)?;
     let _ = app.emit(CHANGED, ());
     Ok(())
+}
+
+/// Vidéos en cours d'envoi, pour leur avancement.
+#[tauri::command]
+pub fn trophy_videos(state: State<'_, AppState>) -> AppResult<Vec<Video>> {
+    trophies::my_videos(&state)
+}
+
+#[tauri::command]
+pub fn trophy_video_retry(app: AppHandle, state: State<'_, AppState>, key: String) -> AppResult<()> {
+    videos::retry(&state, &key)?;
+    let _ = app.emit(CHANGED, ());
+    super::shots::send_later(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn trophy_video_forget(app: AppHandle, state: State<'_, AppState>, key: String) -> AppResult<()> {
+    videos::forget(&state, &key).await?;
+    let _ = app.emit(CHANGED, ());
+    Ok(())
+}
+
+/// Adresse de la page qui lit une vidéo (`video_page.rs`).
+#[tauri::command]
+pub fn video_page(id: String) -> AppResult<String> {
+    crate::video_page::url(&id)
+}
+
+/// Ouvre une vidéo dans le navigateur.
+#[tauri::command]
+pub fn video_open(app: AppHandle, id: String) -> AppResult<()> {
+    if !crate::video_page::valid(&id) {
+        return Err(AppError::Internal);
+    }
+    crate::external::open_url(&app, &format!("https://www.youtube.com/watch?v={id}"))
 }
 
 #[tauri::command]

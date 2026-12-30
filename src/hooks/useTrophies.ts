@@ -89,7 +89,7 @@ export function myStep(view: TrophiesView, trophy: Trophy, step: string): MyStep
   const known: TrophyStepState = view.data?.mine[trophy.id]?.steps[step] ?? {};
   for (const w of view.waiting) {
     const s = w.trophy === trophy.id && w.steps.find((x) => x.step === step);
-    if (s) return { ...known, refused: undefined, pending: { ...s, sentAt: 0 }, file: s.file, local: { key: w.key, error: w.error } };
+    if (s) return { ...known, refused: undefined, pending: { ...s, video: undefined, videoComing: !!s.video, sentAt: 0 }, file: s.file, local: { key: w.key, error: w.error } };
   }
   return known;
 }

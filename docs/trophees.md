@@ -67,6 +67,21 @@ ou *Refuser*. Dans *Admin*, la date se corrige aussi.
 - « Nouvelle photo » : le joueur a déjà l'étape et veut changer d'image. L'ancienne reste en attendant.
 - « Le défi a changé depuis cette demande » : relisez le défi avant de répondre.
 
+## Les vidéos
+
+Depuis la 1.5.7, un joueur peut joindre une vidéo à sa capture. Elle part dès la demande, depuis son PC ou son
+Steam Deck, sur la chaîne YouTube des trophées, **non répertoriée**.
+
+- Pas encore arrivée : « Une vidéo est encore en cours d'envoi ». Validez maintenant, et elle s'ajoutera au
+  trophée sans que vous l'ayez vue ; attendez si vous voulez la regarder.
+- Refuser la demande, annuler l'étape ou accepter une nouvelle vidéo efface l'ancienne de la chaîne. Le fichier
+  du joueur, lui, n'est jamais touché.
+- Limites : 12 heures par vidéo, 10 vidéos par joueur et par jour, 100 par jour pour tout le monde (YouTube).
+- YouTube peut fermer ou effacer une vidéo : téléchargez la chaîne une ou deux fois par an avec Google Takeout.
+
+Les clés sont sur le NAS, jamais dans le launcher (runbook du gestionnaire). Sans elles, le champ « Vidéo »
+n'apparaît pas.
+
 ## Accorder sans demande, ou à plusieurs
 
 *Joueurs → Accorder à plusieurs joueurs* : le trophée, l'étape, les joueurs, la date et, si vous en avez
