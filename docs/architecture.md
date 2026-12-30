@@ -324,8 +324,8 @@ chaque release.
 - `commandes <id>` : la page Contrôles d'un jeu installé (`controls::info_of`, aussi utilisé par
   `controls_info`). `commandes-regler <id>` (boutons des joueurs en JSON sur l'entrée standard) et
   `commandes-portee <id> <jeu|emulateur|tous>` la changent. Elle donne en plus les raccourcis de
-  l'émulateur (`deck_buttons.rs`) : menu (L4) et accéléré (L5), et pour Dolphin sauver et charger
-  l'état, sans bouton par défaut. Le moteur lit ces boutons lui-même : rien dans `Hotkeys.ini`.
+  l'émulateur (`deck_buttons.rs`) : menu (L4) et accéléré (L5), et, sauf sur Switch, sauver et
+  charger l'état, sans bouton par défaut. Le moteur lit ces boutons lui-même : rien dans `Hotkeys.ini`.
 - Rapports de bug, avis, signalements et demandes : `community.rs` (sans Tauri) porte le code de
   `commands/report.rs` et `commands/community.rs`, que le moteur appelle aussi (`signaler`,
   `mes-rapports`, `repondre-rapport`, `avis`, `avis-publier`, `signalements`, `mes-demandes`…).

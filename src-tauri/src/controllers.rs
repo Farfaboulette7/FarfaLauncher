@@ -1409,6 +1409,31 @@ Rewind = 1-67
     }
 }
 
+/// Steam Deck : PPSSPP n'a pas de touche pour ses états. F2 (sauver) et F4 (charger) s'ajoutent à
+/// ce que le joueur y a mis. Pas encore de fichier : PPSSPP écrit d'abord le sien.
+#[cfg_attr(any(feature = "gui", not(target_os = "linux")), allow(dead_code))]
+pub(crate) fn ppsspp_state_keys(exe_dir: &Path) -> Result<(), String> {
+    let path = path_for("{exedir}/memstick/PSP/SYSTEM/controls.ini", "{config}/ppsspp/PSP/SYSTEM/controls.ini", exe_dir)?;
+    let file = read(&path);
+    if file.is_empty() {
+        return Ok(());
+    }
+    write(&path, &file, &with_state_keys(&file))
+}
+
+fn with_state_keys(file: &str) -> String {
+    let (mark, text) = file.strip_prefix('\u{feff}').map_or(("", file), |rest| ("\u{feff}", rest));
+    let mut out = text.to_string();
+    for (name, code) in [("Save State", "1-132"), ("Load State", "1-134")] {
+        let now = ini_value(&out, "ControlMapping", name).unwrap_or_default();
+        if !now.split(',').any(|e| e.trim() == code) {
+            let all = if now.is_empty() { code.to_string() } else { format!("{now},{code}") };
+            out = set_ini_key(&out, Some("ControlMapping"), name, &all);
+        }
+    }
+    format!("{mark}{out}")
+}
+
 fn join_lines_like(lines: Vec<String>, original: &str) -> String {
     let nl = if original.contains("\r\n") { "\r\n" } else { "\n" };
     let mut s = lines.join(nl);
@@ -2109,6 +2134,15 @@ mod tests {
             assert_eq!(ini_value(&conf, "Controls\\Win", "Joypad2:Enabled"), Some("FALSE"));
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn ppsspp_states() {
+        let once = with_state_keys("\u{feff}[ControlMapping]\nPause = 1-111\nSave State = 10-106\n");
+        assert!(once.starts_with("\u{feff}[ControlMapping]\n") && once.contains("Pause = 1-111\n"), "{once}");
+        assert_eq!(ini_value(once.trim_start_matches('\u{feff}'), "ControlMapping", "Save State"), Some("10-106,1-132"));
+        assert_eq!(ini_value(once.trim_start_matches('\u{feff}'), "ControlMapping", "Load State"), Some("1-134"));
+        assert_eq!(with_state_keys(&once), once);
     }
 
     #[test]

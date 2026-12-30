@@ -1,6 +1,6 @@
 //! Steam Deck, pendant un jeu d'émulateur : raccourcis de l'émulateur sur les boutons du Deck.
 //! Par défaut, L4 ouvre le menu (ou sort du plein écran, pour atteindre la barre de menus) et L5
-//! accélère le jeu ; Dolphin sait aussi sauver et charger l'état, sans bouton par défaut. Le joueur
+//! accélère le jeu ; sauver et charger l'état n'ont pas de bouton par défaut. Le joueur
 //! les change dans la page « Contrôles » de NieRDeck (controls.rs). Steam ne transmet pas les
 //! boutons arrière aux jeux : la manette du Deck est lue directement (hidraw, lisible par
 //! l'utilisateur sous SteamOS) et les touches sont tapées par `xdotool` dans la fenêtre du jeu.
@@ -34,27 +34,29 @@ const YUZU: &[&str] = &["citron", "lichii", "eden", "eden-ssbu", "fritchii", "eg
 
 /// Raccourcis d'un émulateur (vide : aucun).
 pub fn shortcuts(emulator_id: &str) -> Vec<Shortcut> {
-    let (menu, fast) = match emulator_id {
+    // États : touches de l'emplacement 1, ou de l'emplacement en cours.
+    let (menu, fast, states) = match emulator_id {
         // Menu de pause en plein écran.
-        "duckstation" | "ppsspp" => ("Escape", Hold("Tab")),
-        "pcsx2" => ("Escape", Hold("period")),
+        "duckstation" => ("Escape", Hold("Tab"), Some(("F2", "F1"))),
+        "ppsspp" => ("Escape", Hold("Tab"), Some(("F2", "F4"))),
+        "pcsx2" => ("Escape", Hold("period"), Some(("F1", "F3"))),
         // Bascule du plein écran : la fenêtre et sa barre de menus reviennent.
         // yuzu et ses dérivés : pas d'avance rapide maintenue, Ctrl+U coupe la limite d'images.
-        id if YUZU.contains(&id) => ("F11", Tap("ctrl+u")),
-        "mgba" => ("ctrl+f", Hold("Tab")),
+        // Ils ne savent pas sauver l'état.
+        id if YUZU.contains(&id) => ("F11", Tap("ctrl+u"), None),
+        "mgba" => ("ctrl+f", Hold("Tab"), Some(("shift+F1", "F1"))),
         // Avec `deck_args` : le jeu est dans la fenêtre principale, qui a les menus.
-        "dolphin" => ("alt+Return", Hold("Tab")),
-        // Touches posées par `write_hotkeys` (aucune par défaut chez eux).
-        "azahar" | "melonds" | "snes9x" => ("F11", Hold("Tab")),
+        "dolphin" => ("alt+Return", Hold("Tab"), Some(("shift+F1", "F1"))),
+        // Touches posées par `write_hotkeys` (aucune par défaut chez eux, sauf les états de melonDS).
+        "azahar" | "melonds" | "snes9x" => ("F11", Hold("Tab"), Some(("shift+F1", "F1"))),
         // puNES : Échap montre la barre de menus en plein écran.
-        "punes" => ("Escape", Hold("Tab")),
+        "punes" => ("Escape", Hold("Tab"), Some(("F1", "F4"))),
         _ => return Vec::new(),
     };
     let s = |id, label, pad, press| Shortcut { id, label, pad, press };
     let mut out = vec![s("menu", "Menu de l'émulateur", "l4", Tap(menu)), s("fast", "Accéléré", "l5", fast)];
-    if emulator_id == "dolphin" {
-        // Emplacement 1, touches par défaut de Dolphin.
-        out.extend([s("save-state", "Sauver l'état", "", Tap("shift+F1")), s("load-state", "Charger l'état", "", Tap("F1"))]);
+    if let Some((save, load)) = states {
+        out.extend([s("save-state", "Sauver l'état", "", Tap(save)), s("load-state", "Charger l'état", "", Tap(load))]);
     }
     out
 }
@@ -88,8 +90,17 @@ fn hotkeys(emulator_id: &str) -> Option<(&'static str, &'static [(&'static str, 
         "azahar" => ("{exedir}/user/config/qt-config.ini", &[
             ("UI.Shortcuts\\Main%20Window\\Turbo%20Mode%20%28Hold%29\\KeySeq\\default", "false"),
             ("UI.Shortcuts\\Main%20Window\\Turbo%20Mode%20%28Hold%29\\KeySeq", "Tab"),
+            ("UI.Shortcuts\\Main%20Window\\Quick%20Save\\KeySeq\\default", "false"),
+            ("UI.Shortcuts\\Main%20Window\\Quick%20Save\\KeySeq", "Shift+F1"),
+            ("UI.Shortcuts\\Main%20Window\\Quick%20Load\\KeySeq\\default", "false"),
+            ("UI.Shortcuts\\Main%20Window\\Quick%20Load\\KeySeq", "F1"),
         ]),
-        "snes9x" => ("{config}/snes9x/snes9x.conf", &[("Shortcuts.EmuTurbo", "Keyboard Tab"), ("Shortcuts.GTK_fullscreen", "Keyboard F11")]),
+        "snes9x" => ("{config}/snes9x/snes9x.conf", &[
+            ("Shortcuts.EmuTurbo", "Keyboard Tab"),
+            ("Shortcuts.GTK_fullscreen", "Keyboard F11"),
+            ("Shortcuts.QuickSave000", "Keyboard Shift+F1"),
+            ("Shortcuts.QuickLoad000", "Keyboard F1"),
+        ]),
         // Avance rapide maintenue plutôt que basculée (Tab bascule par défaut) ; F11 y est la
         // remise à zéro, d'où Échap.
         "punes" => ("{config}/puNES/input.cfg", &[("shortcuts.fast forward", "NULL,NULL"), ("shortcuts.hold fast forward", "Tab,NULL"), ("shortcuts.toggle menubar in fullscreen", "Esc,NULL")]),
@@ -100,6 +111,12 @@ fn hotkeys(emulator_id: &str) -> Option<(&'static str, &'static [(&'static str, 
 /// Pose les raccourcis de `hotkeys` dans la configuration de l'émulateur (`exe_dir` : son dossier).
 #[cfg_attr(feature = "gui", allow(dead_code))] // seulement le moteur du Deck
 pub fn write_hotkeys(emulator_id: &str, exe_dir: &std::path::Path) {
+    if emulator_id == "ppsspp" {
+        if let Err(e) = crate::controllers::ppsspp_state_keys(exe_dir) {
+            tracing::warn!("touches d'état non posées pour PPSSPP: {e}");
+        }
+        return;
+    }
     let Some((file, entries)) = hotkeys(emulator_id) else { return };
     let path = match emulator_id {
         "melonds" if exe_dir.join("portable").is_dir() => Ok(exe_dir.join("portable/melonDS.toml")),
@@ -240,13 +257,21 @@ mod tests {
         write_hotkeys("azahar", &dir);
         let ini = std::fs::read_to_string(dir.join("user/config/qt-config.ini")).unwrap();
         assert!(ini.starts_with("[UI]") && ini.contains("Shortcuts\\Main%20Window\\Turbo%20Mode%20%28Hold%29\\KeySeq=Tab"), "{ini}");
+        assert!(ini.contains("Quick%20Save\\KeySeq\\default=false\n") && ini.contains("Quick%20Save\\KeySeq=Shift+F1\n") && ini.contains("Quick%20Load\\KeySeq=F1\n"), "{ini}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn emulator_keys() {
         assert_eq!(bound("eden-ssbu", None)[1].1, Tap("ctrl+u"));
-        assert_eq!(shortcuts("pcsx2").len(), 2);
+        // Chaque émulateur a ses quatre raccourcis, les états sans bouton ; pas d'état sur Switch.
+        for id in ["duckstation", "ppsspp", "pcsx2", "mgba", "dolphin", "azahar", "melonds", "snes9x", "punes"] {
+            let list: Vec<_> = shortcuts(id).iter().map(|s| (s.id, s.pad)).collect();
+            assert_eq!(list, [("menu", "l4"), ("fast", "l5"), ("save-state", ""), ("load-state", "")], "{id}");
+        }
+        for id in YUZU {
+            assert_eq!(shortcuts(id).len(), 2, "{id}");
+        }
         assert!(shortcuts("citra").is_empty());
         let args: Vec<String> = ["-C", "Dolphin.Display.Fullscreen=True", "-b", "-e", "/r.iso"].map(String::from).into();
         assert_eq!(deck_args("dolphin", &args).unwrap(), ["-C", "Dolphin.Display.RenderToMain=True", "-C", "Dolphin.Display.Fullscreen=True", "-e", "/r.iso"]);
