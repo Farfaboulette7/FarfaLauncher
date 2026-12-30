@@ -1418,12 +1418,12 @@ fn join_lines_like(lines: Vec<String>, original: &str) -> String {
     s
 }
 
-/// mGBA : ses réglages par défaut n'associent à une manette que le stick et
-/// la croix. On y ajoute les boutons, dans le profil de la manette (par nom).
+/// mGBA : ses réglages par défaut n'associent à une manette que le stick et la croix (0.10), ou
+/// rien du tout (0.11). On y ajoute les boutons, aussi dans le profil de la manette (par nom).
 mod mgba {
     use super::*;
 
-    /// Numéros de boutons SDL 2 (API joystick, celle de mGBA) : manettes Xbox
+    /// Numéros de boutons SDL 2 (API joystick, celle de mGBA 0.10) : manettes Xbox
     /// (XInput) d'un côté, manettes lues par HIDAPI (PlayStation, Switch) de l'autre.
     fn buttons(layout: &str) -> [(&'static str, &'static str); 6] {
         if layout == "xbox" || layout == "generic" {
@@ -1433,12 +1433,49 @@ mod mgba {
         }
     }
 
-    /// Boutons du joueur dans une section. Une touche de la GBA a un bouton (`keyA`), mais la croix
-    /// et les axes se lisent à l'envers : chaque sens dit quelle touche il fait (`hat0Up`).
-    fn pose(text: &str, section: &str, pad: &PadInfo, layout: &str, mine: &PlayerBinds) -> String {
-        const KEYS: [&str; 10] = ["A", "B", "Select", "Start", "Right", "Left", "Up", "Down", "R", "L"];
+    const KEYS: [&str; 10] = ["A", "B", "Select", "Start", "Right", "Left", "Up", "Down", "R", "L"];
+
+    /// mGBA 0.10 et avant : boutons bruts de la manette (section `SDLB`). Version inconnue : récent.
+    fn is_old(exe_dir: &Path) -> bool {
+        let version = exe_dir.ancestors().take(3).find_map(crate::install::state::read_state).and_then(|s| s.version);
+        let number = version.as_deref().unwrap_or("").trim_start_matches('v').split('.').map(str::parse::<u32>).collect::<Vec<_>>();
+        matches!(number[..], [Ok(0), Ok(minor), ..] if minor < 11)
+    }
+
+    /// mGBA 0.11 : numéros de l'API manette de SDL (`SDL_GamepadButton`, `SDL_GamepadAxis`), les
+    /// mêmes pour toutes les manettes.
+    fn gamepad(source: &str) -> Option<Raw<'static>> {
+        let button = ["south", "east", "west", "north", "select", "mode", "start", "ls", "rs", "lb", "rb", "up", "down", "left", "right"];
+        if let Some(n) = button.iter().position(|b| *b == source) {
+            return Some(Raw::Button(n as i64));
+        }
+        let axis = |axis, positive, trigger| Some(Raw::Axis { axis, positive, trigger });
+        match source {
+            "lt" => return axis(4, true, true),
+            "rt" => return axis(5, true, true),
+            _ => {}
+        }
+        let (name, sign) = source.split_at_checked(2)?;
+        let n = ["lx", "ly", "rx", "ry"].iter().position(|a| *a == name)? as i64;
+        axis(n, sign == "+", false)
+    }
+
+    /// Entrée brute d'une source pour mGBA 0.10.
+    fn joystick<'p>(pad: &'p PadInfo, source: &str) -> Option<Raw<'p>> {
         // SDL 2 : la croix des manettes lues par HIDAPI est faite de boutons.
         let hidapi = !matches!(pad.layout, "xbox" | "generic");
+        match source {
+            "up" if hidapi => Some(Raw::Button(11)),
+            "down" if hidapi => Some(Raw::Button(12)),
+            "left" if hidapi => Some(Raw::Button(13)),
+            "right" if hidapi => Some(Raw::Button(14)),
+            _ => raw(pad, source),
+        }
+    }
+
+    /// Boutons du joueur dans une section. Une touche de la GBA a un bouton (`keyA`), mais la croix
+    /// et les axes se lisent à l'envers : chaque sens dit quelle touche il fait (`hat0Up`).
+    fn pose<'p>(text: &str, section: &str, layout: &str, mine: &PlayerBinds, input: impl Fn(&str) -> Option<Raw<'p>>) -> String {
         let mut out = text.to_string();
         let mut set = |key: &str, value: &str| out = set_ini_key(&out, Some(section), key, value);
         for dir in ["Up", "Down", "Left", "Right"] {
@@ -1448,14 +1485,7 @@ mod mgba {
             let source = mine.pad.get(b.id).map_or(b.pad, String::as_str);
             let Some(name) = b.config.first() else { continue };
             let Some(number) = KEYS.iter().position(|k| k == name) else { continue };
-            let input = match (source, raw(pad, source)) {
-                ("up", _) if hidapi => Some(Raw::Button(11)),
-                ("down", _) if hidapi => Some(Raw::Button(12)),
-                ("left", _) if hidapi => Some(Raw::Button(13)),
-                ("right", _) if hidapi => Some(Raw::Button(14)),
-                (_, input) => input,
-            };
-            match input {
+            match input(source) {
                 Some(Raw::Button(n)) => set(&format!("key{name}"), &n.to_string()),
                 Some(Raw::Hat(h, d)) => {
                     set(&format!("key{name}"), "-1");
@@ -1497,20 +1527,40 @@ mod mgba {
         let mut text = mine.posed.undo("config.ini", &before);
         // mGBA (Qt) lit les sections `gba` même pour un jeu Game Boy ; le profil porte le nom brut
         // de la manette.
-        let sections = ["gba.input.SDLB".to_string(), format!("gba.input-profile.{}", pad.joystick)];
-        for section in &sections {
-            // Boutons déjà choisis dans mGBA : on n'y touche pas.
-            if ini_value(&text, section, "keyA").is_some_and(|v| v != "-1") {
-                continue;
+        let old = is_old(exe_dir);
+        let sections = [if old { "gba.input.SDLB" } else { "gba.input.SDLC" }.to_string(), format!("gba.input-profile.{}", pad.joystick)];
+        // Boutons déjà choisis dans mGBA : on n'y touche pas.
+        let chosen = |text: &str, section: &str| ini_value(text, section, "keyA").is_some_and(|v| v != "-1");
+        if old {
+            for section in &sections {
+                if !chosen(&text, section) {
+                    for (key, value) in buttons(pad.layout) {
+                        text = set_ini(&text, &format!("{section}.{key}"), value);
+                    }
+                }
             }
-            for (key, value) in buttons(pad.layout) {
-                text = set_ini(&text, &format!("{section}.{key}"), value);
+        } else {
+            let [main, profile] = &sections;
+            if !chosen(&text, main) {
+                // Sans cette section, mGBA 0.11 ne lit aucune manette : tout y est, croix et stick compris.
+                text = pose(&text, main, "gba", &PlayerBinds::default(), gamepad);
+                for (key, axis, value) in [("Up", "-1", "-12288"), ("Down", "+1", "12288"), ("Left", "-0", "-12288"), ("Right", "+0", "12288")] {
+                    text = set_ini_key(&text, Some(main), &format!("axis{key}Axis"), axis);
+                    text = set_ini_key(&text, Some(main), &format!("axis{key}Value"), value);
+                }
+            }
+            // Le profil, relu quand la manette se rebranche, peut garder les numéros de la 0.10.
+            for name in KEYS.iter().flat_map(|k| [format!("key{k}"), format!("axis{k}Axis"), format!("axis{k}Value")]) {
+                let value = ini_value(&text, main, &name).map(str::to_string);
+                if value.is_some() || ini_value(&text, profile, &name).is_some() {
+                    text = set_ini_key(&text, Some(profile), &name, value.as_deref().unwrap_or(if name.starts_with("key") { "-1" } else { "" }));
+                }
             }
         }
         let base = text.clone();
         if let Some(binds) = mine.player(0) {
             for section in &sections {
-                text = pose(&text, section, pad, mine.layout, binds);
+                text = if old { pose(&text, section, mine.layout, binds, |s| joystick(pad, s)) } else { pose(&text, section, mine.layout, binds, gamepad) };
             }
         }
         mine.posed.record("config.ini", &base, &text);
@@ -2067,6 +2117,8 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("portable.ini"), "").unwrap();
         std::fs::write(dir.join("config.ini"), "[gba.input.SDLB]\nkeyA=-1\nhat0Up=6\n\n[gba.input-profile.Xbox One Controller]\nkeyA=-1\nkeyB=-1\n\n[ports.qt]\nfullscreen=0\n").unwrap();
+        let version = |v: &str| std::fs::write(dir.join("farfalauncher.json"), format!(r#"{{"romId":-1,"name":"mGBA","version":"{v}","target":"Linux","archiveName":"m.zip","installedAt":1,"updatedAt":1}}"#)).unwrap();
+        version("0.10.5");
         // Sur le Deck, Steam peut renommer la manette ; mGBA garde le nom brut.
         let x = PadInfo { name: "Autre nom".into(), ..pad(1, "Xbox One Controller", "g", "x0", Some(0)) };
         apply("mgba", &[], &[x], &dir, "gba", &[]).unwrap();
@@ -2081,6 +2133,39 @@ mod tests {
         let x = pad(1, "Xbox One Controller", "g", "x0", Some(0));
         apply("mgba", &[], &[x], &dir, "gba", &[]).unwrap();
         assert_eq!(ini_value(&read(&dir.join("config.ini")), "gba.input.SDLB", "keyA"), Some("3"));
+
+        // Passage à la 0.11 : autre section, autres numéros, et l'ancien profil est remplacé.
+        version("0.11.0");
+        let x = pad(1, "Xbox One Controller", "g", "x0", Some(0));
+        let play = |binds: &[Option<PlayerBinds>]| {
+            apply("mgba", &[], &[x.clone()], &dir, "gba", binds).unwrap();
+            read(&dir.join("config.ini"))
+        };
+        let normal = play(&[]);
+        for section in ["gba.input.SDLC", "gba.input-profile.Xbox One Controller"] {
+            for (key, value) in [("keyA", "1"), ("keyB", "0"), ("keyL", "9"), ("keyR", "10"), ("keySelect", "4"), ("keyStart", "6"), ("keyUp", "11"), ("keyRight", "14"), ("axisUpAxis", "-1"), ("axisDownValue", "12288")] {
+                assert_eq!(ini_value(&normal, section, key), Some(value), "{section} {key}");
+            }
+        }
+        // Boutons du joueur, gâchette comprise, puis retirés.
+        let mut mine = PlayerBinds::default();
+        for (id, source) in [("a", "west"), ("l", "lt"), ("start", "ry-")] {
+            mine.pad.insert(id.into(), source.into());
+        }
+        let ini = play(&[Some(mine)]);
+        for (key, value) in [("keyA", "2"), ("keyB", "0"), ("keyL", "-1"), ("axisLAxis", "+4"), ("keyStart", "-1"), ("axisStartAxis", "-3"), ("axisStartValue", "-12288"), ("axisUpAxis", "-1")] {
+            assert_eq!(ini_value(&ini, "gba.input.SDLC", key), Some(value), "{key}");
+        }
+        assert_eq!(play(&[]), normal);
+        // Choix fait dans mGBA 0.11 : gardé, et repris dans le profil.
+        // Une touche sans bouton y reste sans bouton (vide, mGBA lirait le bouton 0).
+        let (start, main) = normal.split_once("[gba.input.SDLC]").unwrap();
+        let main = main.replacen("keyA=1\n", "keyA=3\n", 1).replacen("keyL=9\n", "", 1);
+        std::fs::write(dir.join("config.ini"), format!("{start}[gba.input.SDLC]{main}")).unwrap();
+        let ini = play(&[]);
+        assert_eq!(ini_value(&ini, "gba.input.SDLC", "keyA"), Some("3"));
+        assert_eq!(ini_value(&ini, "gba.input-profile.Xbox One Controller", "keyA"), Some("3"));
+        assert_eq!(ini_value(&ini, "gba.input-profile.Xbox One Controller", "keyL"), Some("-1"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2423,8 +2508,8 @@ Up = SDL-0/DPadUp") && text.contains("Cross = SDL-0/FaceSouth") && text.contains
             ("duckstation", "ps1", "settings.ini", "Pad1", [("Cross", "SDL-0/B"), ("Start", "SDL-0/-LeftY")]),
             ("pcsx2", "ps2", "PCSX2/inis/PCSX2.ini", "Pad1", [("Cross", "SDL-0/FaceEast"), ("Start", "SDL-0/-LeftY")]),
             ("melonds", "nds", "portable/melonDS.toml", "Instance0.Joystick", [("A", "0"), ("Start", "17956863")]),
-            ("mgba", "gba", "config.ini", "gba.input.SDLB", [("keyA", "0"), ("axisStartAxis", "-1")]),
-            ("mgba", "gb", "config.ini", "gba.input.SDLB", [("keyA", "0"), ("axisStartAxis", "-1")]),
+            ("mgba", "gba", "config.ini", "gba.input.SDLC", [("keyA", "0"), ("axisStartAxis", "-1")]),
+            ("mgba", "gb", "config.ini", "gba.input.SDLC", [("keyA", "0"), ("axisStartAxis", "-1")]),
             ("dolphin", "gc", "dolphin-emu/GCPadNew.ini", "GCPad1", [("Buttons/A", "`Button B`"), ("Buttons/Start", "`Left Y+`")]),
             ("dolphin", "wii", "dolphin-emu/WiimoteNew.ini", "Wiimote1", [("Buttons/2", "`Button B`"), ("Buttons/+", "`Left Y+`")]),
             ("ppsspp", "psp", "ppsspp/PSP/SYSTEM/controls.ini", "ControlMapping", [("Cross", "1-54,10-190"), ("Start", "1-62,10-4003")]),
