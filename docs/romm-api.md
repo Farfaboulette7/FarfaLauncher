@@ -359,7 +359,7 @@ onglet « Succès » de la page du jeu, commande `succes` du moteur du Deck.
 
 ## 10. Captures des joueurs (onglet « Captures », RomM 5.5.2)
 
-Depuis la 1.5.7, le launcher PC n'envoie que les captures des trophées ; le Deck les envoie toutes.
+Depuis la 1.5.7, le launcher et le moteur du Deck n'envoient que les captures des trophées.
 
 Droits `assets.read` et `assets.write`, déjà demandés à la connexion. Code du launcher : `shots.rs`.
 

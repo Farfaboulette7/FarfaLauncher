@@ -414,20 +414,13 @@ async fn run(args: Vec<String>) -> AppResult<Value> {
         "image" => images(&open_state(), rest).await,
         "captures" => {
             let (state, id) = (open_state(), rom_id(rest.first())?);
-            let mut list = crate::shots::list(&state, id).await?;
-            // Le serveur répond : ce qui attendait part tout de suite.
-            if !list.offline && list.shots.iter().any(|s| s.file.is_some()) {
-                send_shots(&state).await;
-                list = crate::shots::list(&state, id).await?;
-            }
-            Ok(serde_json::to_value(list).unwrap_or(Value::Null))
+            Ok(serde_json::to_value(crate::shots::list(&state, id).await?).unwrap_or(Value::Null))
         }
         "captures-importer" => {
             let (state, id) = (open_state(), rom_id(rest.first())?);
             for path in &rest[1..] {
                 crate::pictures::keep_file(&state.config_dir, &id.to_string(), Path::new(path))?;
             }
-            send_shots(&state).await;
             Ok(Value::Null)
         }
         "capture-supprimer" => {
@@ -1010,7 +1003,7 @@ fn steam_shortcut() -> Option<u32> {
     u32::try_from(id >> 32).ok().filter(|n| *n != 0)
 }
 
-/// Range sur le jeu les captures prises avec STEAM + R1 pendant la partie (envoyées par `sync`).
+/// Range sur le jeu les captures prises avec STEAM + R1 pendant la partie.
 fn take_shots(state: &AppState, shortcut: Option<u32>, id: i64, started: time::OffsetDateTime) {
     let (Some(steam), Some(shortcut)) = (crate::steam::steam_root(), shortcut) else {
         tracing::info!("captures Steam non reprises : raccourci du jeu inconnu");
@@ -1026,11 +1019,11 @@ async fn trophies(state: &AppState) -> AppResult<Value> {
     Ok(serde_json::to_value(crate::trophies::view(state).await?).unwrap_or(Value::Null))
 }
 
-/// Envoie les captures en attente ; après 25 s, le reste attend la fois suivante (NieRDeck
+/// Envoie les captures demandées pour un trophée, puis les demandes ; après 25 s, le reste attend la fois suivante (NieRDeck
 /// n'attend pas sans fin). Un seul programme à la fois (verrou d'un jeu qui n'existe pas).
 async fn send_shots(state: &AppState) {
     let Ok(_lock) = lock(state, 0) else { return };
-    if let Err(e) = crate::shots::send_pending(state, std::time::Duration::from_secs(25), None).await {
+    if let Err(e) = crate::shots::send_pending(state, std::time::Duration::from_secs(25), &crate::trophies::wanted_shots(state)).await {
         tracing::info!("captures gardées ici ({})", e.code());
     }
     crate::trophies::send_requests(state).await;

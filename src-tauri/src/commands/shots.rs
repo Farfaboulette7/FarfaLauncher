@@ -20,7 +20,7 @@ pub fn send_later(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let state = app.state::<AppState>();
-        match shots::send_pending(&state, std::time::Duration::MAX, Some(&crate::trophies::wanted_shots(&state))).await {
+        match shots::send_pending(&state, std::time::Duration::MAX, &crate::trophies::wanted_shots(&state)).await {
             Ok(sent) if sent.is_empty() => {}
             Ok(_) => drop(app.emit(CHANGED, ())),
             Err(e) => tracing::info!("captures gardées ici ({})", e.code()),
@@ -76,7 +76,7 @@ pub fn shot_assign(app: AppHandle, state: State<'_, AppState>, file: String, rom
 #[tauri::command]
 pub async fn shot_publish(app: AppHandle, state: State<'_, AppState>, file: String) -> AppResult<i64> {
     let (rom_id, name) = file.split_once('/').and_then(|(id, name)| Some((id.parse().ok()?, name))).ok_or(AppError::Internal)?;
-    shots::send_pending(&state, std::time::Duration::MAX, Some(std::slice::from_ref(&file))).await?;
+    shots::send_pending(&state, std::time::Duration::MAX, std::slice::from_ref(&file)).await?;
     let id = shots::sent_ids(&state, rom_id, name).await?.first().copied().ok_or(AppError::ServerUnreachable)?;
     let _ = app.emit(CHANGED, ());
     Ok(id)

@@ -388,7 +388,8 @@ mises de côté (`compte-…`) au lieu de partir sous son nom, et reviennent ave
 
 Envoi : seulement les captures d'une demande de trophée (`wanted_shots`), pour économiser la place du NAS ;
 à la demande, puis toutes les 2 minutes tant qu'il en reste. La photo choisie par un administrateur part
-tout de suite (`shot_publish`). Sur le Deck, toutes les captures partent encore à la fin de la partie.
+tout de suite (`shot_publish`). Pareil sur le Deck, à la fin de chaque partie et à
+chaque lecture des trophées.
 
 **Menu** (`ingame.rs`) : seulement pour un jeu lancé par le launcher. Le jeu **n'est plus mis en pause**.
 Au clavier, la colonne prend la main (rien n'arrive au jeu) puis la rend. À la manette, la manette agit
